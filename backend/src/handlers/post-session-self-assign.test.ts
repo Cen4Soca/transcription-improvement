@@ -114,7 +114,7 @@ describe('POST /sessions/{sessionId}/self-assign handler', () => {
         resourceType: 'ReviewSession',
         actorUserId: 'reviewer-001',
         actorRole: 'REVIEWER',
-        metadata: { reason: 'self-assign' },
+        metadata: { reason: 'self-assign', resourceName: 'Session' },
       })
     );
   });

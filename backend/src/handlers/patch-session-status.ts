@@ -9,6 +9,7 @@ import { ERROR_CODES } from '../utils/error-codes.js';
 import { checkSessionAccess } from '../services/access-control-service.js';
 import { changeSessionStatus } from '../services/session-service.js';
 import { recordAuditLog } from '../services/audit-service.js';
+import { withResourceName } from '../utils/audit-metadata.js';
 
 /**
  * PATCH /sessions/{sessionId}/status
@@ -62,6 +63,7 @@ export async function handler(
           operationType: 'SESSION_COMPLETED',
           resourceId: sessionId,
           resourceType: 'ReviewSession',
+          metadata: withResourceName(undefined, updatedSession.name),
         });
       }
 

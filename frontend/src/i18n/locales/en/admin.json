@@ -146,7 +146,29 @@
       "actor": "Actor",
       "role": "Role",
       "operationType": "Operation type",
-      "resourceId": "Resource ID"
+      "resource": "Resource"
+    },
+    "resourceType": {
+      "MediaFile": "Media file",
+      "ReviewSession": "Session",
+      "IPAllowlistEntry": "Allowed IP address",
+      "LanguageModel": "Language model",
+      "User": "User",
+      "Team": "Team",
+      "TeamMembership": "Team member",
+      "TeamAssignment": "Team assignment",
+      "ReviewAssignment": "Review assignment",
+      "Correction": "Correction",
+      "TranscriptionJob": "Transcription job",
+      "AuditLog": "Audit log"
+    },
+    "resource": {
+      "auditLogBulk": "Audit logs (bulk)",
+      "team": "Team",
+      "session": "Session",
+      "user": "User",
+      "idSrLabel": "ID:",
+      "idTitle": "ID"
     },
     "paginationAriaLabel": "Pagination",
     "previous": "Previous",

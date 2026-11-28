@@ -1,0 +1,578 @@
+{
+  "pbtResults": {
+    "1.5 サニタイザーのプロパティテストを追記する": {
+      "status": "passed",
+      "lastRunTimestamp": 1795857122967
+    },
+    "1.2 `withResourceName` のプロパティテストを書く": {
+      "status": "passed",
+      "lastRunTimestamp": 1795857127330
+    },
+    "1.4 `resolveResourceName` のプロパティテストを書く": {
+      "status": "passed",
+      "lastRunTimestamp": 1795857129297
+    },
+    "5.2 Property 1 のプロパティテストを書く": {
+      "status": "passed",
+      "lastRunTimestamp": 1795857747649
+    },
+    "5.3 Property 2 のプロパティテストを書く": {
+      "status": "passed",
+      "lastRunTimestamp": 1795857821997
+    },
+    "5.4 Property 3 のプロパティテストを書く": {
+      "status": "passed",
+      "lastRunTimestamp": 1795857903426
+    },
+    "5.5 Property 4 のプロパティテストを書く": {
+      "status": "passed",
+      "lastRunTimestamp": 1795857953115
+    },
+    "5.6 Property 5 のプロパティテストを書く": {
+      "status": "passed",
+      "lastRunTimestamp": 1795857992692
+    },
+    "5.7 Property 6 のプロパティテストを書く": {
+      "status": "passed",
+      "lastRunTimestamp": 1795858049376
+    },
+    "5.8 Property 7 のプロパティテストを書く": {
+      "status": "passed",
+      "lastRunTimestamp": 1795858096094
+    },
+    "5.9 Property 8 のプロパティテストを書く": {
+      "status": "passed",
+      "lastRunTimestamp": 1795858137608
+    }
+  },
+  "executionHistory": {
+    "1.1 `withResourceName` ヘルパーを追加する": [
+      {
+        "executionId": "cd16be30-8b19-46ed-ae91-d8f1d4580d74",
+        "chatSessionId": "sess_a85948ce-1303-457c-8f30-073a77fe9943",
+        "timestamp": 1795857024708
+      },
+      {
+        "executionId": "cd16be30-8b19-46ed-ae91-d8f1d4580d74",
+        "chatSessionId": "sess_a85948ce-1303-457c-8f30-073a77fe9943",
+        "timestamp": 1795857034277
+      },
+      {
+        "executionId": "cd16be30-8b19-46ed-ae91-d8f1d4580d74",
+        "chatSessionId": "sess_a85948ce-1303-457c-8f30-073a77fe9943",
+        "timestamp": 1795857087139
+      }
+    ],
+    "1.2 `withResourceName` のプロパティテストを書く": [
+      {
+        "executionId": "cd16be30-8b19-46ed-ae91-d8f1d4580d74",
+        "chatSessionId": "sess_a85948ce-1303-457c-8f30-073a77fe9943",
+        "timestamp": 1795857024736
+      },
+      {
+        "executionId": "cd16be30-8b19-46ed-ae91-d8f1d4580d74",
+        "chatSessionId": "sess_a85948ce-1303-457c-8f30-073a77fe9943",
+        "timestamp": 1795857093113
+      },
+      {
+        "executionId": "cd16be30-8b19-46ed-ae91-d8f1d4580d74",
+        "chatSessionId": "sess_a85948ce-1303-457c-8f30-073a77fe9943",
+        "timestamp": 1795857194488
+      }
+    ],
+    "1.3 名前取得用の Service を追加する": [
+      {
+        "executionId": "cd16be30-8b19-46ed-ae91-d8f1d4580d74",
+        "chatSessionId": "sess_a85948ce-1303-457c-8f30-073a77fe9943",
+        "timestamp": 1795857024786
+      },
+      {
+        "executionId": "cd16be30-8b19-46ed-ae91-d8f1d4580d74",
+        "chatSessionId": "sess_a85948ce-1303-457c-8f30-073a77fe9943",
+        "timestamp": 1795857034880
+      },
+      {
+        "executionId": "cd16be30-8b19-46ed-ae91-d8f1d4580d74",
+        "chatSessionId": "sess_a85948ce-1303-457c-8f30-073a77fe9943",
+        "timestamp": 1795857086719
+      }
+    ],
+    "1.4 `resolveResourceName` のプロパティテストを書く": [
+      {
+        "executionId": "cd16be30-8b19-46ed-ae91-d8f1d4580d74",
+        "chatSessionId": "sess_a85948ce-1303-457c-8f30-073a77fe9943",
+        "timestamp": 1795857024809
+      },
+      {
+        "executionId": "cd16be30-8b19-46ed-ae91-d8f1d4580d74",
+        "chatSessionId": "sess_a85948ce-1303-457c-8f30-073a77fe9943",
+        "timestamp": 1795857093167
+      },
+      {
+        "executionId": "cd16be30-8b19-46ed-ae91-d8f1d4580d74",
+        "chatSessionId": "sess_a85948ce-1303-457c-8f30-073a77fe9943",
+        "timestamp": 1795857195321
+      }
+    ],
+    "1.5 サニタイザーのプロパティテストを追記する": [
+      {
+        "executionId": "cd16be30-8b19-46ed-ae91-d8f1d4580d74",
+        "chatSessionId": "sess_a85948ce-1303-457c-8f30-073a77fe9943",
+        "timestamp": 1795857024860
+      },
+      {
+        "executionId": "cd16be30-8b19-46ed-ae91-d8f1d4580d74",
+        "chatSessionId": "sess_a85948ce-1303-457c-8f30-073a77fe9943",
+        "timestamp": 1795857093219
+      },
+      {
+        "executionId": "cd16be30-8b19-46ed-ae91-d8f1d4580d74",
+        "chatSessionId": "sess_a85948ce-1303-457c-8f30-073a77fe9943",
+        "timestamp": 1795857196475
+      }
+    ],
+    "2.1 削除系（`MEDIA_DELETED` / `TRANSCRIPTION_DELETED`）に名前を追加する": [
+      {
+        "executionId": "cd16be30-8b19-46ed-ae91-d8f1d4580d74",
+        "chatSessionId": "sess_a85948ce-1303-457c-8f30-073a77fe9943",
+        "timestamp": 1795857024880
+      },
+      {
+        "executionId": "cd16be30-8b19-46ed-ae91-d8f1d4580d74",
+        "chatSessionId": "sess_a85948ce-1303-457c-8f30-073a77fe9943",
+        "timestamp": 1795857094029
+      },
+      {
+        "executionId": "cd16be30-8b19-46ed-ae91-d8f1d4580d74",
+        "chatSessionId": "sess_a85948ce-1303-457c-8f30-073a77fe9943",
+        "timestamp": 1795857197455
+      }
+    ],
+    "2.2 `SESSION_NAME_CHANGED` に変更後のセッション名を追加する": [
+      {
+        "executionId": "cd16be30-8b19-46ed-ae91-d8f1d4580d74",
+        "chatSessionId": "sess_a85948ce-1303-457c-8f30-073a77fe9943",
+        "timestamp": 1795857024909
+      },
+      {
+        "executionId": "cd16be30-8b19-46ed-ae91-d8f1d4580d74",
+        "chatSessionId": "sess_a85948ce-1303-457c-8f30-073a77fe9943",
+        "timestamp": 1795857267220
+      },
+      {
+        "executionId": "cd16be30-8b19-46ed-ae91-d8f1d4580d74",
+        "chatSessionId": "sess_a85948ce-1303-457c-8f30-073a77fe9943",
+        "timestamp": 1795857373103
+      }
+    ],
+    "2.3 言語モデル系 operationType に名前を追加する": [
+      {
+        "executionId": "cd16be30-8b19-46ed-ae91-d8f1d4580d74",
+        "chatSessionId": "sess_a85948ce-1303-457c-8f30-073a77fe9943",
+        "timestamp": 1795857024930
+      },
+      {
+        "executionId": "cd16be30-8b19-46ed-ae91-d8f1d4580d74",
+        "chatSessionId": "sess_a85948ce-1303-457c-8f30-073a77fe9943",
+        "timestamp": 1795857094613
+      },
+      {
+        "executionId": "cd16be30-8b19-46ed-ae91-d8f1d4580d74",
+        "chatSessionId": "sess_a85948ce-1303-457c-8f30-073a77fe9943",
+        "timestamp": 1795857198189
+      }
+    ],
+    "2.4 `IP_ALLOWLIST_CHANGE` に CIDR を追加する": [
+      {
+        "executionId": "cd16be30-8b19-46ed-ae91-d8f1d4580d74",
+        "chatSessionId": "sess_a85948ce-1303-457c-8f30-073a77fe9943",
+        "timestamp": 1795857024959
+      },
+      {
+        "executionId": "cd16be30-8b19-46ed-ae91-d8f1d4580d74",
+        "chatSessionId": "sess_a85948ce-1303-457c-8f30-073a77fe9943",
+        "timestamp": 1795857204433
+      },
+      {
+        "executionId": "cd16be30-8b19-46ed-ae91-d8f1d4580d74",
+        "chatSessionId": "sess_a85948ce-1303-457c-8f30-073a77fe9943",
+        "timestamp": 1795857261018
+      }
+    ],
+    "2.5 `TEAM_MANAGEMENT` の削除と `TeamMembership` に名前を追加する": [
+      {
+        "executionId": "cd16be30-8b19-46ed-ae91-d8f1d4580d74",
+        "chatSessionId": "sess_a85948ce-1303-457c-8f30-073a77fe9943",
+        "timestamp": 1795857025013
+      },
+      {
+        "executionId": "cd16be30-8b19-46ed-ae91-d8f1d4580d74",
+        "chatSessionId": "sess_a85948ce-1303-457c-8f30-073a77fe9943",
+        "timestamp": 1795857267663
+      },
+      {
+        "executionId": "cd16be30-8b19-46ed-ae91-d8f1d4580d74",
+        "chatSessionId": "sess_a85948ce-1303-457c-8f30-073a77fe9943",
+        "timestamp": 1795857374185
+      }
+    ],
+    "2.6 `USER_MANAGEMENT`（更新）に名前を追加する": [
+      {
+        "executionId": "cd16be30-8b19-46ed-ae91-d8f1d4580d74",
+        "chatSessionId": "sess_a85948ce-1303-457c-8f30-073a77fe9943",
+        "timestamp": 1795857025035
+      },
+      {
+        "executionId": "cd16be30-8b19-46ed-ae91-d8f1d4580d74",
+        "chatSessionId": "sess_a85948ce-1303-457c-8f30-073a77fe9943",
+        "timestamp": 1795857268418
+      },
+      {
+        "executionId": "cd16be30-8b19-46ed-ae91-d8f1d4580d74",
+        "chatSessionId": "sess_a85948ce-1303-457c-8f30-073a77fe9943",
+        "timestamp": 1795857374864
+      }
+    ],
+    "2.7 セッション対象の操作に名前を追加する": [
+      {
+        "executionId": "cd16be30-8b19-46ed-ae91-d8f1d4580d74",
+        "chatSessionId": "sess_a85948ce-1303-457c-8f30-073a77fe9943",
+        "timestamp": 1795857025058
+      },
+      {
+        "executionId": "cd16be30-8b19-46ed-ae91-d8f1d4580d74",
+        "chatSessionId": "sess_a85948ce-1303-457c-8f30-073a77fe9943",
+        "timestamp": 1795857379339
+      },
+      {
+        "executionId": "cd16be30-8b19-46ed-ae91-d8f1d4580d74",
+        "chatSessionId": "sess_a85948ce-1303-457c-8f30-073a77fe9943",
+        "timestamp": 1795857490609
+      }
+    ],
+    "2.8 記録箇所の単体テストを書く": [
+      {
+        "executionId": "cd16be30-8b19-46ed-ae91-d8f1d4580d74",
+        "chatSessionId": "sess_a85948ce-1303-457c-8f30-073a77fe9943",
+        "timestamp": 1795857025080
+      },
+      {
+        "executionId": "cd16be30-8b19-46ed-ae91-d8f1d4580d74",
+        "chatSessionId": "sess_a85948ce-1303-457c-8f30-073a77fe9943",
+        "timestamp": 1795857496959
+      },
+      {
+        "executionId": "cd16be30-8b19-46ed-ae91-d8f1d4580d74",
+        "chatSessionId": "sess_a85948ce-1303-457c-8f30-073a77fe9943",
+        "timestamp": 1795857600553
+      }
+    ],
+    "2.9 `audit-service` の保存整合性テストを書く": [
+      {
+        "executionId": "cd16be30-8b19-46ed-ae91-d8f1d4580d74",
+        "chatSessionId": "sess_a85948ce-1303-457c-8f30-073a77fe9943",
+        "timestamp": 1795857025102
+      },
+      {
+        "executionId": "cd16be30-8b19-46ed-ae91-d8f1d4580d74",
+        "chatSessionId": "sess_a85948ce-1303-457c-8f30-073a77fe9943",
+        "timestamp": 1795857497008
+      },
+      {
+        "executionId": "cd16be30-8b19-46ed-ae91-d8f1d4580d74",
+        "chatSessionId": "sess_a85948ce-1303-457c-8f30-073a77fe9943",
+        "timestamp": 1795857601267
+      }
+    ],
+    "3. Checkpoint - バックエンドの検証": [
+      {
+        "executionId": "cd16be30-8b19-46ed-ae91-d8f1d4580d74",
+        "chatSessionId": "sess_a85948ce-1303-457c-8f30-073a77fe9943",
+        "timestamp": 1795857025124
+      },
+      {
+        "executionId": "cd16be30-8b19-46ed-ae91-d8f1d4580d74",
+        "chatSessionId": "sess_a85948ce-1303-457c-8f30-073a77fe9943",
+        "timestamp": 1795857606551
+      },
+      {
+        "executionId": "cd16be30-8b19-46ed-ae91-d8f1d4580d74",
+        "chatSessionId": "sess_a85948ce-1303-457c-8f30-073a77fe9943",
+        "timestamp": 1795857643032
+      }
+    ],
+    "4.1 `auditLog.*` の翻訳キーを ja / en に追加する": [
+      {
+        "executionId": "cd16be30-8b19-46ed-ae91-d8f1d4580d74",
+        "chatSessionId": "sess_a85948ce-1303-457c-8f30-073a77fe9943",
+        "timestamp": 1795857025146
+      },
+      {
+        "executionId": "cd16be30-8b19-46ed-ae91-d8f1d4580d74",
+        "chatSessionId": "sess_a85948ce-1303-457c-8f30-073a77fe9943",
+        "timestamp": 1795857647981
+      },
+      {
+        "executionId": "cd16be30-8b19-46ed-ae91-d8f1d4580d74",
+        "chatSessionId": "sess_a85948ce-1303-457c-8f30-073a77fe9943",
+        "timestamp": 1795857700772
+      }
+    ],
+    "4.2 i18n キー整合性のテストを書く": [
+      {
+        "executionId": "cd16be30-8b19-46ed-ae91-d8f1d4580d74",
+        "chatSessionId": "sess_a85948ce-1303-457c-8f30-073a77fe9943",
+        "timestamp": 1795857025195
+      },
+      {
+        "executionId": "cd16be30-8b19-46ed-ae91-d8f1d4580d74",
+        "chatSessionId": "sess_a85948ce-1303-457c-8f30-073a77fe9943",
+        "timestamp": 1795857709260
+      },
+      {
+        "executionId": "cd16be30-8b19-46ed-ae91-d8f1d4580d74",
+        "chatSessionId": "sess_a85948ce-1303-457c-8f30-073a77fe9943",
+        "timestamp": 1795857783387
+      }
+    ],
+    "5.1 `formatResourceDisplay` を実装する": [
+      {
+        "executionId": "cd16be30-8b19-46ed-ae91-d8f1d4580d74",
+        "chatSessionId": "sess_a85948ce-1303-457c-8f30-073a77fe9943",
+        "timestamp": 1795857025213
+      },
+      {
+        "executionId": "cd16be30-8b19-46ed-ae91-d8f1d4580d74",
+        "chatSessionId": "sess_a85948ce-1303-457c-8f30-073a77fe9943",
+        "timestamp": 1795857648648
+      },
+      {
+        "executionId": "cd16be30-8b19-46ed-ae91-d8f1d4580d74",
+        "chatSessionId": "sess_a85948ce-1303-457c-8f30-073a77fe9943",
+        "timestamp": 1795857701244
+      }
+    ],
+    "5.2 Property 1 のプロパティテストを書く": [
+      {
+        "executionId": "cd16be30-8b19-46ed-ae91-d8f1d4580d74",
+        "chatSessionId": "sess_a85948ce-1303-457c-8f30-073a77fe9943",
+        "timestamp": 1795857025235
+      },
+      {
+        "executionId": "cd16be30-8b19-46ed-ae91-d8f1d4580d74",
+        "chatSessionId": "sess_a85948ce-1303-457c-8f30-073a77fe9943",
+        "timestamp": 1795857709325
+      },
+      {
+        "executionId": "cd16be30-8b19-46ed-ae91-d8f1d4580d74",
+        "chatSessionId": "sess_a85948ce-1303-457c-8f30-073a77fe9943",
+        "timestamp": 1795857784487
+      }
+    ],
+    "5.3 Property 2 のプロパティテストを書く": [
+      {
+        "executionId": "cd16be30-8b19-46ed-ae91-d8f1d4580d74",
+        "chatSessionId": "sess_a85948ce-1303-457c-8f30-073a77fe9943",
+        "timestamp": 1795857025259
+      },
+      {
+        "executionId": "cd16be30-8b19-46ed-ae91-d8f1d4580d74",
+        "chatSessionId": "sess_a85948ce-1303-457c-8f30-073a77fe9943",
+        "timestamp": 1795857788874
+      },
+      {
+        "executionId": "cd16be30-8b19-46ed-ae91-d8f1d4580d74",
+        "chatSessionId": "sess_a85948ce-1303-457c-8f30-073a77fe9943",
+        "timestamp": 1795857865321
+      }
+    ],
+    "5.4 Property 3 のプロパティテストを書く": [
+      {
+        "executionId": "cd16be30-8b19-46ed-ae91-d8f1d4580d74",
+        "chatSessionId": "sess_a85948ce-1303-457c-8f30-073a77fe9943",
+        "timestamp": 1795857025280
+      },
+      {
+        "executionId": "cd16be30-8b19-46ed-ae91-d8f1d4580d74",
+        "chatSessionId": "sess_a85948ce-1303-457c-8f30-073a77fe9943",
+        "timestamp": 1795857871391
+      },
+      {
+        "executionId": "cd16be30-8b19-46ed-ae91-d8f1d4580d74",
+        "chatSessionId": "sess_a85948ce-1303-457c-8f30-073a77fe9943",
+        "timestamp": 1795857912962
+      }
+    ],
+    "5.5 Property 4 のプロパティテストを書く": [
+      {
+        "executionId": "cd16be30-8b19-46ed-ae91-d8f1d4580d74",
+        "chatSessionId": "sess_a85948ce-1303-457c-8f30-073a77fe9943",
+        "timestamp": 1795857025314
+      },
+      {
+        "executionId": "cd16be30-8b19-46ed-ae91-d8f1d4580d74",
+        "chatSessionId": "sess_a85948ce-1303-457c-8f30-073a77fe9943",
+        "timestamp": 1795857917607
+      },
+      {
+        "executionId": "cd16be30-8b19-46ed-ae91-d8f1d4580d74",
+        "chatSessionId": "sess_a85948ce-1303-457c-8f30-073a77fe9943",
+        "timestamp": 1795857962933
+      }
+    ],
+    "5.6 Property 5 のプロパティテストを書く": [
+      {
+        "executionId": "cd16be30-8b19-46ed-ae91-d8f1d4580d74",
+        "chatSessionId": "sess_a85948ce-1303-457c-8f30-073a77fe9943",
+        "timestamp": 1795857025336
+      },
+      {
+        "executionId": "cd16be30-8b19-46ed-ae91-d8f1d4580d74",
+        "chatSessionId": "sess_a85948ce-1303-457c-8f30-073a77fe9943",
+        "timestamp": 1795857967556
+      },
+      {
+        "executionId": "cd16be30-8b19-46ed-ae91-d8f1d4580d74",
+        "chatSessionId": "sess_a85948ce-1303-457c-8f30-073a77fe9943",
+        "timestamp": 1795858003312
+      }
+    ],
+    "5.7 Property 6 のプロパティテストを書く": [
+      {
+        "executionId": "cd16be30-8b19-46ed-ae91-d8f1d4580d74",
+        "chatSessionId": "sess_a85948ce-1303-457c-8f30-073a77fe9943",
+        "timestamp": 1795857025385
+      },
+      {
+        "executionId": "cd16be30-8b19-46ed-ae91-d8f1d4580d74",
+        "chatSessionId": "sess_a85948ce-1303-457c-8f30-073a77fe9943",
+        "timestamp": 1795858009573
+      },
+      {
+        "executionId": "cd16be30-8b19-46ed-ae91-d8f1d4580d74",
+        "chatSessionId": "sess_a85948ce-1303-457c-8f30-073a77fe9943",
+        "timestamp": 1795858058485
+      }
+    ],
+    "5.8 Property 7 のプロパティテストを書く": [
+      {
+        "executionId": "cd16be30-8b19-46ed-ae91-d8f1d4580d74",
+        "chatSessionId": "sess_a85948ce-1303-457c-8f30-073a77fe9943",
+        "timestamp": 1795857025401
+      },
+      {
+        "executionId": "cd16be30-8b19-46ed-ae91-d8f1d4580d74",
+        "chatSessionId": "sess_a85948ce-1303-457c-8f30-073a77fe9943",
+        "timestamp": 1795858063083
+      },
+      {
+        "executionId": "cd16be30-8b19-46ed-ae91-d8f1d4580d74",
+        "chatSessionId": "sess_a85948ce-1303-457c-8f30-073a77fe9943",
+        "timestamp": 1795858107311
+      }
+    ],
+    "5.9 Property 8 のプロパティテストを書く": [
+      {
+        "executionId": "cd16be30-8b19-46ed-ae91-d8f1d4580d74",
+        "chatSessionId": "sess_a85948ce-1303-457c-8f30-073a77fe9943",
+        "timestamp": 1795857025418
+      },
+      {
+        "executionId": "cd16be30-8b19-46ed-ae91-d8f1d4580d74",
+        "chatSessionId": "sess_a85948ce-1303-457c-8f30-073a77fe9943",
+        "timestamp": 1795858112863
+      },
+      {
+        "executionId": "cd16be30-8b19-46ed-ae91-d8f1d4580d74",
+        "chatSessionId": "sess_a85948ce-1303-457c-8f30-073a77fe9943",
+        "timestamp": 1795858148173
+      }
+    ],
+    "6.1 リソース列を `formatResourceDisplay` の結果で描画する": [
+      {
+        "executionId": "cd16be30-8b19-46ed-ae91-d8f1d4580d74",
+        "chatSessionId": "sess_a85948ce-1303-457c-8f30-073a77fe9943",
+        "timestamp": 1795857025434
+      },
+      {
+        "executionId": "cd16be30-8b19-46ed-ae91-d8f1d4580d74",
+        "chatSessionId": "sess_a85948ce-1303-457c-8f30-073a77fe9943",
+        "timestamp": 1795857709992
+      },
+      {
+        "executionId": "cd16be30-8b19-46ed-ae91-d8f1d4580d74",
+        "chatSessionId": "sess_a85948ce-1303-457c-8f30-073a77fe9943",
+        "timestamp": 1795857782297
+      }
+    ],
+    "6.2 `AuditLogViewer` のコンポーネントテストを追記する": [
+      {
+        "executionId": "cd16be30-8b19-46ed-ae91-d8f1d4580d74",
+        "chatSessionId": "sess_a85948ce-1303-457c-8f30-073a77fe9943",
+        "timestamp": 1795857025452
+      },
+      {
+        "executionId": "cd16be30-8b19-46ed-ae91-d8f1d4580d74",
+        "chatSessionId": "sess_a85948ce-1303-457c-8f30-073a77fe9943",
+        "timestamp": 1795857789688
+      },
+      {
+        "executionId": "cd16be30-8b19-46ed-ae91-d8f1d4580d74",
+        "chatSessionId": "sess_a85948ce-1303-457c-8f30-073a77fe9943",
+        "timestamp": 1795857864304
+      }
+    ],
+    "7. Final checkpoint - Ensure all tests pass": [
+      {
+        "executionId": "cd16be30-8b19-46ed-ae91-d8f1d4580d74",
+        "chatSessionId": "sess_a85948ce-1303-457c-8f30-073a77fe9943",
+        "timestamp": 1795857025469
+      },
+      {
+        "executionId": "cd16be30-8b19-46ed-ae91-d8f1d4580d74",
+        "chatSessionId": "sess_a85948ce-1303-457c-8f30-073a77fe9943",
+        "timestamp": 1795858152676
+      },
+      {
+        "executionId": "cd16be30-8b19-46ed-ae91-d8f1d4580d74",
+        "chatSessionId": "sess_a85948ce-1303-457c-8f30-073a77fe9943",
+        "timestamp": 1795858467733
+      }
+    ],
+    "1. バックエンド: 名前記録の土台を作る": [
+      {
+        "executionId": "cd16be30-8b19-46ed-ae91-d8f1d4580d74",
+        "chatSessionId": "sess_a85948ce-1303-457c-8f30-073a77fe9943",
+        "timestamp": 1795857196495
+      }
+    ],
+    "2. バックエンド: 各操作の監査ログ記録に `resourceName` を渡す": [
+      {
+        "executionId": "cd16be30-8b19-46ed-ae91-d8f1d4580d74",
+        "chatSessionId": "sess_a85948ce-1303-457c-8f30-073a77fe9943",
+        "timestamp": 1795857601289
+      }
+    ],
+    "4. フロントエンド: i18n キーを追加する": [
+      {
+        "executionId": "cd16be30-8b19-46ed-ae91-d8f1d4580d74",
+        "chatSessionId": "sess_a85948ce-1303-457c-8f30-073a77fe9943",
+        "timestamp": 1795857783413
+      }
+    ],
+    "6. フロントエンド: `AuditLogViewer` のリソース列を更新する": [
+      {
+        "executionId": "cd16be30-8b19-46ed-ae91-d8f1d4580d74",
+        "chatSessionId": "sess_a85948ce-1303-457c-8f30-073a77fe9943",
+        "timestamp": 1795857864386
+      }
+    ],
+    "5. フロントエンド: 表示決定の純粋関数を実装する": [
+      {
+        "executionId": "cd16be30-8b19-46ed-ae91-d8f1d4580d74",
+        "chatSessionId": "sess_a85948ce-1303-457c-8f30-073a77fe9943",
+        "timestamp": 1795858148244
+      }
+    ]
+  }
+}

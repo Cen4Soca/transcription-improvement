@@ -16,6 +16,12 @@ import {
   removeMemberFromTeam,
 } from '../services/team-service.js';
 import { recordAuditLog } from '../services/audit-service.js';
+import {
+  resolveResourceName,
+  getTeamNameForAudit,
+  getUserLabelForAudit,
+} from '../services/audit-resource-name-service.js';
+import { withResourceName } from '../utils/audit-metadata.js';
 
 /**
  * GET /admin/teams
@@ -145,6 +151,16 @@ export async function deleteTeamHandler(
       );
     }
 
+    // Resolve the team name BEFORE deletion; the record is gone afterwards.
+    const teamName = await resolveResourceName(
+      {
+        operationType: 'TEAM_MANAGEMENT',
+        resourceType: 'Team',
+        resourceId: teamId,
+      },
+      () => getTeamNameForAudit(teamId)
+    );
+
     await deleteExistingTeam(user, teamId);
 
     await recordAuditLog({
@@ -153,7 +169,7 @@ export async function deleteTeamHandler(
       operationType: 'TEAM_MANAGEMENT',
       resourceId: teamId,
       resourceType: 'Team',
-      metadata: { reason: 'Team deleted' },
+      metadata: withResourceName({ reason: 'Team deleted' }, teamName),
     });
 
     return successResponse({ data: { deleted: true } });
@@ -227,13 +243,24 @@ export async function addTeamMemberHandler(
       body.userId as string
     );
 
+    const memberId = body.userId as string;
+    const memberLabel =
+      (await resolveResourceName(
+        {
+          operationType: 'TEAM_MANAGEMENT',
+          resourceType: 'TeamMembership',
+          resourceId: teamId,
+        },
+        () => getUserLabelForAudit(memberId)
+      )) ?? memberId;
+
     await recordAuditLog({
       actorUserId: user.userId,
       actorRole: user.role,
       operationType: 'TEAM_MANAGEMENT',
       resourceId: teamId,
       resourceType: 'TeamMembership',
-      metadata: { reason: 'Member added', resourceName: body.userId as string },
+      metadata: withResourceName({ reason: 'Member added' }, memberLabel),
     });
 
     return successResponse({ data: membership }, 201);
@@ -277,13 +304,23 @@ export async function removeTeamMemberHandler(
 
     await removeMemberFromTeam(user, teamId, userId);
 
+    const memberLabel =
+      (await resolveResourceName(
+        {
+          operationType: 'TEAM_MANAGEMENT',
+          resourceType: 'TeamMembership',
+          resourceId: teamId,
+        },
+        () => getUserLabelForAudit(userId)
+      )) ?? userId;
+
     await recordAuditLog({
       actorUserId: user.userId,
       actorRole: user.role,
       operationType: 'TEAM_MANAGEMENT',
       resourceId: teamId,
       resourceType: 'TeamMembership',
-      metadata: { reason: 'Member removed', resourceName: userId },
+      metadata: withResourceName({ reason: 'Member removed' }, memberLabel),
     });
 
     return successResponse({ data: { deleted: true } });

@@ -8,6 +8,11 @@ import { validationError, internalError } from '../utils/error-handler.js';
 import { ERROR_CODES } from '../utils/error-codes.js';
 import { changeModelTeam } from '../services/language-model-service.js';
 import { recordAuditLog } from '../services/audit-service.js';
+import { withResourceName } from '../utils/audit-metadata.js';
+import {
+  resolveResourceName,
+  getLanguageModelNameForAudit,
+} from '../services/audit-resource-name-service.js';
 
 /**
  * PATCH /language-models/{modelName}/team
@@ -52,16 +57,30 @@ export async function handler(
     try {
       const updated = await changeModelTeam(user, modelName, body.teamId);
 
+      const resourceName =
+        updated.displayName?.trim() ||
+        (await resolveResourceName(
+          {
+            operationType: 'LANGUAGE_MODEL_TEAM_CHANGED',
+            resourceType: 'LanguageModel',
+            resourceId: modelName,
+          },
+          () => getLanguageModelNameForAudit(modelName)
+        ));
+
       await recordAuditLog({
         actorUserId: user.userId,
         actorRole: user.role,
         operationType: 'LANGUAGE_MODEL_TEAM_CHANGED',
         resourceId: modelName,
         resourceType: 'LanguageModel',
-        metadata: {
-          oldTeamId: updated.oldTeamId,
-          newTeamId: updated.newTeamId,
-        },
+        metadata: withResourceName(
+          {
+            oldTeamId: updated.oldTeamId,
+            newTeamId: updated.newTeamId,
+          },
+          resourceName
+        ),
       });
 
       return successResponse({ data: updated });

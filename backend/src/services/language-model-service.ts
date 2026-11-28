@@ -44,6 +44,7 @@ import {
 } from '../repositories/language-model-repository.js';
 import type { LanguageModelMetadata } from '../types/index.js';
 import { recordAuditLog } from './audit-service.js';
+import { withResourceName } from '../utils/audit-metadata.js';
 
 // --- Constants ---
 
@@ -475,12 +476,15 @@ export async function createModel(params: CreateModelParams): Promise<LanguageMo
     operationType: 'LANGUAGE_MODEL_CREATED',
     resourceId: modelName,
     resourceType: 'LanguageModel',
-    metadata: {
-      baseModelName,
-      teamId,
-      displayName,
-      sessionIds: sessionIds.join(','),
-    },
+    metadata: withResourceName(
+      {
+        baseModelName,
+        teamId,
+        displayName,
+        sessionIds: sessionIds.join(','),
+      },
+      displayName ?? modelName
+    ),
   });
 
   return {
@@ -838,10 +842,13 @@ export async function deleteModel(user: AuthUser, modelName: string): Promise<vo
     operationType: 'LANGUAGE_MODEL_DELETED',
     resourceId: modelName,
     resourceType: 'LanguageModel',
-    metadata: {
-      teamId: model.teamId,
-      displayName: model.displayName,
-    },
+    metadata: withResourceName(
+      {
+        teamId: model.teamId,
+        displayName: model.displayName,
+      },
+      model.displayName ?? modelName
+    ),
   });
 }
 

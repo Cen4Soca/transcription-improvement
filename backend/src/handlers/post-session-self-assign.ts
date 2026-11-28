@@ -8,6 +8,7 @@ import { validationError, internalError } from '../utils/error-handler.js';
 import { ERROR_CODES } from '../utils/error-codes.js';
 import { selfAssignSession } from '../services/session-service.js';
 import { recordAuditLog } from '../services/audit-service.js';
+import { withResourceName } from '../utils/audit-metadata.js';
 
 /**
  * POST /sessions/{sessionId}/self-assign
@@ -45,7 +46,7 @@ export async function handler(
         operationType: 'REVIEW_ASSIGNMENT_CHANGE',
         resourceId: sessionId,
         resourceType: 'ReviewSession',
-        metadata: { reason: 'self-assign' },
+        metadata: withResourceName({ reason: 'self-assign' }, session.name),
       });
 
       return successResponse({ data: session });

@@ -143,3 +143,28 @@ describe('Feature: metadata-sanitization, Property 46: メタデータフィー�
     );
   });
 });
+
+describe('Feature: audit-log-resource-display, Property 11: サニタイザーは resourceName を保持し 1000 文字で切り詰める', () => {
+  /**
+   * **Validates: Requirements 5.13, 6.1**
+   * For any string name, sanitizeMetadata({ resourceName: name }).resourceName
+   * equals the first min(1000, name.length) characters of name.
+   */
+  it('preserves resourceName and truncates it to the first 1000 characters', async () => {
+    await fc.assert(
+      fc.asyncProperty(
+        fc.oneof(
+          fc.string({ minLength: 1, maxLength: 1500 }),
+          fc.string({ minLength: 990, maxLength: 1010 }),
+          fc.string({ unit: 'grapheme', minLength: 1, maxLength: 1200 }),
+        ),
+        async (name) => {
+          const result = sanitizeMetadata({ resourceName: name });
+          expect(result).toBeDefined();
+          expect(result!.resourceName).toBe(name.slice(0, Math.min(MAX_VALUE_LENGTH, name.length)));
+        },
+      ),
+      { numRuns: 100 },
+    );
+  });
+});

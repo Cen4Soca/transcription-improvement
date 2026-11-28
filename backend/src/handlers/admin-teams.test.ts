@@ -49,6 +49,15 @@ vi.mock('../services/audit-service.js', () => ({
   recordAuditLog: vi.fn(),
 }));
 
+vi.mock('../services/audit-resource-name-service.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../services/audit-resource-name-service.js')>();
+  return {
+    ...actual,
+    getTeamNameForAudit: vi.fn(),
+    getUserLabelForAudit: vi.fn(),
+  };
+});
+
 import {
   listTeams,
   createNewTeam,
@@ -58,6 +67,11 @@ import {
   addMemberToTeam,
   removeMemberFromTeam,
 } from '../services/team-service.js';
+import { recordAuditLog } from '../services/audit-service.js';
+import {
+  getTeamNameForAudit,
+  getUserLabelForAudit,
+} from '../services/audit-resource-name-service.js';
 import { AppError } from '../utils/error-handler.js';
 
 const mockedListTeams = vi.mocked(listTeams);
@@ -67,6 +81,9 @@ const mockedDeleteExistingTeam = vi.mocked(deleteExistingTeam);
 const mockedListTeamMembers = vi.mocked(listTeamMembers);
 const mockedAddMemberToTeam = vi.mocked(addMemberToTeam);
 const mockedRemoveMemberFromTeam = vi.mocked(removeMemberFromTeam);
+const mockedRecordAuditLog = vi.mocked(recordAuditLog);
+const mockedGetTeamName = vi.mocked(getTeamNameForAudit);
+const mockedGetUserLabel = vi.mocked(getUserLabelForAudit);
 
 function createEvent(overrides: {
   method?: string;
@@ -340,6 +357,47 @@ describe('DELETE /admin/teams/{teamId} - deleteTeamHandler', () => {
     );
   });
 
+  it('resolves the team name before deletion and records it as resourceName', async () => {
+    const order: string[] = [];
+    mockedGetTeamName.mockImplementation(async () => {
+      order.push('lookup');
+      return 'Translation Team';
+    });
+    mockedDeleteExistingTeam.mockImplementation(async () => {
+      order.push('delete');
+    });
+
+    const result = await deleteTeamHandler(
+      createEvent({ method: 'DELETE', pathParameters: { teamId: 'team-001' } })
+    );
+
+    expect(result.statusCode).toBe(200);
+    expect(order).toEqual(['lookup', 'delete']);
+    expect(mockedRecordAuditLog).toHaveBeenCalledWith(
+      expect.objectContaining({
+        resourceType: 'Team',
+        metadata: { reason: 'Team deleted', resourceName: 'Translation Team' },
+      })
+    );
+  });
+
+  it('omits resourceName and still deletes when name lookup fails', async () => {
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    mockedGetTeamName.mockRejectedValue(new Error('ddb down'));
+    mockedDeleteExistingTeam.mockResolvedValue(undefined);
+
+    const result = await deleteTeamHandler(
+      createEvent({ method: 'DELETE', pathParameters: { teamId: 'team-001' } })
+    );
+
+    expect(result.statusCode).toBe(200);
+    expect(mockedDeleteExistingTeam).toHaveBeenCalled();
+    expect(mockedRecordAuditLog).toHaveBeenCalledWith(
+      expect.objectContaining({ metadata: { reason: 'Team deleted' } })
+    );
+    spy.mockRestore();
+  });
+
   it('returns 403 for TEAM_LEADER (only ADMIN can delete)', async () => {
     mockedDeleteExistingTeam.mockRejectedValue(
       new AppError({
@@ -429,6 +487,54 @@ describe('POST /admin/teams/{teamId}/members - addTeamMemberHandler', () => {
     expect(result.statusCode).toBe(400);
   });
 
+  it('records the user label as resourceName', async () => {
+    mockedAddMemberToTeam.mockResolvedValue({
+      teamId: 'team-001',
+      userId: 'user-002',
+      createdAt: '2024-01-01T00:00:00.000Z',
+    });
+    mockedGetUserLabel.mockResolvedValue('Taro Yamada');
+
+    await addTeamMemberHandler(
+      createEvent({
+        method: 'POST',
+        pathParameters: { teamId: 'team-001' },
+        body: JSON.stringify({ userId: 'user-002' }),
+      })
+    );
+
+    expect(mockedRecordAuditLog).toHaveBeenCalledWith(
+      expect.objectContaining({
+        resourceType: 'TeamMembership',
+        metadata: { reason: 'Member added', resourceName: 'Taro Yamada' },
+      })
+    );
+  });
+
+  it('falls back to userId when the label is unavailable', async () => {
+    mockedAddMemberToTeam.mockResolvedValue({
+      teamId: 'team-001',
+      userId: 'user-002',
+      createdAt: '2024-01-01T00:00:00.000Z',
+    });
+    mockedGetUserLabel.mockResolvedValue(undefined);
+
+    const result = await addTeamMemberHandler(
+      createEvent({
+        method: 'POST',
+        pathParameters: { teamId: 'team-001' },
+        body: JSON.stringify({ userId: 'user-002' }),
+      })
+    );
+
+    expect(result.statusCode).toBe(201);
+    expect(mockedRecordAuditLog).toHaveBeenCalledWith(
+      expect.objectContaining({
+        metadata: { reason: 'Member added', resourceName: 'user-002' },
+      })
+    );
+  });
+
   it('rejects TEAM_LEADER adding member to another team (Req 13.9)', async () => {
     mockedAddMemberToTeam.mockRejectedValue(
       new AppError({
@@ -485,6 +591,33 @@ describe('DELETE /admin/teams/{teamId}/members/{userId} - removeTeamMemberHandle
     const result = await removeTeamMemberHandler(event);
 
     expect(result.statusCode).toBe(400);
+  });
+
+  it('records the user label, falling back to userId on lookup failure', async () => {
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    mockedRemoveMemberFromTeam.mockResolvedValue(undefined);
+    const event = createEvent({
+      method: 'DELETE',
+      pathParameters: { teamId: 'team-001', userId: 'user-002' },
+    });
+
+    mockedGetUserLabel.mockResolvedValueOnce('Taro Yamada');
+    await removeTeamMemberHandler(event);
+    expect(mockedRecordAuditLog).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        metadata: { reason: 'Member removed', resourceName: 'Taro Yamada' },
+      })
+    );
+
+    mockedGetUserLabel.mockRejectedValueOnce(new Error('ddb down'));
+    const result = await removeTeamMemberHandler(event);
+    expect(result.statusCode).toBe(200);
+    expect(mockedRecordAuditLog).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        metadata: { reason: 'Member removed', resourceName: 'user-002' },
+      })
+    );
+    spy.mockRestore();
   });
 
   it('returns 400 when userId is missing', async () => {

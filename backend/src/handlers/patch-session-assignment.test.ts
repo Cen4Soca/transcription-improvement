@@ -126,6 +126,31 @@ describe('PATCH /sessions/{sessionId}/assignment handler', () => {
     );
   });
 
+  it('records resourceName (session name) alongside assignment metadata', async () => {
+    mockedAssignSession.mockResolvedValue(updated);
+
+    await handler(createEvent());
+
+    expect(mockedRecordAuditLog).toHaveBeenCalledWith(
+      expect.objectContaining({
+        operationType: 'REVIEW_ASSIGNMENT_CHANGE',
+        metadata: expect.objectContaining({
+          assignedUserId: 'member-1',
+          resourceName: 'Session',
+        }),
+      })
+    );
+  });
+
+  it('omits resourceName when the session name is unavailable and still succeeds', async () => {
+    mockedAssignSession.mockResolvedValue({ ...updated, name: '' });
+
+    const result = await handler(createEvent());
+
+    expect(result.statusCode).toBe(200);
+    expect(mockedRecordAuditLog.mock.calls[0][0].metadata).not.toHaveProperty('resourceName');
+  });
+
   it('returns 400 when sessionId is missing', async () => {
     const result = await handler(createEvent({ sessionId: null }));
     expect(result.statusCode).toBe(400);

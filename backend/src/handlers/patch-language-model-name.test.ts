@@ -143,7 +143,7 @@ describe('PATCH /language-models/{modelName}/name handler', () => {
           operationType: 'LANGUAGE_MODEL_NAME_CHANGED',
           resourceId: 'model-001',
           resourceType: 'LanguageModel',
-          metadata: { displayName: '新しい表示名' },
+          metadata: { displayName: '新しい表示名', resourceName: '新しい表示名' },
         })
       );
     });

@@ -146,7 +146,29 @@
       "actor": "実行者",
       "role": "ロール",
       "operationType": "操作種別",
-      "resourceId": "リソースID"
+      "resource": "対象リソース"
+    },
+    "resourceType": {
+      "MediaFile": "メディアファイル",
+      "ReviewSession": "セッション",
+      "IPAllowlistEntry": "許可IPアドレス",
+      "LanguageModel": "言語モデル",
+      "User": "ユーザー",
+      "Team": "チーム",
+      "TeamMembership": "チームメンバー",
+      "TeamAssignment": "チーム割り当て",
+      "ReviewAssignment": "校閲割り当て",
+      "Correction": "修正",
+      "TranscriptionJob": "文字起こしジョブ",
+      "AuditLog": "監査ログ"
+    },
+    "resource": {
+      "auditLogBulk": "監査ログ（一括）",
+      "team": "チーム",
+      "session": "セッション",
+      "user": "ユーザー",
+      "idSrLabel": "ID:",
+      "idTitle": "ID"
     },
     "paginationAriaLabel": "ページネーション",
     "previous": "前へ",

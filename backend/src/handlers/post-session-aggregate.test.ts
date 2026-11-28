@@ -194,7 +194,10 @@ describe('POST /sessions/{sessionId}/aggregate handler', () => {
     expect(body.data.conflictCount).toBe(1);
     expect(mockedUpdateSessionStatus).toHaveBeenCalledWith('session-001', 'COMPLETED');
     expect(mockedRecordAuditLog).toHaveBeenCalledWith(
-      expect.objectContaining({ operationType: 'SESSION_MANUAL_AGGREGATED' })
+      expect.objectContaining({
+        operationType: 'SESSION_MANUAL_AGGREGATED',
+        metadata: expect.objectContaining({ resourceName: 'Session' }),
+      })
     );
   });
 

@@ -120,6 +120,36 @@ describe('updateUserProfile', () => {
     expect(result.displayName).toBe('New Name');
   });
 
+  it('records resourceName (updated displayName) in the audit metadata', async () => {
+    await updateUserProfile({
+      actor,
+      targetUserId: 'user-001',
+      fields: { displayName: 'New Name' },
+    });
+
+    expect(mockedRecordAuditLog.mock.calls[0][0].metadata).toMatchObject({
+      resourceName: 'New Name',
+    });
+  });
+
+  it('falls back to email for resourceName when displayName is blank', async () => {
+    mockedUpdateUser.mockResolvedValue({
+      ...existingUser,
+      displayName: '',
+      email: 'new@example.com',
+    });
+
+    await updateUserProfile({
+      actor,
+      targetUserId: 'user-001',
+      fields: { email: 'new@example.com' },
+    });
+
+    expect(mockedRecordAuditLog.mock.calls[0][0].metadata).toMatchObject({
+      resourceName: 'new@example.com',
+    });
+  });
+
   it('checks email uniqueness before updating email', async () => {
     mockedGetUserByEmail.mockResolvedValue(null);
 

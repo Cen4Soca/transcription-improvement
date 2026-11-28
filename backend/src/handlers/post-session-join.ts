@@ -8,6 +8,7 @@ import { validationError, internalError } from '../utils/error-handler.js';
 import { ERROR_CODES } from '../utils/error-codes.js';
 import { joinSession } from '../services/session-service.js';
 import { recordAuditLog } from '../services/audit-service.js';
+import { withResourceName } from '../utils/audit-metadata.js';
 
 /**
  * POST /sessions/{sessionId}/join
@@ -45,6 +46,7 @@ export async function handler(
         operationType: 'REVIEW_ASSIGNMENT_CHANGE',
         resourceId: sessionId,
         resourceType: 'ReviewSession',
+        metadata: withResourceName(undefined, joinedSession.name),
       });
 
       return successResponse({ data: joinedSession });

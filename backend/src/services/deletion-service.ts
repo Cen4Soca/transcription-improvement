@@ -7,6 +7,7 @@ import * as mediaFileRepository from '../repositories/media-file-repository.js';
 import * as sessionRepository from '../repositories/session-repository.js';
 import * as transcriptionJobRepository from '../repositories/transcription-job-repository.js';
 import { recordAuditLog } from './audit-service.js';
+import { withResourceName } from '../utils/audit-metadata.js';
 import { canAccessMediaFile } from './access-control-service.js';
 import type { AuthUser } from '../utils/auth-middleware.js';
 
@@ -244,10 +245,13 @@ export async function deleteMediaFile(params: DeleteMediaParams): Promise<void> 
     operationType: 'MEDIA_DELETED',
     resourceId: mediaFileId,
     resourceType: 'MediaFile',
-    metadata: {
-      filename: mediaFile.filename,
-      s3Key: mediaFile.s3Key,
-    },
+    metadata: withResourceName(
+      {
+        filename: mediaFile.filename,
+        s3Key: mediaFile.s3Key,
+      },
+      mediaFile.filename
+    ),
   });
 }
 
@@ -358,10 +362,13 @@ export async function deleteTranscription(params: DeleteTranscriptionParams): Pr
     operationType: 'TRANSCRIPTION_DELETED',
     resourceId: sessionId,
     resourceType: 'ReviewSession',
-    metadata: {
-      sessionName: session.name,
-      jobReset: mediaFileStillExists && Boolean(jobId),
-    },
+    metadata: withResourceName(
+      {
+        sessionName: session.name,
+        jobReset: mediaFileStillExists && Boolean(jobId),
+      },
+      session.name
+    ),
   });
 }
 

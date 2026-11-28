@@ -17,6 +17,11 @@ import {
 import { updateCognitoUserAttributes } from './cognito-service.js';
 import { recordAuditLog } from './audit-service.js';
 import {
+  resolveResourceName,
+  getUserLabelForAudit,
+} from './audit-resource-name-service.js';
+import { withResourceName } from '../utils/audit-metadata.js';
+import {
   validationError,
   notFoundError,
   internalError,
@@ -27,6 +32,11 @@ import type { UserRole } from '../utils/auth-middleware.js';
 // Basic RFC-5322-ish email shape check. Full validation is delegated to Cognito.
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const DISPLAY_NAME_MAX_LENGTH = 100;
+
+/** Return the value when it is a non-blank string, otherwise undefined. */
+function nonBlankLabel(value: unknown): string | undefined {
+  return typeof value === 'string' && value.trim() !== '' ? value : undefined;
+}
 
 export interface ProfileUpdateFields {
   displayName?: string;
@@ -222,6 +232,20 @@ export async function updateUserProfile(
     );
   }
 
+  // Resolve the display label (displayName ?? email) from the already-updated
+  // record; fall back to a best-effort lookup. Never fails the operation.
+  const resourceName = await resolveResourceName(
+    {
+      operationType: 'USER_MANAGEMENT',
+      resourceType: 'User',
+      resourceId: targetUserId,
+    },
+    async () =>
+      nonBlankLabel(updatedUser?.displayName) ??
+      nonBlankLabel(updatedUser?.email) ??
+      getUserLabelForAudit(targetUserId)
+  );
+
   // Audit log (Req: all write operations recorded).
   await recordAuditLog({
     actorUserId: actor.userId,
@@ -229,7 +253,7 @@ export async function updateUserProfile(
     operationType: 'USER_MANAGEMENT',
     resourceId: targetUserId,
     resourceType: 'User',
-    metadata: {
+    metadata: withResourceName({
       reason:
         actor.userId === targetUserId ? 'Profile self-updated' : 'Profile updated by admin',
       ...(displayNameChanged && {
@@ -244,7 +268,7 @@ export async function updateUserProfile(
         previousLanguage: existingUser.preferredLanguage ?? '',
         newLanguage: normalized.preferredLanguage as string,
       }),
-    },
+    }, resourceName),
   });
 
   return updatedUser;

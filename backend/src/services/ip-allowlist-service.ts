@@ -22,6 +22,7 @@ import { validateCIDR } from '../utils/cidr-validator.js';
 import { validationError, internalError } from '../utils/error-handler.js';
 import { ERROR_CODES } from '../utils/error-codes.js';
 import { putAuditLog } from '../repositories/audit-repository.js';
+import { withResourceName } from '../utils/audit-metadata.js';
 import type { AuthUser } from '../utils/auth-middleware.js';
 
 const MAX_ENTRIES = 1000;
@@ -141,11 +142,14 @@ export async function addEntry(params: {
       operationType: 'IP_ALLOWLIST_CHANGE',
       resourceId: entryId,
       resourceType: 'IPAllowlistEntry',
-      metadata: {
-        action: 'ADD',
-        cidr: entry.cidr,
-        description: entry.description ?? '',
-      },
+      metadata: withResourceName(
+        {
+          action: 'ADD',
+          cidr: entry.cidr,
+          description: entry.description ?? '',
+        },
+        entry.cidr
+      ),
     });
   }
 
@@ -195,11 +199,14 @@ export async function deleteEntry(entryId: string, actor?: AuthUser): Promise<vo
       operationType: 'IP_ALLOWLIST_CHANGE',
       resourceId: entryId,
       resourceType: 'IPAllowlistEntry',
-      metadata: {
-        action: 'DELETE',
-        cidr: targetEntry.cidr,
-        description: targetEntry.description ?? '',
-      },
+      metadata: withResourceName(
+        {
+          action: 'DELETE',
+          cidr: targetEntry.cidr,
+          description: targetEntry.description ?? '',
+        },
+        targetEntry.cidr
+      ),
     });
   }
 }

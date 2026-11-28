@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { AuditLog, AuditOperationType } from '../types/audit';
+import { formatResourceDisplay } from '../utils/audit-resource-display';
 
 export interface AuditLogFilters {
   startDate?: string;
@@ -43,6 +44,35 @@ const OPERATION_TYPE_KEYS: AuditOperationType[] = [
   'LANGUAGE_MODEL_CREATED',
   'AUDIT_LOG_DELETED',
 ];
+
+/**
+ * Resource cell: primary line (type + name) with secondary IDs.
+ * Display is decided purely from the log record (no extra API calls).
+ */
+function AuditLogResourceCell({ log }: { log: AuditLog }) {
+  const { t } = useTranslation('admin');
+  const display = formatResourceDisplay(log, (k, d) => t(k, { defaultValue: d }));
+
+  return (
+    <>
+      {display.primary !== null && (
+        <div className="text-sm text-gray-900 break-words">{display.primary}</div>
+      )}
+      {display.ids.length > 0 && (
+        <div className={`${display.primary !== null ? 'mt-0.5 ' : ''}text-xs font-mono text-gray-600 break-all`}>
+          {display.ids.map((part, index) => (
+            <span key={index}>
+              {index > 0 && <span aria-hidden="true"> → </span>}
+              <span className="sr-only">{t('auditLog.resource.idSrLabel')}</span>
+              {part.label !== null && <span>[{part.label}] </span>}
+              <span title={t('auditLog.resource.idTitle')}>{part.value}</span>
+            </span>
+          ))}
+        </div>
+      )}
+    </>
+  );
+}
 
 /**
  * AuditLogViewer - 監査ログ閲覧・検索・削除コンポーネント
@@ -228,7 +258,7 @@ export function AuditLogViewer({
                   {t('auditLog.column.operationType')}
                 </th>
                 <th scope="col" className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">
-                  {t('auditLog.column.resourceId')}
+                  {t('auditLog.column.resource')}
                 </th>
               </tr>
             </thead>
@@ -249,8 +279,8 @@ export function AuditLogViewer({
                       {operationTypeLabel(log.operationType)}
                     </span>
                   </td>
-                  <td className="px-4 py-3 text-sm font-mono text-gray-500">
-                    {log.resourceId}
+                  <td className="px-4 py-3 max-w-xs min-w-0">
+                    <AuditLogResourceCell log={log} />
                   </td>
                 </tr>
               ))}

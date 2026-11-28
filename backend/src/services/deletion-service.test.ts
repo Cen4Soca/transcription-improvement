@@ -367,6 +367,7 @@ describe('DeletionService', () => {
         expect.objectContaining({
           metadata: {
             filename: 'test-audio.mp3',
+            resourceName: 'test-audio.mp3',
             s3Key: 'media/media-001/test-audio.mp3',
           },
         })
@@ -647,7 +648,11 @@ describe('DeletionService', () => {
           operationType: 'TRANSCRIPTION_DELETED',
           resourceId: 'session-001',
           resourceType: 'ReviewSession',
-          metadata: { sessionName: '会議録_20240101', jobReset: true },
+          metadata: {
+            sessionName: '会議録_20240101',
+            resourceName: '会議録_20240101',
+            jobReset: true,
+          },
         })
       );
     });

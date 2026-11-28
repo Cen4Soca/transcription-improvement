@@ -42,7 +42,9 @@ vi.mock('../services/audit-service.js', () => ({
 
 import { checkSessionAccess } from '../services/access-control-service.js';
 import { changeSessionStatus } from '../services/session-service.js';
+import { recordAuditLog } from '../services/audit-service.js';
 
+const mockedRecordAuditLog = vi.mocked(recordAuditLog);
 const mockedCheckSessionAccess = vi.mocked(checkSessionAccess);
 const mockedChangeSessionStatus = vi.mocked(changeSessionStatus);
 
@@ -136,6 +138,35 @@ describe('PATCH /sessions/{sessionId}/status handler', () => {
         'session-001',
         'COMPLETED'
       );
+    });
+
+    it('records SESSION_COMPLETED with resourceName set to the session name', async () => {
+      mockedCheckSessionAccess.mockResolvedValue(undefined);
+      mockedChangeSessionStatus.mockResolvedValue(sampleUpdatedSession);
+
+      const result = await handler(createEvent());
+
+      expect(result.statusCode).toBe(200);
+      expect(mockedRecordAuditLog).toHaveBeenCalledWith(
+        expect.objectContaining({
+          operationType: 'SESSION_COMPLETED',
+          resourceId: 'session-001',
+          resourceType: 'ReviewSession',
+          metadata: { resourceName: 'Meeting Transcription' },
+        })
+      );
+    });
+
+    it('omits resourceName when the session name is blank and still succeeds', async () => {
+      mockedCheckSessionAccess.mockResolvedValue(undefined);
+      mockedChangeSessionStatus.mockResolvedValue({ ...sampleUpdatedSession, name: '  ' });
+
+      const result = await handler(createEvent());
+
+      expect(result.statusCode).toBe(200);
+      const arg = mockedRecordAuditLog.mock.calls[0][0];
+      expect(arg.operationType).toBe('SESSION_COMPLETED');
+      expect(arg.metadata ?? {}).not.toHaveProperty('resourceName');
     });
 
     it('updates session status to IN_PROGRESS', async () => {

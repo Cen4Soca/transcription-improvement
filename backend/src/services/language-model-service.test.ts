@@ -378,6 +378,7 @@ describe('LanguageModelService', () => {
             teamId: 'team-001',
             displayName: '会議モデル',
             sessionIds: 'session-001,session-002',
+            resourceName: '会議モデル',
           },
         })
       );
@@ -1259,7 +1260,11 @@ describe('LanguageModelService', () => {
           operationType: 'LANGUAGE_MODEL_DELETED',
           resourceId: 'model-x',
           resourceType: 'LanguageModel',
-          metadata: { teamId: 'team-001', displayName: 'Model X' },
+          metadata: {
+            teamId: 'team-001',
+            displayName: 'Model X',
+            resourceName: 'Model X',
+          },
         })
       );
     });

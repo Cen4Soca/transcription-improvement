@@ -9,6 +9,7 @@ import { ERROR_CODES } from '../utils/error-codes.js';
 import { checkSessionAccess } from '../services/access-control-service.js';
 import { addSpeakerLabel } from '../services/session-service.js';
 import { recordAuditLog } from '../services/audit-service.js';
+import { withResourceName } from '../utils/audit-metadata.js';
 
 /**
  * POST /sessions/{sessionId}/speaker-labels
@@ -60,7 +61,10 @@ export async function handler(
         operationType: 'SPEAKER_LABEL_CHANGED',
         resourceId: sessionId,
         resourceType: 'ReviewSession',
-        metadata: { action: 'ADD', label: body.label.trim() },
+        metadata: withResourceName(
+          { action: 'ADD', label: body.label.trim() },
+          updatedSession.name
+        ),
       });
 
       return successResponse({ data: updatedSession });

@@ -140,7 +140,7 @@ describe('PATCH /sessions/{sessionId}/name handler', () => {
           operationType: 'SESSION_NAME_CHANGED',
           resourceId: 'session-001',
           resourceType: 'ReviewSession',
-          metadata: { name: 'New Session Name' },
+          metadata: { name: 'New Session Name', resourceName: 'New Session Name' },
         })
       );
     });

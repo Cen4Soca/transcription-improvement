@@ -8,6 +8,7 @@ import { validationError, internalError } from '../utils/error-handler.js';
 import { ERROR_CODES } from '../utils/error-codes.js';
 import { renameModelDisplayName } from '../services/language-model-service.js';
 import { recordAuditLog } from '../services/audit-service.js';
+import { withResourceName } from '../utils/audit-metadata.js';
 
 /**
  * PATCH /language-models/{modelName}/name
@@ -57,7 +58,10 @@ export async function handler(
         operationType: 'LANGUAGE_MODEL_NAME_CHANGED',
         resourceId: modelName,
         resourceType: 'LanguageModel',
-        metadata: { displayName: updated.displayName },
+        metadata: withResourceName(
+          { displayName: updated.displayName },
+          updated.displayName ?? modelName
+        ),
       });
 
       return successResponse({ data: updated });

@@ -135,7 +135,7 @@ describe('DELETE /sessions/{sessionId}/speaker-labels/{label} handler', () => {
         operationType: 'SPEAKER_LABEL_CHANGED',
         resourceId: 'session-001',
         resourceType: 'ReviewSession',
-        metadata: { action: 'DELETE', label: 'spk_1' },
+        metadata: { action: 'DELETE', label: 'spk_1', resourceName: 'Session' },
       })
     );
   });

@@ -9,6 +9,7 @@ import { ERROR_CODES } from '../utils/error-codes.js';
 import { checkSessionAccess } from '../services/access-control-service.js';
 import { renameSession } from '../services/session-service.js';
 import { recordAuditLog } from '../services/audit-service.js';
+import { withResourceName } from '../utils/audit-metadata.js';
 
 /**
  * PATCH /sessions/{sessionId}/name
@@ -60,7 +61,7 @@ export async function handler(
         operationType: 'SESSION_NAME_CHANGED',
         resourceId: sessionId,
         resourceType: 'ReviewSession',
-        metadata: { name: updatedSession.name },
+        metadata: withResourceName({ name: updatedSession.name }, updatedSession.name),
       });
 
       return successResponse({ data: updatedSession });

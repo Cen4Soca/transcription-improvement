@@ -37,6 +37,11 @@ vi.mock('../services/audit-service.js', () => ({
   recordAuditLog: vi.fn(),
 }));
 
+vi.mock('../services/audit-resource-name-service.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../services/audit-resource-name-service.js')>();
+  return { ...actual, getLanguageModelNameForAudit: vi.fn() };
+});
+import { getLanguageModelNameForAudit } from '../services/audit-resource-name-service.js';
 import { changeModelTeam } from '../services/language-model-service.js';
 import { recordAuditLog } from '../services/audit-service.js';
 
@@ -146,9 +151,49 @@ describe('PATCH /language-models/{modelName}/team handler', () => {
           operationType: 'LANGUAGE_MODEL_TEAM_CHANGED',
           resourceId: 'model-001',
           resourceType: 'LanguageModel',
-          metadata: { oldTeamId: 'team-001', newTeamId: 'team-002' },
+          metadata: {
+            oldTeamId: 'team-001',
+            newTeamId: 'team-002',
+            resourceName: 'Model X',
+          },
         })
       );
+    });
+  });
+
+  describe('resourceName fallback', () => {
+    it('falls back to getLanguageModelNameForAudit when displayName is missing', async () => {
+      mockedChangeModelTeam.mockResolvedValue({
+        ...sampleResult,
+        displayName: undefined,
+      } as unknown as ChangeModelTeamResult);
+      vi.mocked(getLanguageModelNameForAudit).mockResolvedValue('Looked Up');
+      mockedRecordAuditLog.mockResolvedValue(undefined);
+      const result = await handler(createEvent());
+      expect(result.statusCode).toBe(200);
+      expect(mockedRecordAuditLog).toHaveBeenCalledWith(
+        expect.objectContaining({
+          metadata: expect.objectContaining({ resourceName: 'Looked Up' }),
+        })
+      );
+    });
+  });
+
+  describe('resourceName lookup failure', () => {
+    it('omits resourceName and still succeeds when the name lookup throws', async () => {
+      mockedChangeModelTeam.mockResolvedValue({
+        ...sampleResult,
+        displayName: undefined,
+      } as unknown as ChangeModelTeamResult);
+      vi.mocked(getLanguageModelNameForAudit).mockRejectedValue(new Error('lookup failed'));
+      mockedRecordAuditLog.mockResolvedValue(undefined);
+      const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+      const result = await handler(createEvent());
+
+      expect(result.statusCode).toBe(200);
+      expect(mockedRecordAuditLog.mock.calls[0][0].metadata).not.toHaveProperty('resourceName');
+      errorSpy.mockRestore();
     });
   });
 

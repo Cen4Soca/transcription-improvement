@@ -685,3 +685,126 @@ describe('removeAuditLogs', () => {
     });
   });
 });
+
+describe('recordAuditLog: resourceName storage consistency (audit-log-resource-display)', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockedPutAuditLog.mockResolvedValue(undefined);
+  });
+
+  const targets: Array<[string, string]> = [
+    ['MEDIA_DELETED', 'MediaFile'],
+    ['TRANSCRIPTION_DELETED', 'ReviewSession'],
+    ['SESSION_NAME_CHANGED', 'ReviewSession'],
+    ['LANGUAGE_MODEL_CREATED', 'LanguageModel'],
+    ['LANGUAGE_MODEL_DELETED', 'LanguageModel'],
+    ['LANGUAGE_MODEL_NAME_CHANGED', 'LanguageModel'],
+    ['LANGUAGE_MODEL_TEAM_CHANGED', 'LanguageModel'],
+    ['IP_ALLOWLIST_CHANGE', 'IPAllowlistEntry'],
+    ['TEAM_MANAGEMENT', 'Team'],
+    ['TEAM_MANAGEMENT', 'TeamMembership'],
+    ['USER_MANAGEMENT', 'User'],
+    ['SESSION_COMPLETED', 'ReviewSession'],
+    ['SPEAKER_LABEL_CHANGED', 'ReviewSession'],
+    ['REVIEW_ASSIGNMENT_CHANGE', 'ReviewSession'],
+    ['SESSION_MANUAL_AGGREGATED', 'ReviewSession'],
+  ];
+
+  it.each(targets)(
+    'keeps resourceName after sanitization for %s (%s)',
+    async (operationType, resourceType) => {
+      await recordAuditLog({
+        actorUserId: 'admin-001',
+        actorRole: 'ADMIN',
+        operationType: operationType as never,
+        resourceId: 'res-001',
+        resourceType,
+        metadata: { resourceName: 'Target Name', filename: 'dropped.mp4', cidr: '10.0.0.0/24' },
+      });
+
+      const record = mockedPutAuditLog.mock.calls[0][0];
+      expect(record.metadata).toEqual({ resourceName: 'Target Name' });
+    }
+  );
+
+  it('keeps resourceName truncated to 1000 characters', async () => {
+    await recordAuditLog({
+      actorUserId: 'admin-001',
+      actorRole: 'ADMIN',
+      operationType: 'SESSION_NAME_CHANGED',
+      resourceId: 'session-1',
+      resourceType: 'ReviewSession',
+      metadata: { resourceName: 'n'.repeat(1500) },
+    });
+
+    expect(mockedPutAuditLog.mock.calls[0][0].metadata!.resourceName).toHaveLength(1000);
+  });
+
+  it('does not change the sanitizer allowed key set', async () => {
+    const candidates = {
+      resourceName: 'a',
+      previousValue: 'b',
+      newValue: 'c',
+      count: 3,
+      reason: 'd',
+      sessionInvalidated: true,
+      // Name-like keys that must NOT be allowed (Req 6.5)
+      filename: 'x',
+      sessionName: 'x',
+      name: 'x',
+      displayName: 'x',
+      modelName: 'x',
+      cidr: 'x',
+      email: 'x',
+    };
+
+    await recordAuditLog({
+      actorUserId: 'admin-001',
+      actorRole: 'ADMIN',
+      operationType: 'USER_MANAGEMENT',
+      resourceId: 'user-1',
+      resourceType: 'User',
+      metadata: candidates,
+    });
+
+    const metadata = mockedPutAuditLog.mock.calls[0][0].metadata!;
+    expect(Object.keys(metadata).sort()).toEqual(
+      ['count', 'newValue', 'previousValue', 'reason', 'resourceName', 'sessionInvalidated'].sort()
+    );
+    expect(metadata.count).toBe('3');
+    expect(metadata.sessionInvalidated).toBe('true');
+  });
+
+  it('keeps the AuditLog record shape unchanged', async () => {
+    await recordAuditLog({
+      actorUserId: 'admin-001',
+      actorRole: 'ADMIN',
+      operationType: 'MEDIA_DELETED',
+      resourceId: 'media-1',
+      resourceType: 'MediaFile',
+      metadata: { resourceName: 'a.mp4' },
+    });
+
+    const record = mockedPutAuditLog.mock.calls[0][0];
+    expect(Object.keys(record).sort()).toEqual(
+      [
+        'actorRole',
+        'actorUserId',
+        'createdAt',
+        'logId',
+        'metadata',
+        'operationType',
+        'resourceId',
+        'resourceType',
+      ].sort()
+    );
+    expect(record).toMatchObject({
+      actorUserId: 'admin-001',
+      actorRole: 'ADMIN',
+      operationType: 'MEDIA_DELETED',
+      resourceId: 'media-1',
+      resourceType: 'MediaFile',
+      metadata: { resourceName: 'a.mp4' },
+    });
+  });
+});

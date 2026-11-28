@@ -24,6 +24,11 @@ import {
 } from '../services/cognito-service.js';
 import { recordAuditLog } from '../services/audit-service.js';
 import { updateUserProfile } from '../services/user-service.js';
+import {
+  resolveResourceName,
+  getUserLabelForAudit,
+} from '../services/audit-resource-name-service.js';
+import { withResourceName } from '../utils/audit-metadata.js';
 
 const VALID_ROLES = ['REVIEWER', 'TEAM_LEADER', 'ADMIN'] as const;
 type ValidRole = (typeof VALID_ROLES)[number];
@@ -316,6 +321,23 @@ export async function updateUserHandler(
           isActive: body.isActive as UpdateUserInput['isActive'],
         });
 
+        // Resolve the display label from the already-fetched/updated user,
+        // falling back to a best-effort lookup. Never fails the operation.
+        const resourceName = await resolveResourceName(
+          {
+            operationType: 'USER_MANAGEMENT',
+            resourceType: 'User',
+            resourceId: userId,
+          },
+          async () => {
+            const label =
+              [updatedUser?.displayName, updatedUser?.email, existingUser.displayName, existingUser.email].find(
+                (v) => typeof v === 'string' && v.trim() !== ''
+              );
+            return label ?? getUserLabelForAudit(userId);
+          }
+        );
+
         // Record audit log for user update
         await recordAuditLog({
           actorUserId: user.userId,
@@ -323,7 +345,7 @@ export async function updateUserHandler(
           operationType: 'USER_MANAGEMENT',
           resourceId: userId,
           resourceType: 'User',
-          metadata: {
+          metadata: withResourceName({
             reason:
               body.isActive === false
                 ? 'User deactivated'
@@ -333,7 +355,7 @@ export async function updateUserHandler(
             ...(body.role !== undefined && { newValue: body.role as string }),
             ...(body.role !== undefined && existingUser.role !== body.role && { previousValue: existingUser.role }),
             ...(invalidateForRoleChange && { sessionInvalidated: true }),
-          },
+          }, resourceName),
         });
       } catch (dbError: unknown) {
         throw internalError(

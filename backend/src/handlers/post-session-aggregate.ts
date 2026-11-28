@@ -47,6 +47,7 @@ import {
   type SegmentCorrectionGroup,
 } from '../services/consensus-service.js';
 import { recordAuditLog } from '../services/audit-service.js';
+import { withResourceName } from '../utils/audit-metadata.js';
 
 interface SegmentItem {
   segmentId: string;
@@ -179,11 +180,14 @@ export async function handler(
         operationType: 'SESSION_MANUAL_AGGREGATED',
         resourceId: sessionId,
         resourceType: 'ReviewSession',
-        metadata: {
-          totalReviewers: String(totalReviewers),
-          confirmedCount: String(confirmedCount),
-          conflictCount: String(conflictCount),
-        },
+        metadata: withResourceName(
+          {
+            totalReviewers: String(totalReviewers),
+            confirmedCount: String(confirmedCount),
+            conflictCount: String(conflictCount),
+          },
+          session.name
+        ),
       });
 
       return successResponse({

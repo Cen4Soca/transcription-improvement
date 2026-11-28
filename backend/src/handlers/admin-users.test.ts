@@ -1042,5 +1042,40 @@ describe('PATCH /admin/users/{userId} - role-change session invalidation matrix'
       newValue: 'REVIEWER',
       previousValue: 'ADMIN',
     });
+    expect(auditArg.metadata).toHaveProperty('resourceName', adminTarget.displayName);
+  });
+
+  it('omits resourceName but still succeeds when no label is available and lookup fails', async () => {
+    mockedGetUserById.mockResolvedValue({
+      ...adminTarget,
+      displayName: '',
+      email: '',
+    });
+    mockedUpdateUser.mockResolvedValue({
+      ...adminTarget,
+      displayName: '',
+      email: '',
+      isActive: false,
+    });
+    mockedGlobalSignOutCognitoUser.mockResolvedValue(undefined);
+    mockedDisableCognitoUser.mockResolvedValue(undefined);
+    // Fallback lookup (getUserById inside the name service) fails.
+    mockedGetUserById.mockResolvedValueOnce({ ...adminTarget, displayName: '', email: '' });
+    mockedGetUserById.mockRejectedValueOnce(new Error('ddb down'));
+    const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    const result = await updateUserHandler(
+      createEvent({
+        method: 'PATCH',
+        path: '/admin/users/user-003',
+        pathParameters: { userId: 'user-003' },
+        body: JSON.stringify({ isActive: false }),
+      })
+    );
+
+    expect(result.statusCode).toBe(200);
+    expect(mockedRecordAuditLog).toHaveBeenCalledTimes(1);
+    expect(mockedRecordAuditLog.mock.calls[0][0].metadata).not.toHaveProperty('resourceName');
+    errSpy.mockRestore();
   });
 });

@@ -9,6 +9,7 @@ import { ERROR_CODES } from '../utils/error-codes.js';
 import { checkSessionAccess } from '../services/access-control-service.js';
 import { deleteSpeakerLabel } from '../services/session-service.js';
 import { recordAuditLog } from '../services/audit-service.js';
+import { withResourceName } from '../utils/audit-metadata.js';
 
 /**
  * DELETE /sessions/{sessionId}/speaker-labels/{label}
@@ -65,7 +66,10 @@ export async function handler(
         operationType: 'SPEAKER_LABEL_CHANGED',
         resourceId: sessionId,
         resourceType: 'ReviewSession',
-        metadata: { action: 'DELETE', label },
+        metadata: withResourceName(
+          { action: 'DELETE', label },
+          updatedSession.name
+        ),
       });
 
       return successResponse({ data: updatedSession });

@@ -133,7 +133,7 @@ describe('POST /sessions/{sessionId}/speaker-labels handler', () => {
         operationType: 'SPEAKER_LABEL_CHANGED',
         resourceId: 'session-001',
         resourceType: 'ReviewSession',
-        metadata: { action: 'ADD', label: 'spk_1' },
+        metadata: { action: 'ADD', label: 'spk_1', resourceName: 'Session' },
       })
     );
   });

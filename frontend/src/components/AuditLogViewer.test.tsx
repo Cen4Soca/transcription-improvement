@@ -1,6 +1,8 @@
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { MemoryRouter } from 'react-router-dom';
+import { axe } from 'vitest-axe';
 import i18n from '../i18n';
 import { AuditLogViewer } from './AuditLogViewer';
 import type { AuditLog } from '../types/audit';
@@ -353,7 +355,163 @@ describe('AuditLogViewer', () => {
         />
       );
 
-      expect(screen.getByText('audit-logs')).toBeInTheDocument();
+      expect(screen.getByText(ta('resource.auditLogBulk'))).toBeInTheDocument();
+      expect(screen.queryByText('audit-logs')).not.toBeInTheDocument();
+    });
+
+    it('リソース列見出しと種別・名前・IDを表示する', () => {
+      render(
+        <AuditLogViewer
+          logs={[
+            {
+              logId: 'log-res-001',
+              createdAt: '2024-01-15T10:00:00.000Z',
+              actorUserId: 'admin-001',
+              actorRole: 'ADMIN',
+              operationType: 'USER_MANAGEMENT',
+              resourceId: 'team-1:session-1',
+              resourceType: 'TeamAssignment',
+              metadata: { resourceName: 'Alpha' },
+            },
+          ]}
+          totalCount={1}
+          currentPage={1}
+        />
+      );
+
+      expect(
+        screen.getByRole('columnheader', { name: ta('column.resource') })
+      ).toBeInTheDocument();
+      expect(
+        screen.getByText(`${ta('resourceType.TeamAssignment')}: Alpha`)
+      ).toBeInTheDocument();
+      expect(screen.getByText('team-1')).toBeInTheDocument();
+      expect(screen.getByText('session-1')).toBeInTheDocument();
+    });
+  });
+
+  describe('リソース列の表示 (audit-log-resource-display)', () => {
+    const makeLog = (overrides: Partial<AuditLog>): AuditLog => ({
+      logId: 'log-x',
+      createdAt: '2024-01-15T10:00:00.000Z',
+      actorUserId: 'admin-001',
+      actorRole: 'ADMIN',
+      operationType: 'USER_MANAGEMENT',
+      resourceId: 'res-1',
+      resourceType: 'User',
+      ...overrides,
+    });
+
+    const renderLogs = (logs: AuditLog[]) =>
+      render(
+        <MemoryRouter>
+          <AuditLogViewer logs={logs} totalCount={logs.length} currentPage={1} />
+        </MemoryRouter>
+      );
+
+    it('名前あり: 「種別: 名前」とIDを表示する', () => {
+      renderLogs([
+        makeLog({ resourceType: 'MediaFile', resourceId: 'media-1', metadata: { resourceName: 'interview.mp4' } }),
+      ]);
+
+      expect(screen.getByText(`${ta('resourceType.MediaFile')}: interview.mp4`)).toBeInTheDocument();
+      expect(screen.getByText('media-1')).toBeInTheDocument();
+    });
+
+    it('MediaFile は「メディアファイル」と表示する', () => {
+      renderLogs([makeLog({ resourceType: 'MediaFile', resourceId: 'media-1' })]);
+
+      expect(screen.getByText('メディアファイル')).toBeInTheDocument();
+    });
+
+    it('名前なし: 種別ラベルのみとIDを表示する', () => {
+      renderLogs([makeLog({ resourceType: 'User', resourceId: 'user-9', metadata: { reason: 'x' } })]);
+
+      expect(screen.getByText(ta('resourceType.User'))).toBeInTheDocument();
+      expect(screen.queryByText(/:\s/, { selector: 'div.text-gray-900' })).not.toBeInTheDocument();
+      expect(screen.getByText('user-9')).toBeInTheDocument();
+    });
+
+    it('複合値: チームとセッションのIDを個別ラベル付きで表示し、矢印は aria-hidden', () => {
+      const { container } = renderLogs([
+        makeLog({ resourceType: 'TeamAssignment', resourceId: 'team-1:session-1' }),
+      ]);
+
+      expect(screen.getByText('team-1')).toBeInTheDocument();
+      expect(screen.getByText('session-1')).toBeInTheDocument();
+      expect(screen.queryByText('team-1:session-1')).not.toBeInTheDocument();
+      expect(screen.getByText(/\[チーム\]/)).toBeInTheDocument();
+      expect(screen.getByText(/\[セッション\]/)).toBeInTheDocument();
+
+      const arrow = container.querySelector('span[aria-hidden="true"]');
+      expect(arrow).not.toBeNull();
+      expect(arrow).toHaveTextContent('→');
+    });
+
+    it('固定値: 説明を表示し、生の audit-logs は表示しない', () => {
+      const { container } = renderLogs([
+        makeLog({ resourceType: 'AuditLog', resourceId: 'audit-logs', operationType: 'AUDIT_LOG_DELETED' }),
+      ]);
+
+      expect(screen.getByText(ta('resource.auditLogBulk'))).toBeInTheDocument();
+      expect(screen.queryByText('audit-logs')).not.toBeInTheDocument();
+      expect(container.textContent).not.toContain('audit-logs');
+    });
+
+    it('未知の種別: 生の種別文字列とIDを表示する', () => {
+      renderLogs([makeLog({ resourceType: 'FutureThing', resourceId: 'ft-1' })]);
+
+      expect(screen.getByText('FutureThing')).toBeInTheDocument();
+      expect(screen.getByText('ft-1')).toBeInTheDocument();
+    });
+
+    it('metadata が未定義でも描画できる', () => {
+      renderLogs([makeLog({ resourceType: 'Team', resourceId: 'team-7', metadata: undefined })]);
+
+      expect(screen.getByText(ta('resourceType.Team'))).toBeInTheDocument();
+      expect(screen.getByText('team-7')).toBeInTheDocument();
+    });
+
+    it('<script> を含む名前はテキストとして表示され、要素は生成されない', () => {
+      const evil = '<script>alert(1)</script>';
+      const { container } = renderLogs([
+        makeLog({ resourceType: 'Team', resourceId: 'team-7', metadata: { resourceName: evil } }),
+      ]);
+
+      expect(screen.getByText(`${ta('resourceType.Team')}: ${evil}`)).toBeInTheDocument();
+      expect(container.querySelector('script')).toBeNull();
+    });
+
+    it('IDには sr-only ラベルと title が付く', () => {
+      const { container } = renderLogs([makeLog({ resourceType: 'User', resourceId: 'user-9' })]);
+
+      const srLabel = container.querySelector('span.sr-only');
+      expect(srLabel).not.toBeNull();
+      expect(srLabel).toHaveTextContent(ta('resource.idSrLabel'));
+      expect(screen.getByTitle(ta('resource.idTitle'))).toHaveTextContent('user-9');
+    });
+
+    it('追加の fetch を呼ばない', () => {
+      const fetchSpy = vi.spyOn(globalThis, 'fetch');
+      try {
+        renderLogs([
+          makeLog({ resourceType: 'TeamAssignment', resourceId: 'team-1:session-1' }),
+          makeLog({ logId: 'log-y', resourceType: 'MediaFile', resourceId: 'm-1', metadata: { resourceName: 'a.mp4' } }),
+        ]);
+
+        expect(fetchSpy).not.toHaveBeenCalled();
+      } finally {
+        fetchSpy.mockRestore();
+      }
+    });
+
+    it('アクセシビリティ違反がない', async () => {
+      const { container } = renderLogs([
+        makeLog({ resourceType: 'TeamAssignment', resourceId: 'team-1:session-1', metadata: { resourceName: 'Alpha' } }),
+        makeLog({ logId: 'log-z', resourceType: 'AuditLog', resourceId: 'audit-logs' }),
+      ]);
+
+      expect(await axe(container)).toHaveNoViolations();
     });
   });
 });
