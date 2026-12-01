@@ -1,4 +1,4 @@
-import { QueryCommand } from '@aws-sdk/lib-dynamodb';
+import { BatchGetCommand, GetCommand, QueryCommand } from '@aws-sdk/lib-dynamodb';
 import { docClient, TABLE_NAME } from '../utils/dynamodb-client.js';
 import {
   type AuthUser,
@@ -15,7 +15,8 @@ import type { LanguageModelMetadata } from '../types/index.js';
  * Access rules:
  * - ADMIN can access all resources
  * - TEAM_LEADER can manage their own team's resources
- * - REVIEWER can only access sessions assigned to their team or directly assigned to them
+ * - REVIEWER can only access sessions assigned to their team or directly assigned to them,
+ *   or sessions they joined while they belong to the team that let them join
  *
  * When a user tries to access another team's resource, 404 is returned (not 403)
  * to hide the existence of the resource.
@@ -27,6 +28,9 @@ import type { LanguageModelMetadata } from '../types/index.js';
  * 1. User is ADMIN (full access)
  * 2. User's team has a TeamAssignment for the session AND user is a member of that team
  * 3. User has a direct ReviewAssignment for the session
+ * 4. User joined the session (SessionParticipant) AND is still a member of the session's
+ *    assignedTeamId (the team whose reviewers may join). Leaving that team ends this access;
+ *    the participation record itself is kept (consensus counts rely on it).
  *
  * Returns 404 if access is denied (hides resource existence).
  */
@@ -184,8 +188,48 @@ async function userHasSessionAccess(
   }
 
   // Check team-based access
-  return isSessionAssignedToUserTeams(userId, sessionId);
+  if (await isSessionAssignedToUserTeams(userId, sessionId)) {
+    return true;
+  }
+
+  // Check participation (joined through the session's assignedTeamId)
+  return participantHasSessionAccess(userId, sessionId);
 }
+
+/**
+ * A participant may access a session while they are a member of the team that let them join
+ * (ReviewSession.assignedTeamId). This mirrors the join check (joinSession / selfAssignSession).
+ */
+export async function participantHasSessionAccess(
+  userId: string,
+  sessionId: string
+): Promise<boolean> {
+  const [participant, session] = await Promise.all([
+    docClient.send(
+      new GetCommand({
+        TableName: TABLE_NAME,
+        Key: { PK: `SESSION#${sessionId}`, SK: `PARTICIPANT#${userId}` },
+        ProjectionExpression: 'PK',
+      })
+    ),
+    docClient.send(
+      new GetCommand({
+        TableName: TABLE_NAME,
+        Key: { PK: `SESSION#${sessionId}`, SK: 'METADATA' },
+        ProjectionExpression: 'assignedTeamId',
+      })
+    ),
+  ]);
+  if (!participant?.Item) {
+    return false;
+  }
+  const teamId = session?.Item?.['assignedTeamId'] as string | undefined;
+  if (!teamId) {
+    return false;
+  }
+  return isTeamMember(userId, teamId);
+}
+
 
 /**
  * Require that a TEAM_LEADER is operating on their own team.
@@ -319,8 +363,80 @@ export async function getAccessibleSessionIds(
     sessionIds.add(sk.replace('ASSIGNMENT#', ''));
   }
 
+  // Get sessions the user joined, while they belong to the team that let them join
+  for (const sessionId of await getJoinedSessionIdsInUserTeams(user.userId, userTeamIds, sessionIds)) {
+    sessionIds.add(sessionId);
+  }
+
   return Array.from(sessionIds);
 }
+
+/** Maximum keys per BatchGetItem request. */
+const BATCH_GET_LIMIT = 100;
+
+/**
+ * Sessions the user participates in whose assignedTeamId is one of `userTeamIds`
+ * (same rule as {@link participantHasSessionAccess}). Sessions in `known` are skipped.
+ */
+async function getJoinedSessionIdsInUserTeams(
+  userId: string,
+  userTeamIds: string[],
+  known: ReadonlySet<string>
+): Promise<string[]> {
+  if (userTeamIds.length === 0) {
+    return [];
+  }
+  const candidates: string[] = [];
+  let startKey: Record<string, unknown> | undefined;
+  do {
+    const result = await docClient.send(
+      new QueryCommand({
+        TableName: TABLE_NAME,
+        IndexName: 'GSI2',
+        KeyConditionExpression: 'GSI2PK = :pk AND begins_with(GSI2SK, :prefix)',
+        ExpressionAttributeValues: { ':pk': `USER#${userId}`, ':prefix': 'PARTICIPANT#' },
+        ExclusiveStartKey: startKey,
+      })
+    );
+    for (const item of result?.Items ?? []) {
+      const sessionId = item['sessionId'] as string | undefined;
+      if (sessionId && !known.has(sessionId) && !candidates.includes(sessionId)) {
+        candidates.push(sessionId);
+      }
+    }
+    startKey = result?.LastEvaluatedKey as Record<string, unknown> | undefined;
+  } while (startKey);
+
+  const teams = new Set(userTeamIds);
+  const joined: string[] = [];
+  for (let i = 0; i < candidates.length; i += BATCH_GET_LIMIT) {
+    let keys: Record<string, unknown>[] = candidates
+      .slice(i, i + BATCH_GET_LIMIT)
+      .map((sessionId) => ({ PK: `SESSION#${sessionId}`, SK: 'METADATA' }));
+    // BatchGetItem may return only part of the request; retry the rest a few times.
+    for (let attempt = 0; keys.length > 0 && attempt < 5; attempt += 1) {
+      const result = await docClient.send(
+        new BatchGetCommand({
+          RequestItems: {
+            [TABLE_NAME]: { Keys: keys, ProjectionExpression: 'sessionId, assignedTeamId' },
+          },
+        })
+      );
+      for (const item of result?.Responses?.[TABLE_NAME] ?? []) {
+        const teamId = item['assignedTeamId'] as string | undefined;
+        if (teamId && teams.has(teamId)) {
+          joined.push(item['sessionId'] as string);
+        }
+      }
+      keys = (result?.UnprocessedKeys?.[TABLE_NAME]?.Keys as Record<string, unknown>[] | undefined) ?? [];
+    }
+    if (keys.length > 0) {
+      throw new Error(`BatchGetItem left ${keys.length} session(s) unprocessed`);
+    }
+  }
+  return joined;
+}
+
 
 /**
  * Check whether a user can access a custom language model, and return its

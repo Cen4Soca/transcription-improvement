@@ -10,12 +10,16 @@ import * as kms from 'aws-cdk-lib/aws-kms';
 import * as iam from 'aws-cdk-lib/aws-iam';
 import * as events from 'aws-cdk-lib/aws-events';
 import * as eventsTargets from 'aws-cdk-lib/aws-events-targets';
+import * as path from 'path';
+import * as fs from 'fs';
 import { Construct } from 'constructs';
 import { LambdaFunction } from '../constructs/lambda-function';
 import { BedrockComprehend } from '../constructs/bedrock-comprehend';
 import { MalwareScan } from '../constructs/malware-scan';
 import { APP_LAMBDA_RUNTIME } from '../constructs/lambda-runtime';
 import { resolveStalledThresholdDays } from '../constructs/stalled-threshold';
+import { resolveScreenTextSettings, grantStopScreenTextExecutions } from '../constructs/screen-text-pipeline';
+import { ScreenTextNestedStack } from '../constructs/screen-text-nested-stack';
 
 export interface ApiStackProps extends cdk.StackProps {
   /** DynamoDB table */
@@ -105,6 +109,33 @@ export class ApiStack extends cdk.Stack {
       EVENT_BUS_NAME: this.eventBus.eventBusName,
       COGNITO_USER_POOL_ID: props.userPool.userPoolId,
     };
+
+    // --- On-screen text (slide OCR) pipeline ---
+    // Settings from cdk.json context; the same values are passed to every Lambda that
+    // applies them (pipeline tasks, suggestion generation, glossary APIs, ...).
+    const screenTextSettings = resolveScreenTextSettings(this.node);
+    const screenTextEnv: Record<string, string> = { ...commonEnv, ...screenTextSettings.env };
+    const ffmpegLayerPath = path.join(__dirname, '..', '..', 'assets', 'ffmpeg-layer');
+    if (process.env.SKIP_BUNDLING !== 'true' && !fs.existsSync(path.join(ffmpegLayerPath, 'bin', 'ffmpeg'))) {
+      throw new Error(
+        `ffmpeg layer not found at ${ffmpegLayerPath}/bin/ffmpeg. ` +
+          'Run infra/scripts/fetch-ffmpeg-layer.sh before synth/deploy.'
+      );
+    }
+    // The pipeline and the feature's API Lambdas live in a NESTED stack: this stack is
+    // already close to CloudFormation's 500 resource limit.
+    const screenText = new ScreenTextNestedStack(this, 'ScreenTextStack', {
+      table: props.table,
+      mediaBucket: props.mediaBucket,
+      dataBucket: props.dataBucket,
+      kmsKey: props.kmsKey,
+      eventBus: this.eventBus,
+      bedrockComprehend,
+      bedrockModelId,
+      commonEnv,
+      settings: screenTextSettings,
+      ffmpegLayerPath,
+    });
 
     // --- WAF IP Set for dynamic IP allowlist management ---
     const envName = this.node.tryGetContext('env') as string || 'dev';
@@ -531,7 +562,8 @@ exports.handler = async (event, context) => {
       entry: handlersDir,
       description: 'GET /sessions/{sessionId}/suggestions - Get suggestion candidates',
       environment: {
-        ...commonEnv,
+        // Includes the screen-text / glossary limits used to build the prompt context.
+        ...screenTextEnv,
         BEDROCK_MODEL_ID: bedrockModelId,
       },
       timeoutSeconds: 60,
@@ -872,7 +904,7 @@ exports.handler = async (event, context) => {
     const getMediaFilesFn = this.createLambda('GetMediaFiles', {
       entry: handlersDir,
       description: 'GET /media-files - List media files',
-      environment: commonEnv,
+      environment: screenTextEnv,
     });
     getMediaFilesFn.grantDynamoDbRead(props.table.tableArn);
     getMediaFilesFn.grantKmsAccess(props.kmsKey.keyArn);
@@ -1024,7 +1056,12 @@ exports.handler = async (event, context) => {
     });
     deleteMediaFn.grantDynamoDbReadWrite(props.table.tableArn);
     deleteMediaFn.grantS3ReadWrite(props.mediaBucket.bucketArn);
+    // Deleting a media file also removes its on-screen text data (frames / OCR output in the
+    // data bucket) and stops a running extraction.
+    deleteMediaFn.grantS3ReadWrite(props.dataBucket.bucketArn);
+    grantStopScreenTextExecutions(deleteMediaFn, this);
     deleteMediaFn.grantKmsAccess(props.kmsKey.keyArn);
+
 
     // Delete Transcription
     const deleteTranscriptionFn = this.createLambda('DeleteTranscription', {
@@ -1239,6 +1276,8 @@ exports.handler = async (event, context) => {
       kmsKey: props.kmsKey,
       tableArn: props.table.tableArn,
       tableName: props.table.tableName,
+      eventBusName: this.eventBus.eventBusName,
+      eventBusArn: this.eventBus.eventBusArn,
     });
     this.malwareScanRoleArn = malwareScan.scanRole.roleArn;
 
@@ -1295,6 +1334,7 @@ exports.handler = async (event, context) => {
         allowMethods: [
           apigatewayv2.CorsHttpMethod.GET,
           apigatewayv2.CorsHttpMethod.POST,
+          apigatewayv2.CorsHttpMethod.PUT,
           apigatewayv2.CorsHttpMethod.PATCH,
           apigatewayv2.CorsHttpMethod.DELETE,
           apigatewayv2.CorsHttpMethod.OPTIONS,
@@ -1406,6 +1446,9 @@ exports.handler = async (event, context) => {
     this.addRoute('POST', '/upload-url', uploadUrlFn, jwtAuthorizer);
     this.addRoute('GET', '/media-files', getMediaFilesFn, jwtAuthorizer);
     this.addRoute('DELETE', '/media-files/{mediaFileId}', deleteMediaFn, jwtAuthorizer);
+    // On-screen text routes are registered by the nested stack (ApiStack has no room left
+    // for more route resources).
+    screenText.addRoutes(this.httpApi, jwtAuthorizer);
 
     // Transcription Jobs
     this.addRoute('POST', '/transcription-jobs', startTranscriptionFn, jwtAuthorizer);

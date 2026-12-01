@@ -160,7 +160,9 @@
       "ReviewAssignment": "Review assignment",
       "Correction": "Correction",
       "TranscriptionJob": "Transcription job",
-      "AuditLog": "Audit log"
+      "AuditLog": "Audit log",
+      "GlossaryTerm": "Glossary term",
+      "ScreenTerm": "Term candidate"
     },
     "resource": {
       "auditLogBulk": "Audit logs (bulk)",
@@ -195,6 +197,15 @@
       "TRANSCRIPTION_DELETED": "Transcription deleted",
       "PARTIAL_DELETION_FAILURE": "Partial deletion failure",
       "LANGUAGE_MODEL_CREATED": "Language model created",
+      "SCREEN_TEXT_EXTRACTION_STARTED": "On-screen text extraction started",
+      "SCREEN_TERM_APPROVED": "Term candidate approved",
+      "SCREEN_TERM_REJECTED": "Term candidate rejected",
+      "SCREEN_TERM_EDITED": "Term candidate edited",
+      "GLOSSARY_TERM_CREATED": "Glossary term added",
+      "GLOSSARY_TERM_UPDATED": "Glossary term updated",
+      "GLOSSARY_TERM_DELETED": "Glossary term deleted",
+      "GLOSSARY_CSV_IMPORTED": "Glossary CSV imported",
+      "GLOSSARY_CSV_EXPORTED": "Glossary CSV exported",
       "AUDIT_LOG_DELETED": "Audit log deleted"
     },
     "role": {

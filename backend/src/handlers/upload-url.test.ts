@@ -306,4 +306,47 @@ describe('POST /upload-url handler', () => {
     const body = JSON.parse(result.body as string);
     expect(body.error.code).toBe('CONFIGURATION_ERROR');
   });
+
+  describe('ocrEnabled (on-screen text extraction setting)', () => {
+    const videoBody = (extra: Record<string, unknown> = {}) =>
+      JSON.stringify({ filename: 'meeting.mp4', contentType: 'video/mp4', fileSize: 1048576, ...extra });
+
+    it('defaults to enabled for a video upload', async () => {
+      const result = (await handler(createEvent({ body: videoBody() }))) as { statusCode: number };
+      expect(result.statusCode).toBe(200);
+      expect(mockedSave.mock.calls[0][0].ocrEnabled).toBe(true);
+    });
+
+    it('stores an explicit opt-out for a video upload', async () => {
+      await handler(createEvent({ body: videoBody({ ocrEnabled: false }) }));
+      expect(mockedSave.mock.calls[0][0].ocrEnabled).toBe(false);
+    });
+
+    it('stores an explicit opt-in for a video upload', async () => {
+      await handler(createEvent({ body: videoBody({ ocrEnabled: true }) }));
+      expect(mockedSave.mock.calls[0][0].ocrEnabled).toBe(true);
+    });
+
+    it('does not store the setting for an audio upload, whatever the request says', async () => {
+      const audioBody = JSON.stringify({
+        filename: 'recording.mp3',
+        contentType: 'audio/mpeg',
+        fileSize: 1048576,
+        ocrEnabled: true,
+      });
+      await handler(createEvent({ body: audioBody }));
+      expect(mockedSave.mock.calls[0][0].ocrEnabled).toBeUndefined();
+    });
+
+    it('rejects a non-boolean ocrEnabled with 400', async () => {
+      const result = (await handler(createEvent({ body: videoBody({ ocrEnabled: 'yes' }) }))) as {
+        statusCode: number;
+        body: string;
+      };
+      expect(result.statusCode).toBe(400);
+      expect(JSON.parse(result.body).error.errorCode).toBe('REQUEST_BODY_INVALID');
+      expect(mockedSave).not.toHaveBeenCalled();
+    });
+  });
+
 });

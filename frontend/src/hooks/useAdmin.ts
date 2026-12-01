@@ -1,4 +1,5 @@
 import { useState, useCallback, useEffect, useRef } from 'react';
+import { getOwn } from '../utils/own-property';
 import type { AdminApi, AuditLogSearchParams, SyncUserRequest } from '../services/admin-api';
 import type { SessionApi } from '../services/session-api';
 import type { User, UserRole } from '../types/user';
@@ -106,17 +107,18 @@ export function useAdmin(adminApi: AdminApi, sessionApi: SessionApi): UseAdminRe
   }, []);
 
   const loadTeamMembers = useCallback(async (teamIds: string[]) => {
-    const membersMap: Record<string, string[]> = {};
+    const entries: Array<[string, string[]]> = [];
     const results = await Promise.all(
       teamIds.map(async (teamId) => {
         const result = await apiRef.current.getTeamMembers(teamId);
         if (result.ok) {
-          membersMap[teamId] = result.value.data.map((m) => m.userId);
+          entries.push([teamId, result.value.data.map((m) => m.userId)]);
         }
         return result;
       })
     );
-    setTeamMembers(membersMap);
+    // Object.fromEntries defines own properties, so a key like "__proto__" cannot change the prototype.
+    setTeamMembers(Object.fromEntries(entries));
     return results;
   }, []);
 
@@ -306,7 +308,7 @@ export function useAdmin(adminApi: AdminApi, sessionApi: SessionApi): UseAdminRe
     if (result.ok) {
       setTeamMembers((prev) => ({
         ...prev,
-        [teamId]: [...(prev[teamId] ?? []), userId],
+        [teamId]: [...(getOwn(prev, teamId) ?? []), userId],
       }));
     }
   }, []);
@@ -316,7 +318,7 @@ export function useAdmin(adminApi: AdminApi, sessionApi: SessionApi): UseAdminRe
     if (result.ok) {
       setTeamMembers((prev) => ({
         ...prev,
-        [teamId]: (prev[teamId] ?? []).filter((id) => id !== userId),
+        [teamId]: (getOwn(prev, teamId) ?? []).filter((id) => id !== userId),
       }));
     }
   }, []);

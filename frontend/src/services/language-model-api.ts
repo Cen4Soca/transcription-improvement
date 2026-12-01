@@ -24,6 +24,8 @@ export interface CreateLanguageModelRequest {
   teamId: string;
   displayName: string;
   sessionIds: string[];
+  /** 選んだセッションの動画の画面内テキストを、学習データに含める（省略時はサーバー側の既定で含める） */
+  includeScreenText?: boolean;
 }
 
 export interface LanguageModelRecord {

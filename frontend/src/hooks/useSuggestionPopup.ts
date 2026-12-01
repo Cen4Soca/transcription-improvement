@@ -5,12 +5,19 @@ export interface SuggestionCandidate {
   source: string;
 }
 
+/** 候補の生成で、文字起こし以外に参照した情報。 */
+export interface SuggestionEvidence {
+  screenText: boolean;
+  glossary: boolean;
+}
+
 export interface SuggestionPopupState {
   isVisible: boolean;
   segmentId: string | null;
   suggestions: SuggestionCandidate[];
   isLoading: boolean;
   hasError: boolean;
+  evidence?: SuggestionEvidence;
 }
 
 export interface UseSuggestionPopupOptions {
@@ -20,6 +27,7 @@ export interface UseSuggestionPopupOptions {
   fetchSuggestions: (segmentId: string) => Promise<{
     suggestions: SuggestionCandidate[];
     hasError: boolean;
+    evidence?: SuggestionEvidence;
   }>;
   /** Callback when a suggestion is selected (Req 8.4) */
   onSelect: (segmentId: string, text: string) => void;
@@ -83,6 +91,7 @@ export function useSuggestionPopup({
             suggestions: result.suggestions,
             isLoading: false,
             hasError: result.hasError,
+            evidence: result.evidence,
           }));
         }
       } catch {

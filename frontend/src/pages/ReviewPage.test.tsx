@@ -466,3 +466,83 @@ describe('ReviewPage - 校閲進捗バー', () => {
     expect(bar).toHaveAttribute('aria-valuenow', '50');
   });
 });
+
+describe('ReviewPage - 画面内テキストパネル', () => {
+  const panelTitle = () => i18n.t('screenText:panel.title');
+  const makeScreenTextApi = () =>
+    ({
+      getSessionScreenText: vi.fn().mockResolvedValue({
+        ok: true,
+        value: { data: { status: 'COMPLETED', ocrEnabled: true, lines: [] } },
+      }),
+      startExtraction: vi.fn(),
+    }) as unknown as import('../services/screen-text-api').ScreenTextApi;
+
+  it('動画で screenTextApi があるとパネルを表示し、取得する', async () => {
+    const api = makeScreenTextApi();
+    renderReviewPage({
+      mediaUrl: 'https://example.com/v.mp4',
+      mediaType: 'video',
+      screenTextApi: api,
+    });
+    expect(await screen.findByRole('heading', { name: panelTitle() })).toBeInTheDocument();
+    await waitFor(() => expect(api.getSessionScreenText).toHaveBeenCalledWith('session-1'));
+  });
+
+  it('音声ではパネルを表示せず、取得もしない', () => {
+    const api = makeScreenTextApi();
+    renderReviewPage({
+      mediaUrl: 'https://example.com/a.mp3',
+      mediaType: 'audio',
+      screenTextApi: api,
+    });
+    expect(screen.queryByRole('heading', { name: panelTitle() })).not.toBeInTheDocument();
+    expect(api.getSessionScreenText).not.toHaveBeenCalled();
+  });
+
+  it('screenTextApi がなければ動画でもパネルを表示しない', () => {
+    renderReviewPage({ mediaUrl: 'https://example.com/v.mp4', mediaType: 'video' });
+    expect(screen.queryByRole('heading', { name: panelTitle() })).not.toBeInTheDocument();
+  });
+});
+
+describe('ReviewPage - 用語候補パネル', () => {
+  const termsTitle = () => i18n.t('glossary:terms.title');
+  const makeGlossaryApi = () =>
+    ({
+      listScreenTerms: vi.fn().mockResolvedValue({
+        ok: true,
+        value: { data: { eligibleTeams: [], terms: [] } },
+      }),
+      actOnScreenTerm: vi.fn(),
+    }) as unknown as import('../services/glossary-api').GlossaryApi;
+  const video = { mediaUrl: 'https://example.com/v.mp4', mediaType: 'video' as const };
+
+  it('TeamLeader 以上の動画では、用語候補を表示し、開いたときだけ取得する', async () => {
+    const api = makeGlossaryApi();
+    renderReviewPage({ ...video, glossaryApi: api, userRole: 'TEAM_LEADER' });
+    const summary = screen.getByText(termsTitle(), { selector: 'summary' });
+    expect(api.listScreenTerms).not.toHaveBeenCalled();
+    fireEvent.click(summary);
+    await waitFor(() => expect(api.listScreenTerms).toHaveBeenCalledWith('session-1'));
+  });
+
+  it('Reviewer には表示せず、取得もしない', () => {
+    const api = makeGlossaryApi();
+    renderReviewPage({ ...video, glossaryApi: api, userRole: 'REVIEWER' });
+    expect(screen.queryByText(termsTitle(), { selector: 'summary' })).not.toBeInTheDocument();
+    expect(api.listScreenTerms).not.toHaveBeenCalled();
+  });
+
+  it('音声や、glossaryApi がないときは表示しない', () => {
+    renderReviewPage({
+      mediaUrl: 'https://example.com/a.mp3',
+      mediaType: 'audio',
+      glossaryApi: makeGlossaryApi(),
+      userRole: 'ADMIN',
+    });
+    expect(screen.queryByText(termsTitle(), { selector: 'summary' })).not.toBeInTheDocument();
+    renderReviewPage({ ...video, userRole: 'ADMIN' });
+    expect(screen.queryByText(termsTitle(), { selector: 'summary' })).not.toBeInTheDocument();
+  });
+});

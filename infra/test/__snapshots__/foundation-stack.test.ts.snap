@@ -226,6 +226,12 @@ exports[`FoundationStack - Snapshot > matches the snapshot for import mode 1`] =
               "Prefix": "transcriptions/",
               "Status": "Enabled",
             },
+            {
+              "ExpirationInDays": 1,
+              "Id": "screen-text-expiration",
+              "Prefix": "screen-text/",
+              "Status": "Enabled",
+            },
           ],
         },
         "PublicAccessBlockConfiguration": {
@@ -798,6 +804,12 @@ exports[`FoundationStack - Snapshot > matches the snapshot for new creation mode
               "ExpirationInDays": 30,
               "Id": "transcriptions-expiration",
               "Prefix": "transcriptions/",
+              "Status": "Enabled",
+            },
+            {
+              "ExpirationInDays": 1,
+              "Id": "screen-text-expiration",
+              "Prefix": "screen-text/",
               "Status": "Enabled",
             },
           ],

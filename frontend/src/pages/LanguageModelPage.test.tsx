@@ -395,10 +395,47 @@ describe('LanguageModelPage', () => {
           teamId: 'team-1',
           displayName: '営業ドメイン',
           sessionIds: ['session-1'],
+          includeScreenText: true,
         });
       });
     });
 
+    it('画面内テキストを学習データに含めるチェックボックスは既定でオンで、外すと includeScreenText: false を送る', async () => {
+      const createModel = vi.fn().mockResolvedValue({
+        modelName: 'new-model',
+        displayName: '営業ドメイン',
+        teamId: 'team-1',
+        baseModelName: 'NarrowBand',
+        status: 'IN_PROGRESS',
+        trainingDataS3Uri: 's3://bucket/training-data/new-model/training.txt',
+        createdBy: 'user-1',
+        createdAt: '2024-06-15T10:00:00.000Z',
+      });
+      const hook = createMockHook({ createModel });
+      render(
+        <LanguageModelPage
+          languageModelApi={mockApi}
+          useLanguageModelsHook={hook}
+          sessions={mockSessions}
+          userRole="ADMIN"
+        />,
+      );
+      await screen.findByLabelText(/チーム/);
+      const checkbox = screen.getByRole('checkbox', { name: t('form.includeScreenText') });
+      expect(checkbox).toBeChecked();
+      expect(screen.getByText(t('form.includeScreenTextDescription'))).toBeInTheDocument();
+      await user.click(checkbox);
+      expect(checkbox).not.toBeChecked();
+
+      await user.type(screen.getByLabelText(/モデル名/), 'new-model');
+      await user.type(screen.getByLabelText(`${t('form.displayName')} *`), '営業ドメイン');
+      await user.selectOptions(screen.getByLabelText(/チーム/), 'team-1');
+      await user.click(await screen.findByRole('checkbox', { name: /会議セッション A/ }));
+      await user.click(screen.getByRole('button', { name: t('form.submit') }));
+      await waitFor(() => {
+        expect(createModel).toHaveBeenCalledWith(expect.objectContaining({ includeScreenText: false }));
+      });
+    });
     it('shows success message after model creation', async () => {
       const createModel = vi.fn().mockResolvedValue({
         modelName: 'new-model',

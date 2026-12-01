@@ -8,7 +8,7 @@ import { validationError, internalError } from '../utils/error-handler.js';
 import { ERROR_CODES } from '../utils/error-codes.js';
 import { assignSession } from '../services/session-service.js';
 import { recordAuditLog } from '../services/audit-service.js';
-import { withResourceName } from '../utils/audit-metadata.js';
+import { auditDetails, withResourceName } from '../utils/audit-metadata.js';
 
 /**
  * PATCH /sessions/{sessionId}/assignment
@@ -80,6 +80,11 @@ export async function handler(
           {
             assignedUserId: body.assignedUserId,
             assignedTeamId: body.assignedTeamId,
+            // The two keys above are dropped by the metadata sanitizer; newValue keeps them.
+            newValue: auditDetails({
+              assignedUserId: body.assignedUserId,
+              assignedTeamId: body.assignedTeamId,
+            }),
           },
           updatedSession.name
         ),

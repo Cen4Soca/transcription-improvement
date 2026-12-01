@@ -172,7 +172,12 @@
     "listAriaLabel": "候補一覧",
     "noCandidates": "候補がありません",
     "editDirectly": "直接編集する",
-    "showButtonAriaLabel": "修正候補を表示"
+    "showButtonAriaLabel": "修正候補を表示",
+    "evidence": {
+      "both": "画面内テキストと用語集を参照しています",
+      "screenText": "画面内テキストを参照しています",
+      "glossary": "用語集を参照しています"
+    }
   },
   "segmentEditor": {
     "segmentAriaLabel": "セグメント {{time}}",

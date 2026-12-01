@@ -49,6 +49,14 @@ export class ApiClient {
     });
   }
 
+  async put<T>(path: string, body: unknown): Promise<Result<T, AppError>> {
+    return this.request<T>(path, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+  }
+
   async patch<T>(path: string, body: unknown): Promise<Result<T, AppError>> {
     return this.request<T>(path, {
       method: 'PATCH',

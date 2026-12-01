@@ -22,18 +22,32 @@ export interface TeamMembershipRecord {
   createdAt: string;
 }
 
+/**
+ * Where a TeamAssignment came from. Missing on items written before this field existed;
+ * those are treated as TEAM_MANAGEMENT (never removed automatically).
+ */
+export type TeamAssignmentSource = 'TEAM_MANAGEMENT' | 'SESSION_ASSIGNMENT';
+
 export interface TeamAssignmentRecord {
   teamId: string;
   sessionId: string;
   createdBy: string;
   createdAt: string;
+  source?: TeamAssignmentSource;
 }
+
+/**
+ * Where a ReviewAssignment came from. Missing on items written before this field existed
+ * (team management, the uploader's own assignment); those are never removed automatically.
+ */
+export type ReviewAssignmentSource = 'SESSION_ASSIGNMENT';
 
 export interface ReviewAssignmentRecord {
   userId: string;
   sessionId: string;
   createdBy: string;
   createdAt: string;
+  source?: ReviewAssignmentSource;
 }
 
 /**
@@ -327,6 +341,67 @@ export async function createTeamAssignment(input: {
 }
 
 /**
+ * Read one TeamAssignment, or null when the team is not assigned to the session.
+ */
+export async function getTeamAssignment(
+  teamId: string,
+  sessionId: string
+): Promise<TeamAssignmentRecord | null> {
+  const result = await docClient.send(
+    new GetCommand({
+      TableName: TABLE_NAME,
+      Key: { PK: `TEAM#${teamId}`, SK: `ASSIGNMENT#${sessionId}` },
+    })
+  );
+  const item = result.Item;
+  if (!item) return null;
+  return {
+    teamId: item['teamId'] as string,
+    sessionId: item['sessionId'] as string,
+    createdBy: item['createdBy'] as string,
+    createdAt: item['createdAt'] as string,
+    ...(item['source'] ? { source: item['source'] as TeamAssignmentSource } : {}),
+  };
+}
+
+/**
+ * Create a TeamAssignment only when the team is not assigned yet. An existing assignment
+ * (for example one made on the team management screen) is left exactly as it is, so its
+ * origin is preserved. Returns true when a new item was written.
+ */
+export async function createTeamAssignmentIfAbsent(input: {
+  teamId: string;
+  sessionId: string;
+  createdBy: string;
+  source: TeamAssignmentSource;
+}): Promise<boolean> {
+  try {
+    await docClient.send(
+      new PutCommand({
+        TableName: TABLE_NAME,
+        Item: {
+          PK: `TEAM#${input.teamId}`,
+          SK: `ASSIGNMENT#${input.sessionId}`,
+          GSI1PK: `SESSION#${input.sessionId}`,
+          GSI1SK: `TEAM#${input.teamId}`,
+          entityType: 'TeamAssignment',
+          teamId: input.teamId,
+          sessionId: input.sessionId,
+          createdBy: input.createdBy,
+          createdAt: new Date().toISOString(),
+          source: input.source,
+        },
+        ConditionExpression: 'attribute_not_exists(PK)',
+      })
+    );
+    return true;
+  } catch (error: unknown) {
+    if (error instanceof Error && error.name === 'ConditionalCheckFailedException') return false;
+    throw error;
+  }
+}
+
+/**
  * Delete a TeamAssignment.
  */
 export async function deleteTeamAssignment(
@@ -447,6 +522,67 @@ export async function createReviewAssignment(input: {
 }
 
 /**
+ * Read one ReviewAssignment, or null when the user is not directly assigned to the session.
+ */
+export async function getReviewAssignment(
+  userId: string,
+  sessionId: string
+): Promise<ReviewAssignmentRecord | null> {
+  const result = await docClient.send(
+    new GetCommand({
+      TableName: TABLE_NAME,
+      Key: { PK: `USER#${userId}`, SK: `ASSIGNMENT#${sessionId}` },
+    })
+  );
+  const item = result.Item;
+  if (!item) return null;
+  return {
+    userId: item['userId'] as string,
+    sessionId: item['sessionId'] as string,
+    createdBy: item['createdBy'] as string,
+    createdAt: item['createdAt'] as string,
+    ...(item['source'] ? { source: item['source'] as ReviewAssignmentSource } : {}),
+  };
+}
+
+/**
+ * Create a ReviewAssignment only when the user is not directly assigned yet. An existing one
+ * (for example the uploader's own, which the membership-loss rule treats as owner-retained) is
+ * left exactly as it is. Returns true when a new item was written.
+ */
+export async function createReviewAssignmentIfAbsent(input: {
+  userId: string;
+  sessionId: string;
+  createdBy: string;
+  source: ReviewAssignmentSource;
+}): Promise<boolean> {
+  try {
+    await docClient.send(
+      new PutCommand({
+        TableName: TABLE_NAME,
+        Item: {
+          PK: `USER#${input.userId}`,
+          SK: `ASSIGNMENT#${input.sessionId}`,
+          GSI1PK: `SESSION#${input.sessionId}`,
+          GSI1SK: `USER#${input.userId}`,
+          entityType: 'ReviewAssignment',
+          userId: input.userId,
+          sessionId: input.sessionId,
+          createdBy: input.createdBy,
+          createdAt: new Date().toISOString(),
+          source: input.source,
+        },
+        ConditionExpression: 'attribute_not_exists(PK)',
+      })
+    );
+    return true;
+  } catch (error: unknown) {
+    if (error instanceof Error && error.name === 'ConditionalCheckFailedException') return false;
+    throw error;
+  }
+}
+
+/**
  * Check whether a session has at least one TeamAssignment (from any team).
  *
  * Queries GSI1 with GSI1PK=SESSION#{sessionId} and GSI1SK begins_with TEAM#.
@@ -470,6 +606,39 @@ export async function hasAnyTeamAssignment(sessionId: string): Promise<boolean> 
   );
 
   return (result.Items?.length ?? 0) > 0;
+}
+
+/**
+ * Get the IDs of every team a session is assigned to (its TeamAssignments).
+ *
+ * TeamAssignment is the single source of "this team's members may access the session":
+ * both the team management screen and the session list's team assignment create one.
+ * (`ReviewSession.assignedTeamId` is a different concept: the team whose reviewers may
+ * claim/join the session. It is not read here.)
+ *
+ * Queries GSI1 with GSI1PK=SESSION#{sessionId} and GSI1SK begins_with TEAM#. The same
+ * partition also holds ReviewAssignments (GSI1SK=USER#{userId}), which the prefix excludes.
+ */
+export async function getTeamIdsForSession(sessionId: string): Promise<string[]> {
+  const ids: string[] = [];
+  let startKey: Record<string, unknown> | undefined;
+  do {
+    const result = await docClient.send(
+      new QueryCommand({
+        TableName: TABLE_NAME,
+        IndexName: 'GSI1',
+        KeyConditionExpression: 'GSI1PK = :pk AND begins_with(GSI1SK, :prefix)',
+        ExpressionAttributeValues: { ':pk': `SESSION#${sessionId}`, ':prefix': 'TEAM#' },
+        ExclusiveStartKey: startKey,
+      })
+    );
+    for (const item of result.Items ?? []) {
+      const teamId = (item['GSI1SK'] as string).replace('TEAM#', '');
+      if (!ids.includes(teamId)) ids.push(teamId);
+    }
+    startKey = result.LastEvaluatedKey as Record<string, unknown> | undefined;
+  } while (startKey);
+  return ids;
 }
 
 /**

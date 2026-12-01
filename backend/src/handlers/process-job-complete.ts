@@ -3,6 +3,7 @@ import { PutCommand, UpdateCommand } from '@aws-sdk/lib-dynamodb';
 import { docClient, TABLE_NAME } from '../utils/dynamodb-client.js';
 import * as transcriptionJobRepository from '../repositories/transcription-job-repository.js';
 import * as mediaFileRepository from '../repositories/media-file-repository.js';
+import { formatStartTimeForSK } from '../utils/format-start-time.js';
 
 // --- Interfaces ---
 
@@ -71,17 +72,9 @@ function getDataBucketName(): string {
   return process.env.DATA_BUCKET_NAME ?? '';
 }
 
-/**
- * Format startTime as a zero-padded string for DynamoDB sort key ordering.
- * e.g., 1.5 → "00001.500", 123.456 → "00123.456"
- * Ensures lexicographic ordering matches numeric ordering.
- * Exported for testing.
- */
-export function formatStartTimeForSK(startTime: number): string {
-  const intPart = Math.floor(startTime);
-  const fracPart = Math.round((startTime - intPart) * 1000);
-  return `${intPart.toString().padStart(5, '0')}.${fracPart.toString().padStart(3, '0')}`;
-}
+// formatStartTimeForSK now lives in utils/format-start-time.ts (shared with ScreenLine keys).
+// It is re-exported here so existing imports keep working.
+export { formatStartTimeForSK };
 
 // --- Pure Functions ---
 

@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import type { MediaApi, UploadUrlResponse } from '../services/media-api';
 import { UploadProgress } from '../components/UploadProgress';
 import { translateError } from '../utils/translateError';
+import { isVideoFileName } from '../utils/screenText';
 
 /**
  * サポートされるファイル形式
@@ -89,7 +90,10 @@ function validateFile(file: File): ValidationError | null {
  */
 export function MediaUploadPage({ mediaApi, onUploadComplete }: MediaUploadPageProps) {
   const { t } = useTranslation('upload');
+  const { t: tScreenText } = useTranslation('screenText');
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  // 動画の画面内テキストを抽出するか（既定はオン。動画を選んだときだけ表示する）
+  const [ocrEnabled, setOcrEnabled] = useState(true);
   const [uploadStatus, setUploadStatus] = useState<UploadStatus>('idle');
   const [uploadProgress, setUploadProgress] = useState(0);
   const [error, setError] = useState<string | null>(null);
@@ -103,6 +107,7 @@ export function MediaUploadPage({ mediaApi, onUploadComplete }: MediaUploadPageP
     setUploadProgress(0);
     setError(null);
     setUploadResult(null);
+    setOcrEnabled(true);
     if (fileInputRef.current) {
       fileInputRef.current.value = '';
     }
@@ -179,6 +184,8 @@ export function MediaUploadPage({ mediaApi, onUploadComplete }: MediaUploadPageP
       filename: selectedFile.name,
       contentType,
       fileSize: selectedFile.size,
+      // 音声には設定がない。動画のときだけ送る。
+      ...(isVideoFileName(selectedFile.name) ? { ocrEnabled } : {}),
     });
 
     if (!urlResult.ok) {
@@ -207,7 +214,7 @@ export function MediaUploadPage({ mediaApi, onUploadComplete }: MediaUploadPageP
     setUploadStatus('completed');
     setUploadProgress(100);
     onUploadComplete?.(urlResult.value.mediaFileId);
-  }, [selectedFile, mediaApi, onUploadComplete]);
+  }, [selectedFile, ocrEnabled, mediaApi, onUploadComplete]);
 
   const handleClickDropZone = useCallback(() => {
     fileInputRef.current?.click();
@@ -335,6 +342,24 @@ export function MediaUploadPage({ mediaApi, onUploadComplete }: MediaUploadPageP
                 )}
               </div>
 
+              {/* On-screen text extraction setting (video only, before the upload starts) */}
+              {isVideoFileName(selectedFile.name) && uploadStatus === 'idle' && (
+                <div className="mt-3 border-t border-gray-100 pt-3">
+                  <label className="flex items-start gap-2 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={ocrEnabled}
+                      onChange={(event) => setOcrEnabled(event.target.checked)}
+                      className="mt-0.5 h-4 w-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500"
+                      aria-describedby="ocr-enabled-description"
+                    />
+                    <span className="text-sm font-medium text-gray-900">{tScreenText('upload.ocrLabel')}</span>
+                  </label>
+                  <p id="ocr-enabled-description" className="mt-1 ml-6 text-xs text-gray-500">
+                    {tScreenText('upload.ocrDescription')}
+                  </p>
+                </div>
+              )}
               {/* Progress bar */}
               {(uploadStatus === 'uploading' || uploadStatus === 'completed') && (
                 <UploadProgress

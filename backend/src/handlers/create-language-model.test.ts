@@ -36,12 +36,16 @@ vi.mock('../services/language-model-service.js', async (importOriginal) => {
   };
 });
 
+vi.mock('../services/screen-text-service.js', () => ({
+  getTrainingLines: vi.fn().mockResolvedValue([]),
+}));
 vi.mock('../utils/dynamodb-client.js', () => ({
   docClient: { send: vi.fn().mockResolvedValue({ Items: [] }) },
   TABLE_NAME: 'TestTable',
 }));
 
 import { createModel } from '../services/language-model-service.js';
+import { getTrainingLines } from '../services/screen-text-service.js';
 import { docClient } from '../utils/dynamodb-client.js';
 
 const mockedCreateModel = vi.mocked(createModel);
@@ -282,5 +286,46 @@ describe('POST /language-models handler', () => {
     expect(result.statusCode).toBe(403);
     const body = JSON.parse(result.body as string);
     expect(body.error.code).toBe('FORBIDDEN');
+  });
+});
+
+describe('POST /language-models - on-screen text (includeScreenText)', () => {
+  const bodyWith = (extra: Record<string, unknown>) =>
+    JSON.stringify({
+      modelName: 'my-custom-model',
+      baseModelName: 'WideBand',
+      displayName: '会議モデル',
+      teamId: 'team-001',
+      sessionIds: ['session-001'],
+      ...extra,
+    });
+
+  beforeEach(() => {
+    vi.mocked(getTrainingLines).mockReset();
+    vi.mocked(getTrainingLines).mockResolvedValue(['導入効果']);
+    mockedCreateModel.mockReset();
+    mockedCreateModel.mockResolvedValue({ modelName: 'my-custom-model' } as never);
+  });
+
+  it('既定では画面内テキストを学習データに含める', async () => {
+    await handler(createEvent({ body: bodyWith({}) }));
+    expect(getTrainingLines).toHaveBeenCalledWith(['session-001']);
+    expect(mockedCreateModel).toHaveBeenCalledWith(expect.objectContaining({ screenLines: ['導入効果'] }));
+  });
+
+  it('includeScreenText: false なら、読み込まず、加えない', async () => {
+    await handler(createEvent({ body: bodyWith({ includeScreenText: false }) }));
+    expect(getTrainingLines).not.toHaveBeenCalled();
+    expect(mockedCreateModel).toHaveBeenCalledWith(expect.objectContaining({ screenLines: [] }));
+  });
+
+  it('boolean でない includeScreenText は 400', async () => {
+    const result = (await handler(createEvent({ body: bodyWith({ includeScreenText: 'yes' }) }))) as {
+      statusCode: number;
+      body: string;
+    };
+    expect(result.statusCode).toBe(400);
+    expect(JSON.parse(result.body).error.errorCode).toBe('REQUEST_BODY_INVALID');
+    expect(mockedCreateModel).not.toHaveBeenCalled();
   });
 });

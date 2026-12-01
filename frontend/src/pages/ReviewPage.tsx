@@ -8,12 +8,16 @@ import { TranscriptionDownload } from '../components/TranscriptionDownload';
 import { DeleteConfirmDialog } from '../components/DeleteConfirmDialog';
 import { SearchBar, type SearchBarHandle } from '../components/SearchBar';
 import { SpeakerLabelManager, type SpeakerRenameResult } from '../components/SpeakerLabelManager';
+import { ScreenTermPanel } from '../components/ScreenTermPanel';
+import { ScreenTextPanel } from '../components/ScreenTextPanel';
 import { useMediaSync } from '../hooks/useMediaSync';
+import { useScreenText } from '../hooks/useScreenText';
+import { useScreenTerms } from '../hooks/useScreenTerms';
 import { useAuth } from '../hooks/useAuth';
 import { useInlineEdit } from '../hooks/useInlineEdit';
 import { useSearch } from '../hooks/useSearch';
 import { useUndoManager } from '../hooks/useUndoManager';
-import { useSuggestionPopup, type SuggestionCandidate } from '../hooks/useSuggestionPopup';
+import { useSuggestionPopup, type SuggestionCandidate, type SuggestionEvidence } from '../hooks/useSuggestionPopup';
 import { useKeyboardShortcuts } from '../hooks/useKeyboardShortcuts';
 import { ReviewProgressBar } from '../components/ReviewProgressBar';
 import { sortSegmentsByTimestamp } from '../utils/segments';
@@ -25,6 +29,8 @@ import { computeReviewProgress } from '../utils/review-progress';
 import type { Segment } from '../types/segment';
 import type { TranscriptionApi } from '../services/transcription-api';
 import type { DeletionApi } from '../services/deletion-api';
+import type { ScreenTextApi } from '../services/screen-text-api';
+import type { GlossaryApi } from '../services/glossary-api';
 import type { CreateCorrectionInput } from '../services/correction-api';
 import type { UserRole } from '../types/user';
 import type { AppError } from '../types/api';
@@ -39,7 +45,11 @@ export type SaveCorrection = (input: CreateCorrectionInput) => Promise<boolean>;
 export type FetchSuggestions = (
   segmentId: string,
   originalText: string
-) => Promise<{ suggestions: SuggestionCandidate[]; hasError: boolean }>;
+) => Promise<{
+  suggestions: SuggestionCandidate[];
+  hasError: boolean;
+  evidence?: SuggestionEvidence;
+}>;
 
 export interface ReviewPageProps {
   segments: Segment[];
@@ -56,6 +66,10 @@ export interface ReviewPageProps {
   userRole?: UserRole;
   transcriptionApi?: TranscriptionApi;
   deletionApi?: DeletionApi;
+  /** 画面内テキスト API。指定時のみ、動画で画面内テキストのパネルを表示する */
+  screenTextApi?: ScreenTextApi;
+  /** 用語集 API。指定時のみ、TeamLeader 以上の動画で用語候補のパネルを表示する */
+  glossaryApi?: GlossaryApi;
   /** Correction 保存コールバック（保存成功で true） */
   onSaveCorrection?: SaveCorrection;
   /** 修正候補取得コールバック */
@@ -125,6 +139,8 @@ export function ReviewPage({
   userRole,
   transcriptionApi,
   deletionApi,
+  screenTextApi,
+  glossaryApi,
   onSaveCorrection,
   onFetchSuggestions,
   onRevertCorrection,
@@ -196,11 +212,28 @@ export function ReviewPage({
   const editingActive = inlineEdit.editingCount > 0;
 
   const {
+    currentTime,
     highlightedSegmentId,
     handleTimeUpdate,
     handleSegmentClick,
     seekTo,
   } = useMediaSync(segments, { isEditing: editingActive });
+
+  // --- 画面内テキスト（動画のみ） ---
+  const screenText = useScreenText(
+    screenTextApi,
+    sessionId,
+    screenTextApi !== undefined && mediaType === 'video' && !mediaDeleted
+  );
+  // --- 用語候補（TeamLeader 以上の動画。開いたときだけ取得する） ---
+  const { t: tGlossary } = useTranslation('glossary');
+  const [termsOpen, setTermsOpen] = useState(false);
+  const canReviewTerms = resolvedRole === 'ADMIN' || resolvedRole === 'TEAM_LEADER';
+  const showTerms = glossaryApi !== undefined && mediaType === 'video' && canReviewTerms && !mediaDeleted;
+  const screenTerms = useScreenTerms(glossaryApi, sessionId, showTerms && termsOpen);
+  const handleStartScreenText = useCallback(() => {
+    if (mediaFileId) void screenText.startExtraction(mediaFileId);
+  }, [mediaFileId, screenText]);
 
   // --- Correction 保存の共通処理 ---
   const saveCorrection = useCallback(
@@ -824,6 +857,38 @@ export function ReviewPage({
                 seekTo={seekTo}
                 playToggleSignal={playToggleSignal}
               />
+              {screenTextApi && mediaType === 'video' && (
+                <ScreenTextPanel
+                  view={screenText.view}
+                  isLoading={screenText.isLoading}
+                  error={screenText.error}
+                  currentTime={currentTime}
+                  onStartExtraction={mediaFileId ? handleStartScreenText : undefined}
+                  isStarting={screenText.isStarting}
+                  startError={screenText.startError}
+                />
+              )}
+              {showTerms && (
+                <details
+                  className="mt-3"
+                  open={termsOpen}
+                  onToggle={(event) => setTermsOpen(event.currentTarget.open)}
+                >
+                  <summary className="text-sm font-medium text-blue-700 cursor-pointer focus:outline-none focus:ring-2 focus:ring-blue-500 rounded">
+                    {tGlossary('terms.title')}
+                  </summary>
+                  <div className="mt-2">
+                    <ScreenTermPanel
+                      data={screenTerms.data}
+                      isLoading={screenTerms.isLoading}
+                      error={screenTerms.error}
+                      busyTermKey={screenTerms.busyTermKey}
+                      actionError={screenTerms.actionError}
+                      onAct={screenTerms.act}
+                    />
+                  </div>
+                </details>
+              )}
             </div>
           </div>
         )}
@@ -879,6 +944,7 @@ export function ReviewPage({
                       suggestions: suggestionPopup.state.suggestions,
                       isLoading: suggestionPopup.state.isLoading,
                       hasError: suggestionPopup.state.hasError,
+                      evidence: suggestionPopup.state.evidence,
                       onSelect: suggestionPopup.handleSelect,
                       onClose: suggestionPopup.closePopup,
                       onEditMode: suggestionPopup.handleEditMode,

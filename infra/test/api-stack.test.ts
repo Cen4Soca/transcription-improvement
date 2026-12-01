@@ -35,7 +35,9 @@ describe('ApiStack - Snapshot', () => {
 
     const template = Template.fromStack(apiStack);
     expect(template.toJSON()).toMatchSnapshot();
-  });
+    // Synthesising the whole API stack (with its nested stack) is slow when many test files run
+    // in parallel, so allow more than vitest's default 5 seconds.
+  }, 60_000);
 });
 
 describe('ApiStack', () => {

@@ -28,7 +28,15 @@ import {
   type SessionRecord,
   type CreateSessionInput,
 } from '../repositories/session-repository.js';
-import { createReviewAssignment } from '../repositories/team-repository.js';
+import {
+  createReviewAssignment,
+  createReviewAssignmentIfAbsent,
+  createTeamAssignmentIfAbsent,
+  deleteReviewAssignment,
+  deleteTeamAssignment,
+  getReviewAssignment,
+  getTeamAssignment,
+} from '../repositories/team-repository.js';
 
 const VALID_STATUSES = ['PENDING', 'IN_PROGRESS', 'COMPLETED'] as const;
 type SessionStatus = (typeof VALID_STATUSES)[number];
@@ -281,14 +289,27 @@ export async function getAssignedSessions(
 }
 
 export interface AssignSessionInput {
-  /** Assign the session directly to a reviewer (userId). */
+  /**
+   * Assign the session directly to a reviewer (userId). The reviewer gets access through a
+   * ReviewAssignment (the same record the team management screen writes).
+   */
   assignedUserId?: string;
-  /** Assign the session to a team so its reviewers can claim it. */
+  /**
+   * Assign the session to a team. The team's reviewers can claim (join) it, and its members
+   * get access through a TeamAssignment (the same record the team management screen writes).
+   */
   assignedTeamId?: string;
 }
 
 /**
  * (Re)assign a session to a user and/or a team.
+ *
+ * Assigning a team also makes sure a TeamAssignment exists for it, so "assigned to a team"
+ * means the same thing everywhere (access control, glossary, language models). Assigning a user
+ * likewise makes sure a ReviewAssignment exists, so the user can open the session. When the
+ * team or user changes, the record this flow created for the previous one is removed; records
+ * created elsewhere (team management, the uploader's own assignment) are never removed here.
+ *
  * Only ADMIN and TEAM_LEADER may assign. A TEAM_LEADER may only assign within
  * their own team: the target team (assignedTeamId) and/or the target user's
  * team must be one of the leader's teams. ADMIN may assign to anyone.
@@ -364,10 +385,70 @@ export async function assignSession(
     }
   }
 
-  return updateSessionAssignment(sessionId, {
+  const updated = await updateSessionAssignment(sessionId, {
     assignedUserId: input.assignedUserId,
     assignedTeamId: input.assignedTeamId,
   });
+
+  if (input.assignedTeamId) {
+    await syncTeamAssignment(sessionId, session.assignedTeamId, input.assignedTeamId, user.userId);
+  }
+  if (input.assignedUserId) {
+    await syncReviewAssignment(sessionId, session.assignedUserId, input.assignedUserId, user.userId);
+  }
+  return updated;
+}
+
+/**
+ * Keep the ReviewAssignment in line with a user assignment made from the session list.
+ * Idempotent: re-running after a partial failure converges to the same state.
+ */
+async function syncReviewAssignment(
+  sessionId: string,
+  previousUserId: string | undefined,
+  newUserId: string,
+  actorUserId: string
+): Promise<void> {
+  await createReviewAssignmentIfAbsent({
+    userId: newUserId,
+    sessionId,
+    createdBy: actorUserId,
+    source: 'SESSION_ASSIGNMENT',
+  });
+
+  if (previousUserId && previousUserId !== newUserId) {
+    const previous = await getReviewAssignment(previousUserId, sessionId);
+    // Only undo what this flow created; the uploader's own assignment and team management ones stay.
+    if (previous?.source === 'SESSION_ASSIGNMENT') {
+      await deleteReviewAssignment(previousUserId, sessionId);
+    }
+  }
+}
+
+/**
+ * Keep the TeamAssignment in line with a team assignment made from the session list.
+ * Idempotent: re-running after a partial failure converges to the same state.
+ */
+async function syncTeamAssignment(
+  sessionId: string,
+  previousTeamId: string | undefined,
+  newTeamId: string,
+  actorUserId: string
+): Promise<void> {
+  await createTeamAssignmentIfAbsent({
+    teamId: newTeamId,
+    sessionId,
+    createdBy: actorUserId,
+    source: 'SESSION_ASSIGNMENT',
+  });
+
+  if (previousTeamId && previousTeamId !== newTeamId) {
+    const previous = await getTeamAssignment(previousTeamId, sessionId);
+    // Only undo what this flow created; a team management assignment stays.
+    if (previous?.source === 'SESSION_ASSIGNMENT') {
+      await deleteTeamAssignment(previousTeamId, sessionId);
+    }
+  }
 }
 
 /**

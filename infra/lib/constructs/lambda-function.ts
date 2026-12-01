@@ -21,6 +21,12 @@ export interface LambdaFunctionProps {
   memorySize?: number;
   /** Description of the Lambda function */
   description?: string;
+  /** Ephemeral storage (/tmp) in MiB, 512-10240 (default: the Lambda default of 512). */
+  ephemeralStorageSizeMiB?: number;
+  /** Lambda layers to attach (ignored in SKIP_BUNDLING test mode when it is empty). */
+  layers?: lambda.ILayerVersion[];
+  /** CPU architecture (default: the Lambda default, x86_64). */
+  architecture?: lambda.Architecture;
 }
 
 /**
@@ -63,6 +69,7 @@ export class LambdaFunction extends Construct {
         environment: props.environment,
         description: props.description,
         tracing: lambda.Tracing.ACTIVE,
+        ...this.optionalFunctionProps(props),
       });
     } else {
       this.function = new lambdaNodejs.NodejsFunction(this, 'Function', {
@@ -76,6 +83,7 @@ export class LambdaFunction extends Construct {
         environment: props.environment,
         description: props.description,
         tracing: lambda.Tracing.ACTIVE,
+        ...this.optionalFunctionProps(props),
         depsLockFilePath: '../backend/package-lock.json',
         bundling: {
           format: lambdaNodejs.OutputFormat.ESM,
@@ -97,6 +105,20 @@ export class LambdaFunction extends Construct {
       retention: logs.RetentionDays.ONE_MONTH,
       removalPolicy: cdk.RemovalPolicy.DESTROY,
     });
+  }
+
+  /**
+   * Optional function settings. Only the options that were given are returned, so
+   * functions that do not use them are synthesized exactly as before.
+   */
+  private optionalFunctionProps(props: LambdaFunctionProps): Partial<lambda.FunctionProps> {
+    return {
+      ...(props.ephemeralStorageSizeMiB !== undefined
+        ? { ephemeralStorageSize: cdk.Size.mebibytes(props.ephemeralStorageSizeMiB) }
+        : {}),
+      ...(props.layers && props.layers.length > 0 ? { layers: props.layers } : {}),
+      ...(props.architecture !== undefined ? { architecture: props.architecture } : {}),
+    };
   }
 
   /**

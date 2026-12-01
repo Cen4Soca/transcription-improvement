@@ -239,3 +239,31 @@ describe('useAdmin — team assignment wiring', () => {
     expect(result.current.teams.some((t) => t.name === '新チーム')).toBe(true);
   });
 });
+
+describe('useAdmin - team IDs that collide with Object.prototype members', () => {
+  // Found by a property test: a team ID such as "valueOf" read an inherited function from the
+  // members dictionary, and `.filter` / spread then threw.
+  it.each(['valueOf', 'constructor', '__proto__'])(
+    'adds and removes a member for the team ID "%s" without throwing',
+    async (teamId) => {
+      const { adminApi, sessionApi } = createMocks();
+      Object.assign(adminApi, {
+        addTeamMember: vi.fn(() => Promise.resolve({ ok: true as const, value: {} })),
+        removeTeamMember: vi.fn(() => Promise.resolve({ ok: true as const, value: {} })),
+      });
+      const { result } = renderHook(() => useAdmin(adminApi, sessionApi));
+      // Wait for the initial load, which replaces the members dictionary when it finishes.
+      await waitFor(() => expect(result.current.teamMembers['team-1']).toEqual([]));
+
+      await act(async () => {
+        await result.current.addMember(teamId, 'user-1');
+      });
+      expect(result.current.teamMembers[teamId]).toEqual(['user-1']);
+
+      await act(async () => {
+        await result.current.removeMember(teamId, 'user-1');
+      });
+      expect(result.current.teamMembers[teamId]).toEqual([]);
+    }
+  );
+});

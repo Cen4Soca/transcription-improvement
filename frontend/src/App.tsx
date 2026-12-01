@@ -35,6 +35,9 @@ import { RankingApi } from './services/ranking-api';
 import { ConsensusApi } from './services/consensus-api';
 import { TranscriptionApi } from './services/transcription-api';
 import { DeletionApi } from './services/deletion-api';
+import { ScreenTextApi } from './services/screen-text-api';
+import { GlossaryApi } from './services/glossary-api';
+import { GlossaryPage } from './pages/GlossaryPage';
 import { CorrectionApi, type CreateCorrectionInput } from './services/correction-api';
 import { SuggestionApi } from './services/suggestion-api';
 import { LanguageModelApi } from './services/language-model-api';
@@ -460,6 +463,8 @@ function ReviewPageWrapper({ getToken, userRole }: { getToken: () => Promise<str
       session: new SessionApi(client),
       transcription: new TranscriptionApi(client),
       deletion: new DeletionApi(client),
+      screenText: new ScreenTextApi(client),
+      glossary: new GlossaryApi(client),
       correction: new CorrectionApi(client),
       suggestion: new SuggestionApi(client),
     };
@@ -706,6 +711,7 @@ function ReviewPageWrapper({ getToken, userRole }: { getToken: () => Promise<str
       return {
         suggestions: result.value.suggestions,
         hasError: result.value.hasExternalApiError,
+        evidence: result.value.evidence,
       };
     },
     [apis, sessionId]
@@ -775,6 +781,8 @@ function ReviewPageWrapper({ getToken, userRole }: { getToken: () => Promise<str
       userRole={userRole}
       transcriptionApi={apis.transcription}
       deletionApi={apis.deletion}
+      screenTextApi={apis.screenText}
+      glossaryApi={apis.glossary}
       onSaveCorrection={handleSaveCorrection}
       onFetchSuggestions={handleFetchSuggestions}
       onRevertCorrection={handleRevertCorrection}
@@ -1055,6 +1063,10 @@ function MediaUploadPageWrapper({ getToken }: { getToken: () => Promise<string> 
     const client = new ApiClient({ baseUrl: getApiBaseUrl(), getToken });
     return new DeletionApi(client);
   }, [getToken]);
+  const screenTextApi = useMemo(() => {
+    const client = new ApiClient({ baseUrl: getApiBaseUrl(), getToken });
+    return new ScreenTextApi(client);
+  }, [getToken]);
 
   // 親でメディアファイル一覧を取得し、一覧表示（MediaFileList）と
   // 文字起こしジョブ作成フォーム（TranscriptionJobForm）の両方に配る。
@@ -1175,6 +1187,8 @@ function MediaUploadPageWrapper({ getToken }: { getToken: () => Promise<string> 
             isLoading={isLoadingMedia}
             error={mediaError}
             deletionApi={deletionApi}
+            screenTextApi={screenTextApi}
+            onScreenTextStarted={handleDeleted}
             onDeleted={handleDeleted}
           />
         </section>
@@ -1276,12 +1290,25 @@ function LanguageModelPageWrapper({ userRole, getToken }: { userRole: UserRole; 
 }
 
 /**
+ * GlossaryPageWrapper - GlossaryPage をルーティングに接続するラッパー
+ * 全ロールが閲覧できる（編集は TeamLeader 以上、画面側で制御）
+ */
+function GlossaryPageWrapper({ userRole, getToken }: { userRole: UserRole; getToken: () => Promise<string> }) {
+  const glossaryApi = useMemo(() => {
+    const client = new ApiClient({ baseUrl: getApiBaseUrl(), getToken });
+    return new GlossaryApi(client);
+  }, [getToken]);
+  return <GlossaryPage glossaryApi={glossaryApi} userRole={userRole} />;
+}
+
+/**
  * AppRoutes - React Router によるページ遷移定義
  *
  * - `/` → SessionListPage
  * - `/sessions/:sessionId` → ReviewPage
  * - `/upload` → MediaUploadPage
  * - `/language-models` → LanguageModelPage (Admin/TeamLeader only)
+ * - `/glossary` → GlossaryPage (全ロール閲覧、編集は Admin/TeamLeader)
  * - `/admin` → AdminPage
  * - `/ranking` → RankingPage
  *
@@ -1409,6 +1436,15 @@ function AppRoutes() {
             <>
               <Navigation {...navProps} />
               <LanguageModelPageWrapper userRole={auth.user?.role ?? 'REVIEWER'} getToken={auth.getToken} />
+            </>
+          }
+        />
+        <Route
+          path="/glossary"
+          element={
+            <>
+              <Navigation {...navProps} />
+              <GlossaryPageWrapper userRole={auth.user?.role ?? 'REVIEWER'} getToken={auth.getToken} />
             </>
           }
         />

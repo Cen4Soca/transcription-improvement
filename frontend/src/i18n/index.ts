@@ -24,6 +24,10 @@ import jaTranscriptionJob from './locales/ja/transcriptionJob.json';
 import enTranscriptionJob from './locales/en/transcriptionJob.json';
 import jaMonitoring from './locales/ja/monitoring.json';
 import enMonitoring from './locales/en/monitoring.json';
+import jaScreenText from './locales/ja/screenText.json';
+import enScreenText from './locales/en/screenText.json';
+import jaGlossary from './locales/ja/glossary.json';
+import enGlossary from './locales/en/glossary.json';
 import jaErrors from './locales/ja/errors.json';
 import enErrors from './locales/en/errors.json';
 import {
@@ -60,6 +64,8 @@ export const resources = {
     profile: jaProfile,
     transcriptionJob: jaTranscriptionJob,
     monitoring: jaMonitoring,
+    screenText: jaScreenText,
+    glossary: jaGlossary,
     errors: jaErrors,
   },
   en: {
@@ -74,6 +80,8 @@ export const resources = {
     profile: enProfile,
     transcriptionJob: enTranscriptionJob,
     monitoring: enMonitoring,
+    screenText: enScreenText,
+    glossary: enGlossary,
     errors: enErrors,
   },
 } as const;
@@ -91,6 +99,8 @@ export const NAMESPACES = [
   'profile',
   'transcriptionJob',
   'monitoring',
+  'screenText',
+  'glossary',
   'errors',
 ] as const;
 

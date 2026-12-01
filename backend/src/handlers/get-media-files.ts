@@ -11,6 +11,8 @@ import * as mediaFileRepository from '../repositories/media-file-repository.js';
 import { getAllUsers } from '../repositories/user-repository.js';
 import { getTeamMembers } from '../repositories/team-repository.js';
 import type { MediaFile } from '../types/media-file.js';
+import { effectiveScreenTextState } from '../utils/screen-text-status.js';
+import { getScreenTextConfig } from '../utils/screen-text-config.js';
 
 /**
  * GET /media-files
@@ -72,6 +74,12 @@ interface MediaFileResponse {
   status: string;
   scanStatus?: string;
   sessionId?: string;
+  /** OCR (on-screen text extraction) setting; undefined means on. */
+  ocrEnabled?: boolean;
+  /** Extraction state; undefined means the media was never processed. */
+  screenTextStatus?: string;
+  /** Detailed error code when the extraction failed. */
+  screenTextErrorCode?: string;
   createdAt: string;
   updatedAt: string;
 }
@@ -141,6 +149,8 @@ async function buildUserNameMap(): Promise<Map<string, string>> {
 }
 
 function mapToResponse(file: MediaFile, uploaderName: string | undefined): MediaFileResponse {
+  // An extraction that was abandoned (no progress long after the pipeline budget) shows as FAILED.
+  const screenText = effectiveScreenTextState(file, new Date(), getScreenTextConfig().pipelineTimeoutSeconds);
   return {
     mediaFileId: file.mediaFileId,
     filename: file.filename,
@@ -153,6 +163,9 @@ function mapToResponse(file: MediaFile, uploaderName: string | undefined): Media
     status: file.status,
     scanStatus: file.scanStatus,
     sessionId: file.sessionId,
+    ocrEnabled: file.ocrEnabled,
+    screenTextStatus: screenText.status,
+    screenTextErrorCode: screenText.errorCode,
     createdAt: file.createdAt,
     updatedAt: file.updatedAt,
   };

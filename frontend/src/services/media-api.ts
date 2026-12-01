@@ -1,6 +1,7 @@
 import type { ApiClient } from './api-client';
 import type { Result, AppError } from '../types/api';
 import i18n from '../i18n';
+import type { ScreenTextStatus } from '../types/screen-text';
 
 /**
  * MediaApi - メディアファイル関連 API クライアント
@@ -16,7 +17,9 @@ import i18n from '../i18n';
 export interface UploadUrlRequest {
   filename: string;
   contentType: string;
-  fileSize: number;
+  fileSize: number;  /** 動画の画面内テキストを抽出するか（動画のみ有効。省略時はオン） */
+  ocrEnabled?: boolean;
+
 }
 
 export interface UploadUrlResponse {
@@ -40,6 +43,12 @@ export interface MediaFile {
   teamId?: string;
   status: MediaFileStatus;
   sessionId?: string;
+  /** 画面内テキストの抽出設定（未設定はオン扱い） */
+  ocrEnabled?: boolean;
+  /** 画面内テキストの抽出状態（未設定は未処理） */
+  screenTextStatus?: ScreenTextStatus;
+  /** 抽出に失敗したときの詳細エラーコード */
+  screenTextErrorCode?: string;
   createdAt: string;
   updatedAt: string;
 }

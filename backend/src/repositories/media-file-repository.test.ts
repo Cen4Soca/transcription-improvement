@@ -1,5 +1,16 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { save, getById, getBySessionId, deleteById, listByTeam } from './media-file-repository.js';
+import {
+  save,
+  getById,
+  getBySessionId,
+  deleteById,
+  listByTeam,
+  markScreenTextDisabled,
+  tryStartScreenTextJob,
+  markScreenTextInProgress,
+  publishScreenTextGeneration,
+  failScreenTextJob,
+} from './media-file-repository.js';
 import type { MediaFile } from '../types/media-file.js';
 
 const mockSend = vi.fn();
@@ -256,6 +267,163 @@ describe('media-file-repository', () => {
       const result = await listByTeam('team-empty');
 
       expect(result).toEqual([]);
+    });
+  });
+});
+
+describe('media-file-repository: screen-text state', () => {
+  function conditionalFailure(): Error {
+    const error = new Error('ConditionalCheckFailedException');
+    error.name = 'ConditionalCheckFailedException';
+    return error;
+  }
+  const stats = {
+    candidateFrames: 40,
+    selectedFrames: 30,
+    thinned: true,
+    ocrFailedFrames: 0,
+    lineCount: 120,
+    termCount: 15,
+    termExtractionFailed: false,
+  };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it('save persists ocrEnabled', async () => {
+    mockSend.mockResolvedValue({});
+    await save({
+      mediaFileId: 'media-9',
+      filename: 'a.mp4',
+      s3Key: 'media/media-9/a.mp4',
+      contentType: 'video/mp4',
+      fileSize: 1,
+      uploadedBy: 'user-1',
+      status: 'UPLOADING',
+      ocrEnabled: false,
+      createdAt: '2026-11-28T00:00:00.000Z',
+      updatedAt: '2026-11-28T00:00:00.000Z',
+    });
+    expect(mockSend.mock.calls[0][0].input.Item.ocrEnabled).toBe(false);
+  });
+
+  it('getById maps the screen-text attributes', async () => {
+    mockSend.mockResolvedValue({
+      Item: {
+        mediaFileId: 'media-9',
+        filename: 'a.mp4',
+        s3Key: 'k',
+        contentType: 'video/mp4',
+        fileSize: 1,
+        uploadedBy: 'user-1',
+        status: 'UPLOADED',
+        ocrEnabled: true,
+        screenTextStatus: 'COMPLETED',
+        screenTextJobId: 'job-2',
+        screenTextActiveJobId: 'job-2',
+        screenTextStats: stats,
+        createdAt: 'c',
+        updatedAt: 'u',
+      },
+    });
+    const media = await getById('media-9');
+    expect(media?.ocrEnabled).toBe(true);
+    expect(media?.screenTextStatus).toBe('COMPLETED');
+    expect(media?.screenTextActiveJobId).toBe('job-2');
+    expect(media?.screenTextStats).toEqual(stats);
+  });
+
+  describe('markScreenTextDisabled', () => {
+    it('only writes when no state exists yet', async () => {
+      mockSend.mockResolvedValue({});
+      expect(await markScreenTextDisabled('media-9')).toBe(true);
+      const input = mockSend.mock.calls[0][0].input;
+      expect(input.ConditionExpression).toBe('attribute_exists(PK) AND attribute_not_exists(screenTextStatus)');
+      expect(input.ExpressionAttributeValues[':disabled']).toBe('DISABLED');
+      expect(input.ExpressionAttributeValues[':false']).toBe(false);
+    });
+
+    it('returns false (and never overwrites) when a state already exists', async () => {
+      mockSend.mockRejectedValue(conditionalFailure());
+      expect(await markScreenTextDisabled('media-9')).toBe(false);
+    });
+  });
+
+  describe('tryStartScreenTextJob', () => {
+    it('claims the job: PENDING, new jobId, OCR enabled, previous error cleared', async () => {
+      mockSend.mockResolvedValue({});
+      expect(await tryStartScreenTextJob('media-9', 'job-3', '2026-11-28T00:00:00.000Z')).toBe(true);
+      const input = mockSend.mock.calls[0][0].input;
+      expect(input.UpdateExpression).toContain('screenTextStatus = :pending');
+      expect(input.UpdateExpression).toContain('ocrEnabled = :true');
+      expect(input.UpdateExpression).toContain('REMOVE screenTextErrorCode, screenTextExecutionArn');
+      expect(input.ExpressionAttributeValues[':jobId']).toBe('job-3');
+    });
+
+    it('refuses a second start while a job is PENDING/IN_PROGRESS, unless it is stale', async () => {
+      mockSend.mockResolvedValue({});
+      await tryStartScreenTextJob('media-9', 'job-3', '2026-11-28T00:00:00.000Z');
+      const input = mockSend.mock.calls[0][0].input;
+      expect(input.ConditionExpression).toContain('NOT (screenTextStatus IN (:pending, :inProgress))');
+      expect(input.ConditionExpression).toContain('screenTextUpdatedAt < :staleBefore');
+      expect(input.ExpressionAttributeValues[':staleBefore']).toBe('2026-11-28T00:00:00.000Z');
+
+      mockSend.mockRejectedValue(conditionalFailure());
+      expect(await tryStartScreenTextJob('media-9', 'job-4', '2026-11-28T00:00:00.000Z')).toBe(false);
+    });
+  });
+
+  describe('markScreenTextInProgress', () => {
+    it('only updates the run that matches the current jobId', async () => {
+      mockSend.mockResolvedValue({});
+      expect(await markScreenTextInProgress('media-9', 'job-3', 'arn:exec')).toBe(true);
+      expect(mockSend.mock.calls[0][0].input.ConditionExpression).toContain('screenTextJobId = :jobId');
+      mockSend.mockRejectedValue(conditionalFailure());
+      expect(await markScreenTextInProgress('media-9', 'job-old', 'arn:exec')).toBe(false);
+    });
+  });
+
+  describe('publishScreenTextGeneration', () => {
+    it('publishes the generation and returns the superseded one for cleanup', async () => {
+      mockSend.mockResolvedValue({ Attributes: { screenTextActiveJobId: 'job-2' } });
+      const result = await publishScreenTextGeneration('media-9', 'job-3', stats);
+      expect(result).toEqual({ published: true, previousActiveJobId: 'job-2' });
+      const input = mockSend.mock.calls[0][0].input;
+      expect(input.UpdateExpression).toContain('screenTextActiveJobId = :jobId');
+      expect(input.ConditionExpression).toContain('screenTextJobId = :jobId');
+      expect(input.ReturnValues).toBe('UPDATED_OLD');
+    });
+
+    it('reports no previous generation on a first run or when re-publishing the same one', async () => {
+      mockSend.mockResolvedValueOnce({ Attributes: undefined });
+      expect(await publishScreenTextGeneration('media-9', 'job-3', stats)).toEqual({ published: true, previousActiveJobId: undefined });
+      mockSend.mockResolvedValueOnce({ Attributes: { screenTextActiveJobId: 'job-3' } });
+      expect(await publishScreenTextGeneration('media-9', 'job-3', stats)).toEqual({ published: true, previousActiveJobId: undefined });
+    });
+
+    it('does not publish a stale run or a deleted media', async () => {
+      mockSend.mockRejectedValue(conditionalFailure());
+      expect(await publishScreenTextGeneration('media-9', 'job-old', stats)).toEqual({ published: false });
+    });
+  });
+
+  describe('failScreenTextJob', () => {
+    it('records FAILED with the error code for the current run, optionally with stats', async () => {
+      mockSend.mockResolvedValue({});
+      expect(await failScreenTextJob('media-9', 'job-3', 'SCREEN_TEXT_EXTRACTION_FAILED', stats)).toBe(true);
+      const input = mockSend.mock.calls[0][0].input;
+      expect(input.UpdateExpression).toContain('screenTextStatus = :failed');
+      expect(input.UpdateExpression).toContain('screenTextStats = :stats');
+      expect(input.ExpressionAttributeValues[':errorCode']).toBe('SCREEN_TEXT_EXTRACTION_FAILED');
+    });
+
+    it('omits stats when not provided, and ignores stale runs', async () => {
+      mockSend.mockResolvedValueOnce({});
+      await failScreenTextJob('media-9', 'job-3', 'SCREEN_TEXT_VIDEO_TOO_LONG');
+      expect(mockSend.mock.calls[0][0].input.UpdateExpression).not.toContain('screenTextStats');
+      mockSend.mockRejectedValueOnce(conditionalFailure());
+      expect(await failScreenTextJob('media-9', 'job-old', 'X')).toBe(false);
     });
   });
 });

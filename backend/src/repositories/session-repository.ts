@@ -9,6 +9,12 @@ export interface SessionRecord {
    * missing (media-service fallback resolution).
    */
   transcriptionJobId?: string;
+  /**
+   * Denormalised link to the MediaFile this session reviews. Lets hot paths (such as
+   * suggestion generation) resolve the media without the Scan in getBySessionId.
+   * Absent on older sessions; resolved lazily and written back (self-heal).
+   */
+  mediaFileId?: string;
   name: string;
   status: 'PENDING' | 'IN_PROGRESS' | 'COMPLETED';
   /**
@@ -901,6 +907,7 @@ function mapItemToSessionRecord(item: Record<string, unknown>): SessionRecord {
     sessionId: item['sessionId'] as string,
     transcriptionJobId:
       (item['transcriptionJobId'] as string | undefined) ?? undefined,
+    mediaFileId: (item['mediaFileId'] as string | undefined) ?? undefined,
     name: item['name'] as string,
     status: item['status'] as SessionRecord['status'],
     assignedUserId: (item['assignedUserId'] as string | undefined) ?? undefined,
@@ -912,4 +919,30 @@ function mapItemToSessionRecord(item: Record<string, unknown>): SessionRecord {
     createdAt: item['createdAt'] as string,
     updatedAt: item['updatedAt'] as string,
   };
+}
+
+/**
+ * Record which MediaFile a session reviews (denormalised link, see SessionRecord.mediaFileId).
+ * Only writes when the session exists, so a deleted session is never resurrected.
+ */
+export async function setSessionMediaFileId(
+  sessionId: string,
+  mediaFileId: string
+): Promise<void> {
+  try {
+    await docClient.send(
+      new UpdateCommand({
+        TableName: TABLE_NAME,
+        Key: { PK: `SESSION#${sessionId}`, SK: 'METADATA' },
+        UpdateExpression: 'SET mediaFileId = :mediaFileId',
+        ConditionExpression: 'attribute_exists(PK)',
+        ExpressionAttributeValues: { ':mediaFileId': mediaFileId },
+      })
+    );
+  } catch (error: unknown) {
+    if (error instanceof Error && error.name === 'ConditionalCheckFailedException') {
+      return;
+    }
+    throw error;
+  }
 }

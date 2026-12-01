@@ -8,6 +8,7 @@ import { successResponse, errorResponse } from '../utils/response-builder.js';
 import { validationError } from '../utils/error-handler.js';
 import { ERROR_CODES } from '../utils/error-codes.js';
 import { createModel, type ConfirmedSegment } from '../services/language-model-service.js';
+import { getTrainingLines } from '../services/screen-text-service.js';
 import { docClient, TABLE_NAME } from '../utils/dynamodb-client.js';
 
 /**
@@ -15,8 +16,10 @@ import { docClient, TABLE_NAME } from '../utils/dynamodb-client.js';
  *
  * Creates a custom language model using confirmed segments from specified sessions.
  * - Validates JWT and extracts user (Admin/TeamLeader only)
- * - Parses request body (modelName, baseModelName, displayName, teamId, sessionIds)
- * - Fetches confirmed segments from specified sessions
+ * - Parses request body (modelName, baseModelName, displayName, teamId, sessionIds,
+ *   includeScreenText = true)
+ * - Fetches confirmed segments from specified sessions, plus the on-screen text lines of
+ *   their videos unless includeScreenText is false
  * - Calls LanguageModelService.createModel() (team isolation + metadata)
  * - Records AuditLog on success
  * - Returns the created model record
@@ -38,6 +41,9 @@ export async function handler(
     // Fetch confirmed segments from specified sessions
     const segments = await fetchConfirmedSegments(body.sessionIds);
 
+    // On-screen text of the source sessions' videos (Requirement 12); on by default.
+    const screenLines = body.includeScreenText ? await getTrainingLines(body.sessionIds) : [];
+
     // Call LanguageModelService.createModel()
     const modelRecord = await createModel({
       modelName: body.modelName,
@@ -45,6 +51,7 @@ export async function handler(
       displayName: body.displayName,
       teamId: body.teamId,
       segments,
+      screenLines,
       sessionIds: body.sessionIds,
       user,
     });
@@ -61,6 +68,8 @@ interface CreateLanguageModelRequestBody {
   displayName: string;
   teamId: string;
   sessionIds: string[];
+  /** Add the on-screen text of the source sessions' videos to the training data (default true). */
+  includeScreenText: boolean;
 }
 
 function parseRequestBody(rawBody: string | undefined): CreateLanguageModelRequestBody {
@@ -143,12 +152,21 @@ function parseRequestBody(rawBody: string | undefined): CreateLanguageModelReque
     }
   }
 
+  if (body.includeScreenText !== undefined && typeof body.includeScreenText !== 'boolean') {
+    throw validationError(
+      'includeScreenText must be a boolean.',
+      undefined,
+      ERROR_CODES.REQUEST_BODY_INVALID
+    );
+  }
+
   return {
     modelName: body.modelName,
     baseModelName: body.baseModelName as 'NarrowBand' | 'WideBand',
     displayName: body.displayName,
     teamId: body.teamId,
     sessionIds: body.sessionIds as string[],
+    includeScreenText: body.includeScreenText !== false,
   };
 }
 

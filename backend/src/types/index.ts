@@ -188,6 +188,15 @@ export type AuditOperationType =
   | 'LANGUAGE_MODEL_TEAM_CHANGED'
   | 'LANGUAGE_MODEL_NAME_CHANGED'
   | 'TRANSCRIPTION_JOB_STARTED'
+  | 'SCREEN_TEXT_EXTRACTION_STARTED'
+  | 'SCREEN_TERM_APPROVED'
+  | 'SCREEN_TERM_REJECTED'
+  | 'SCREEN_TERM_EDITED'
+  | 'GLOSSARY_TERM_CREATED'
+  | 'GLOSSARY_TERM_UPDATED'
+  | 'GLOSSARY_TERM_DELETED'
+  | 'GLOSSARY_CSV_IMPORTED'
+  | 'GLOSSARY_CSV_EXPORTED'
   | 'AUDIT_LOG_DELETED';
 
 /**
@@ -255,6 +264,17 @@ export type RankingDisplayScope = 'ALL_USERS' | 'TEAM_ONLY' | 'TOP_N';
 
 // Re-export entity types from dedicated files
 export type { MediaFile, MediaFileStatus } from './media-file.js';
+export type {
+  ScreenTextStatus,
+  ScreenTextStats,
+  ScreenLine,
+  ScreenTermSource,
+  ScreenTerm,
+  ScreenTermStatus,
+  TermInterval,
+  GlossaryTerm,
+  GlossarySource,
+} from './screen-text.js';
 export type { TranscriptionJob, TranscriptionJobStatus } from './transcription-job.js';
 
 // ============================================================

@@ -17,9 +17,17 @@ export interface SuggestionCandidate {
   source: SuggestionSource;
 }
 
+/** 候補の生成で、文字起こし以外に参照した情報（画面内テキスト・用語集）。 */
+export interface SuggestionEvidence {
+  screenText: boolean;
+  glossary: boolean;
+}
+
 export interface SuggestionResponse {
   suggestions: SuggestionCandidate[];
   hasExternalApiError: boolean;
+  /** 古いバックエンドでは返らない。 */
+  evidence?: SuggestionEvidence;
 }
 
 export class SuggestionApi {

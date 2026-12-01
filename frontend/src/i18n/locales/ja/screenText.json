@@ -1,0 +1,42 @@
+{
+  "status": {
+    "label": "画面内テキスト: {{status}}",
+    "NOT_PROCESSED": "画面内テキスト: 未処理",
+    "DISABLED": "画面内テキスト: 未抽出",
+    "PENDING": "画面内テキスト: 抽出待ち",
+    "IN_PROGRESS": "画面内テキスト: 抽出中",
+    "COMPLETED": "画面内テキスト: 抽出済み",
+    "FAILED": "画面内テキスト: 抽出失敗"
+  },
+  "action": {
+    "extract": "画面内テキストを抽出する",
+    "retry": "画面内テキストの抽出を再実行",
+    "reextract": "画面内テキストを再抽出",
+    "starting": "開始中...",
+    "ariaLabel": "{{filename}}: {{action}}",
+    "started": "画面内テキストの抽出を開始しました。",
+    "startFailed": "画面内テキストの抽出を開始できませんでした: {{message}}"
+  },
+  "panel": {
+    "title": "画面内テキスト",
+    "ariaLabel": "画面内テキストパネル",
+    "loading": "読み込み中...",
+    "loadFailed": "画面内テキストを読み込めませんでした: {{message}}",
+    "empty": "この再生位置に表示されている文字はありません。",
+    "notProcessed": "このメディアの画面内テキストは、まだ抽出されていません。",
+    "disabled": "このメディアは、アップロード時に画面内テキストの抽出がオフでした。",
+    "disabledHint": "抽出すると、スライドなどの文字を、AIの修正候補と校閲の参考に使えます。",
+    "processing": "画面内テキストを抽出しています。完了すると自動で表示されます。",
+    "failed": "画面内テキストの抽出に失敗しました。",
+    "listAriaLabel": "再生位置に表示されている文字",
+    "lineCount": "{{count}} 行",
+    "copy": "コピー",
+    "copied": "コピーしました",
+    "copyAriaLabel": "「{{text}}」をコピー",
+    "copyFailed": "コピーできませんでした"
+  },
+  "upload": {
+    "ocrLabel": "画面内テキストを抽出する",
+    "ocrDescription": "動画のスライドなどに表示された文字を読み取り、AIの修正候補に活用します。オフにしても、あとから実行できます。"
+  }
+}

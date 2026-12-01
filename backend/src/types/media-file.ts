@@ -1,6 +1,7 @@
 /**
  * MediaFile entity type definitions and DynamoDB key design constants.
  */
+import type { ScreenTextStatus, ScreenTextStats } from './screen-text.js';
 
 // --- Status type ---
 
@@ -21,6 +22,20 @@ export interface MediaFile {
   status: MediaFileStatus;
   scanStatus?: ScanStatus;      // マルウェアスキャン結果
   sessionId?: string;           // 紐づく ReviewSession ID（Transcription完了後に設定）
+  /** 画面内テキスト（OCR）を自動抽出するか。動画のみ。未設定は有効扱い（既定）。 */
+  ocrEnabled?: boolean;
+  /** 画面内テキスト抽出の状態。未設定は一度も処理していない。 */
+  screenTextStatus?: ScreenTextStatus;
+  /** 最新の抽出ジョブ（世代）ID。 */
+  screenTextJobId?: string;
+  /** 公開中（読み取り対象）の世代の ID。 */
+  screenTextActiveJobId?: string;
+  /** 実行中の Step Functions 実行の ARN。 */
+  screenTextExecutionArn?: string;
+  /** 失敗時の詳細エラーコード。 */
+  screenTextErrorCode?: string;
+  screenTextUpdatedAt?: string;
+  screenTextStats?: ScreenTextStats;
   createdAt: string;            // ISO 8601 UTC
   updatedAt: string;
 }

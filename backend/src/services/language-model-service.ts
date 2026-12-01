@@ -44,7 +44,8 @@ import {
 } from '../repositories/language-model-repository.js';
 import type { LanguageModelMetadata } from '../types/index.js';
 import { recordAuditLog } from './audit-service.js';
-import { withResourceName } from '../utils/audit-metadata.js';
+import { MAX_TRAINING_DATA_BYTES, uniqueTrainingLines } from '../utils/training-text.js';
+import { auditDetails, withResourceName } from '../utils/audit-metadata.js';
 
 // --- Constants ---
 
@@ -75,6 +76,11 @@ export interface CreateModelParams {
   displayName: string;
   teamId: string;
   segments: ConfirmedSegment[];
+  /**
+   * On-screen text lines of the source sessions' videos (already de-duplicated by the caller
+   * via `getTrainingLines`), added after the confirmed segments. Optional.
+   */
+  screenLines?: string[];
   sessionIds: string[];
   user: AuthUser;
 }
@@ -173,15 +179,17 @@ export function filterCompletedModels(models: LanguageModelSummary[]): LanguageM
 }
 
 /**
- * Generate training data from confirmed segments.
- * Takes segments and returns only confirmed segment texts joined by newlines.
+ * Generate training data: the confirmed segment texts, then the on-screen text lines
+ * (each distinct line once), joined by newlines. Unconfirmed segments are left out.
  * Pure function — no side effects.
  */
-export function generateTrainingData(segments: ConfirmedSegment[]): string {
-  return segments
-    .filter((segment) => segment.confirmed)
-    .map((segment) => segment.text)
-    .join('\n');
+export function generateTrainingData(
+  segments: ConfirmedSegment[],
+  screenLines: readonly string[] = []
+): string {
+  const confirmed = segments.filter((segment) => segment.confirmed).map((segment) => segment.text);
+  // Each distinct on-screen line once; only the lines themselves (no glossary terms).
+  return [...confirmed, ...uniqueTrainingLines(screenLines)].join('\n');
 }
 
 // --- Service Functions ---
@@ -383,13 +391,22 @@ export async function createModel(params: CreateModelParams): Promise<LanguageMo
     );
   }
 
-  // Generate training data
-  const trainingData = generateTrainingData(segments);
-  if (!trainingData) {
+  // Generate training data. On-screen text only supplements confirmed segments: without
+  // any confirmed segment there is nothing to train on.
+  if (!generateTrainingData(segments)) {
     throw validationError(
       'There are no confirmed segments. Training data cannot be generated.',
       undefined,
       ERROR_CODES.NO_CONFIRMED_SEGMENTS
+    );
+  }
+  const screenLineCount = uniqueTrainingLines(params.screenLines ?? []).length;
+  const trainingData = generateTrainingData(segments, params.screenLines);
+  if (Buffer.byteLength(trainingData, 'utf8') > MAX_TRAINING_DATA_BYTES) {
+    throw validationError(
+      'The training data is larger than Amazon Transcribe accepts.',
+      `Training data exceeds ${MAX_TRAINING_DATA_BYTES} bytes`,
+      ERROR_CODES.MODEL_TRAINING_DATA_INVALID
     );
   }
 
@@ -482,6 +499,14 @@ export async function createModel(params: CreateModelParams): Promise<LanguageMo
         teamId,
         displayName,
         sessionIds: sessionIds.join(','),
+        screenLineCount,
+        // The keys above are dropped by the metadata sanitizer; newValue keeps them.
+        newValue: auditDetails({
+          teamId,
+          baseModelName,
+          sessionIds: sessionIds.join(','),
+          screenLineCount,
+        }),
       },
       displayName ?? modelName
     ),

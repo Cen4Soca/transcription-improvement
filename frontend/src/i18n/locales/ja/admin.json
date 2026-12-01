@@ -160,7 +160,9 @@
       "ReviewAssignment": "校閲割り当て",
       "Correction": "修正",
       "TranscriptionJob": "文字起こしジョブ",
-      "AuditLog": "監査ログ"
+      "AuditLog": "監査ログ",
+      "GlossaryTerm": "用語集の用語",
+      "ScreenTerm": "用語候補"
     },
     "resource": {
       "auditLogBulk": "監査ログ（一括）",
@@ -195,6 +197,15 @@
       "TRANSCRIPTION_DELETED": "Transcription削除",
       "PARTIAL_DELETION_FAILURE": "部分削除失敗",
       "LANGUAGE_MODEL_CREATED": "言語モデル作成",
+      "SCREEN_TEXT_EXTRACTION_STARTED": "画面内テキスト抽出開始",
+      "SCREEN_TERM_APPROVED": "用語候補の承認",
+      "SCREEN_TERM_REJECTED": "用語候補の却下",
+      "SCREEN_TERM_EDITED": "用語候補の編集",
+      "GLOSSARY_TERM_CREATED": "用語の追加",
+      "GLOSSARY_TERM_UPDATED": "用語の更新",
+      "GLOSSARY_TERM_DELETED": "用語の削除",
+      "GLOSSARY_CSV_IMPORTED": "用語集CSVの取り込み",
+      "GLOSSARY_CSV_EXPORTED": "用語集CSVのエクスポート",
       "AUDIT_LOG_DELETED": "監査ログ削除"
     },
     "role": {

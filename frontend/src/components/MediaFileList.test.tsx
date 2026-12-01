@@ -1,9 +1,11 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import i18n from '../i18n';
 import { MediaFileList } from './MediaFileList';
 import type { MediaApi, MediaFile, MediaFileListResponse } from '../services/media-api';
 import type { Result, AppError } from '../types/api';
+import type { ScreenTextApi } from '../services/screen-text-api';
 
 const tfl = (key: string) => i18n.t(`upload:fileList.${key}`);
 
@@ -165,6 +167,87 @@ describe('MediaFileList', () => {
 
     await waitFor(() => {
       expect(mockApi.listMediaFiles).toHaveBeenCalledTimes(2);
+    });
+  });
+
+  describe('screen text (OCR)', () => {
+    const video = (overrides: Partial<MediaFile> = {}): MediaFile => ({
+      mediaFileId: 'media-v',
+      filename: 'slides.mp4',
+      s3Key: 'media/media-v/slides.mp4',
+      contentType: 'video/mp4',
+      fileSize: 1024,
+      uploadedBy: 'user-1',
+      status: 'COMPLETED',
+      createdAt: '2024-06-03T09:00:00.000Z',
+      updatedAt: '2024-06-03T09:00:00.000Z',
+      ...overrides,
+    });
+    const okList = (files: MediaFile[]): Result<MediaFileListResponse, AppError> => ({
+      ok: true,
+      value: { data: { mediaFiles: files } },
+    }) as unknown as Result<MediaFileListResponse, AppError>;
+
+    it('screenTextApi 未指定のときはバッジも操作も出さない', async () => {
+      render(<MediaFileList mediaApi={createMockMediaApi(okList([video()]))} />);
+      await screen.findByText('slides.mp4');
+      expect(screen.queryByTestId('screen-text-status')).not.toBeInTheDocument();
+    });
+
+    it('動画にだけバッジを出し、音声には出さない', async () => {
+      const audio = { ...mockMediaFiles[0] };
+      const screenTextApi = { startExtraction: vi.fn() } as unknown as ScreenTextApi;
+      render(
+        <MediaFileList
+          mediaApi={createMockMediaApi(okList([video({ screenTextStatus: 'COMPLETED' }), audio]))}
+          screenTextApi={screenTextApi}
+        />
+      );
+      await screen.findByText('slides.mp4');
+      expect(screen.getAllByTestId('screen-text-status')).toHaveLength(1);
+    });
+
+    it('オフで取り込んだ動画の抽出を開始し、成功を通知する', async () => {
+      const user = userEvent.setup();
+      const startExtraction = vi.fn().mockResolvedValue({ ok: true, value: { data: { jobId: 'j' } } });
+      const onStarted = vi.fn();
+      render(
+        <MediaFileList
+          mediaApi={createMockMediaApi(okList([video({ screenTextStatus: 'DISABLED' })]))}
+          screenTextApi={{ startExtraction } as unknown as ScreenTextApi}
+          onScreenTextStarted={onStarted}
+        />
+      );
+      await user.click(await screen.findByRole('button', { name: /画面内テキストを抽出する/ }));
+      expect(startExtraction).toHaveBeenCalledWith('media-v');
+      expect(onStarted).toHaveBeenCalledWith('media-v');
+      expect(await screen.findByRole('status')).toHaveTextContent('開始しました');
+    });
+
+    it('開始に失敗したらエラーを表示する', async () => {
+      const user = userEvent.setup();
+      const startExtraction = vi
+        .fn()
+        .mockResolvedValue({ ok: false, error: { type: 'server', message: 'boom' } });
+      render(
+        <MediaFileList
+          mediaApi={createMockMediaApi(okList([video({ screenTextStatus: 'FAILED' })]))}
+          screenTextApi={{ startExtraction } as unknown as ScreenTextApi}
+        />
+      );
+      await user.click(await screen.findByRole('button', { name: /再実行/ }));
+      expect(await screen.findByRole('alert')).toHaveTextContent('開始できませんでした');
+    });
+
+    it('実行中は操作ボタンを出さない', async () => {
+      render(
+        <MediaFileList
+          mediaApi={createMockMediaApi(okList([video({ screenTextStatus: 'IN_PROGRESS' })]))}
+          screenTextApi={{ startExtraction: vi.fn() } as unknown as ScreenTextApi}
+        />
+      );
+      await screen.findByText('slides.mp4');
+      expect(screen.queryByRole('button', { name: /画面内テキスト/ })).not.toBeInTheDocument();
     });
   });
 });

@@ -9,6 +9,8 @@ import { docClient, TABLE_NAME } from '../utils/dynamodb-client.js';
 export interface SegmentSummary {
   segmentId: string;
   startTime: number;
+  /** End time in seconds, when the stored segment has one. */
+  endTime?: number;
   originalText: string;
   speakerLabel?: string;
 }
@@ -42,9 +44,11 @@ export async function getSessionSegments(
 
   return (result.Items ?? []).map((item) => {
     const speakerLabel = item['speakerLabel'] as string | undefined;
+    const endTime = item['endTime'];
     return {
       segmentId: (item['segmentId'] as string) ?? '',
       startTime: (item['startTime'] as number) ?? 0,
+      ...(typeof endTime === 'number' ? { endTime } : {}),
       originalText: (item['originalText'] as string) ?? '',
       // Preserve the optional nature of speakerLabel: omit when absent/empty.
       ...(speakerLabel ? { speakerLabel } : {}),

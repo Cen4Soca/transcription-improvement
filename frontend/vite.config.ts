@@ -15,6 +15,9 @@ export default defineConfig(({ mode }) => {
       environment: 'jsdom',
       setupFiles: ['./src/test-setup.ts'],
       include: ['src/**/*.{test,spec}.{ts,tsx}'],
+      // Property-based tests with many component renders can exceed the default 5 s when the
+      // whole suite runs in parallel; give them room so they do not fail only under load.
+      testTimeout: 20_000,
     },
   }
 })

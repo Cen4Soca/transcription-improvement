@@ -2,7 +2,10 @@ import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { MediaApi, MediaFile, MediaFileStatus } from '../services/media-api';
 import type { DeletionApi } from '../services/deletion-api';
+import type { ScreenTextApi } from '../services/screen-text-api';
+import { ScreenTextStatusBadge } from './ScreenTextStatusBadge';
 import { translateError } from '../utils/translateError';
+import { extractionActionFor, isVideoContentType } from '../utils/screenText';
 
 export interface MediaFileListProps {
   mediaApi: MediaApi;
@@ -26,6 +29,15 @@ export interface MediaFileListProps {
   deletionApi?: DeletionApi;
   /** 削除成功時に呼ばれるコールバック（親で一覧を再取得するなど） */
   onDeleted?: (mediaFileId: string) => void;
+  /**
+   * 画面内テキストの抽出を開始する場合に指定する ScreenTextApi。
+   * 指定された場合、動画の行に抽出状態のバッジと、実行できるときの操作ボタンを表示する。
+   * 一覧に表示されているファイルは、利用者がアクセスできるメディアなので、実行を試せる
+   * （最終的な権限判定はバックエンドで行う）。
+   */
+  screenTextApi?: ScreenTextApi;
+  /** 抽出の開始に成功したときに呼ばれるコールバック（親で一覧を再取得するなど） */
+  onScreenTextStarted?: (mediaFileId: string) => void;
 }
 
 const STATUS_STYLES: Record<MediaFileStatus, string> = {
@@ -67,12 +79,36 @@ export function MediaFileList({
   error: externalError,
   deletionApi,
   onDeleted,
+  screenTextApi,
+  onScreenTextStarted,
 }: MediaFileListProps) {
   const { t } = useTranslation('upload');
   const statusLabel = (status: MediaFileStatus) => t(`fileList.status.${status}`);
   // 削除処理中のファイルIDと削除エラーを保持
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [deleteError, setDeleteError] = useState<string | null>(null);
+
+  // 画面内テキストの抽出を開始中のファイルIDと、開始の結果メッセージ
+  const [startingId, setStartingId] = useState<string | null>(null);
+  const [extractMessage, setExtractMessage] = useState<{ kind: 'success' | 'error'; text: string } | null>(null);
+  const { t: tScreenText } = useTranslation('screenText');
+
+  const handleExtract = async (file: MediaFile) => {
+    if (!screenTextApi) return;
+    setStartingId(file.mediaFileId);
+    setExtractMessage(null);
+    const result = await screenTextApi.startExtraction(file.mediaFileId);
+    setStartingId(null);
+    if (result.ok) {
+      setExtractMessage({ kind: 'success', text: tScreenText('action.started') });
+      onScreenTextStarted?.(file.mediaFileId);
+    } else {
+      setExtractMessage({
+        kind: 'error',
+        text: tScreenText('action.startFailed', { message: translateError(result.error) }),
+      });
+    }
+  };
 
   const handleDelete = async (file: MediaFile) => {
     if (!deletionApi) return;
@@ -212,6 +248,18 @@ export function MediaFileList({
           <p className="text-sm text-red-700">{deleteError}</p>
         </div>
       )}
+      {extractMessage && (
+        <div
+          className={`p-3 border rounded-lg ${
+            extractMessage.kind === 'error' ? 'bg-red-50 border-red-200' : 'bg-green-50 border-green-200'
+          }`}
+          role={extractMessage.kind === 'error' ? 'alert' : 'status'}
+        >
+          <p className={`text-sm ${extractMessage.kind === 'error' ? 'text-red-700' : 'text-green-800'}`}>
+            {extractMessage.text}
+          </p>
+        </div>
+      )}
 
       <ul className="divide-y divide-gray-200 border border-gray-200 rounded-lg bg-white" aria-label={t('fileList.listAriaLabel')}>
         {mediaFiles.map((file) => (
@@ -229,6 +277,32 @@ export function MediaFileList({
               <p className="text-xs text-gray-500 mt-0.5">
                 {t('fileList.uploadedBy', { name: file.uploadedByName ?? file.uploadedBy })}
               </p>
+              {screenTextApi && isVideoContentType(file.contentType) && (
+                <div className="mt-1 flex items-center gap-2 flex-wrap">
+                  <ScreenTextStatusBadge status={file.screenTextStatus} />
+                  {(() => {
+                    const action = extractionActionFor(file.screenTextStatus);
+                    if (!action) return null;
+                    const label = startingId === file.mediaFileId
+                      ? tScreenText('action.starting')
+                      : tScreenText(`action.${action}`);
+                    return (
+                      <button
+                        type="button"
+                        onClick={() => handleExtract(file)}
+                        disabled={startingId === file.mediaFileId}
+                        className="text-xs text-blue-700 hover:text-blue-900 focus:outline-none focus:ring-2 focus:ring-blue-500 rounded px-2 py-0.5 border border-blue-300 disabled:opacity-50 disabled:cursor-not-allowed"
+                        aria-label={tScreenText('action.ariaLabel', {
+                          filename: file.filename,
+                          action: tScreenText(`action.${action}`),
+                        })}
+                      >
+                        {label}
+                      </button>
+                    );
+                  })()}
+                </div>
+              )}
             </div>
             <div className="flex items-center gap-3 shrink-0">
               <span

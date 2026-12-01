@@ -50,7 +50,9 @@
     "noAssignedSessions": "There are no review sessions assigned to the selected team.",
     "selectedCount": "{{count}} selected",
     "creating": "Creating...",
-    "submit": "Create model"
+    "submit": "Create model",
+    "includeScreenText": "Include on-screen text in the training data",
+    "includeScreenTextDescription": "Adds the text shown in the selected sessions' videos (such as slides) to the confirmed transcription text. Glossary terms are not included."
   },
   "list": {
     "title": "Model list",

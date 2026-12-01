@@ -32,6 +32,24 @@ vi.mock('../repositories/segment-repository.js', () => ({
 vi.mock('../repositories/session-repository.js', () => ({
   getSessionById: vi.fn().mockResolvedValue(null),
 }));
+vi.mock('../repositories/media-file-repository.js', () => ({
+  getById: vi.fn().mockResolvedValue(null),
+}));
+vi.mock('../repositories/screen-text-repository.js', () => ({
+  listScreenLines: vi.fn().mockResolvedValue([]),
+}));
+vi.mock('../repositories/glossary-repository.js', () => ({
+  listGlossaryTerms: vi.fn().mockResolvedValue([]),
+}));
+vi.mock('../repositories/team-repository.js', () => ({
+  getTeamIdsForSession: vi.fn().mockResolvedValue([]),
+}));
+vi.mock('./access-control-service.js', () => ({
+  getUserTeamIds: vi.fn().mockResolvedValue([]),
+}));
+vi.mock('./screen-text-service.js', () => ({
+  resolveMediaFileIdForSession: vi.fn().mockResolvedValue(null),
+}));
 
 // Mock the Bedrock SDK so defaultBedrockProvider can be exercised without a
 // real AWS call. The mock captures the InvokeModel request body so we can
@@ -244,6 +262,7 @@ describe('generateSuggestions', () => {
       'session1',
       'seg1',
       'original text',
+      undefined,
       bedrockProvider,
       comprehendProvider
     );
@@ -278,6 +297,7 @@ describe('generateSuggestions', () => {
       'session1',
       'seg1',
       'original text',
+      undefined,
       bedrockProvider,
       comprehendProvider
     );
@@ -308,7 +328,7 @@ describe('generateSuggestions', () => {
     const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
 
     try {
-      await generateSuggestions('session1', 'seg1', 'original text', bedrockProvider, comprehendProvider);
+      await generateSuggestions('session1', 'seg1', 'original text', undefined, bedrockProvider, comprehendProvider);
 
       // The failure reason must be logged with the segment id so the root cause
       // is diagnosable from CloudWatch (not just the opaque hasExternalApiError flag).
@@ -343,6 +363,7 @@ describe('generateSuggestions', () => {
       'session1',
       'seg1',
       'original text',
+      undefined,
       bedrockProvider,
       comprehendProvider
     );
@@ -374,6 +395,7 @@ describe('generateSuggestions', () => {
       'session1',
       'seg1',
       'original text',
+      undefined,
       bedrockProvider,
       comprehendProvider
     );
@@ -402,6 +424,7 @@ describe('generateSuggestions', () => {
       'session1',
       'seg1',
       'original text',
+      undefined,
       bedrockProvider,
       comprehendProvider
     );
@@ -438,6 +461,7 @@ describe('generateSuggestions', () => {
       'session1',
       'seg1',
       'original text',
+      undefined,
       bedrockProvider,
       comprehendProvider
     );
@@ -607,10 +631,11 @@ describe('getSuggestionContext', () => {
       seg('seg2', 1, 'target', 'SpeakerB'),
     ]);
 
-    const context = await getSuggestionContext('session1', 'seg2');
+    const { context, evidence } = await getSuggestionContext('session1', 'seg2');
 
     expect(context).toContain('このセッションの話者: SpeakerA, SpeakerB');
     expect(context).toContain('[SpeakerB] target  ← 修正対象のセグメント');
+    expect(evidence).toEqual({ screenText: false, glossary: false });
   });
 
   it('falls back to an empty string and logs when a repository fails', async () => {
@@ -623,9 +648,10 @@ describe('getSuggestionContext', () => {
 
     const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
     try {
-      const context = await getSuggestionContext('session1', 'seg2');
+      const { context, evidence } = await getSuggestionContext('session1', 'seg2');
 
       expect(context).toBe('');
+      expect(evidence).toEqual({ screenText: false, glossary: false });
       expect(errorSpy).toHaveBeenCalledWith(
         expect.stringContaining('getSuggestionContext failed for session session1 segment seg2'),
         failure
@@ -670,7 +696,7 @@ describe('generateSuggestions context wiring', () => {
       getSuggestions: vi.fn().mockResolvedValue([]),
     };
 
-    await generateSuggestions('session1', 'seg2', 'target text', bedrockProvider, comprehendProvider);
+    await generateSuggestions('session1', 'seg2', 'target text', undefined, bedrockProvider, comprehendProvider);
 
     const call = vi.mocked(bedrockProvider.getSuggestions).mock.calls[0];
     expect(call[0]).toBe('target text');
@@ -700,6 +726,7 @@ describe('generateSuggestions context wiring', () => {
         'session1',
         'seg2',
         'target text',
+        undefined,
         bedrockProvider,
         comprehendProvider
       );

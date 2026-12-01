@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { getOwn } from '../utils/own-property';
 import { useTranslation } from 'react-i18next';
 import type { Team, TeamAssignment } from '../types/team';
 import type { User } from '../types/user';
@@ -70,12 +71,12 @@ export function TeamManagement({
   };
 
   const getTeamMemberUsers = (teamId: string): User[] => {
-    const memberIds = teamMembers[teamId] || [];
+    const memberIds = getOwn(teamMembers, teamId) ?? [];
     return users.filter((u) => memberIds.includes(u.userId));
   };
 
   const getNonMemberUsers = (teamId: string): User[] => {
-    const memberIds = teamMembers[teamId] || [];
+    const memberIds = getOwn(teamMembers, teamId) ?? [];
     return users.filter((u) => !memberIds.includes(u.userId) && u.isActive);
   };
 

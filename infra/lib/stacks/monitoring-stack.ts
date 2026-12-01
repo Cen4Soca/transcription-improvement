@@ -1,6 +1,7 @@
 import * as cdk from 'aws-cdk-lib';
 import * as cloudwatch from 'aws-cdk-lib/aws-cloudwatch';
 import { Construct } from 'constructs';
+import { screenTextStateMachineArn, SCREEN_TEXT_START_DLQ_QUEUE_NAME } from '../constructs/screen-text-pipeline';
 
 export interface MonitoringStackProps extends cdk.StackProps {
   /** API Gateway HTTP API ID */
@@ -26,6 +27,8 @@ export class MonitoringStack extends cdk.Stack {
   public readonly dynamoDbThrottleAlarm: cloudwatch.Alarm;
   public readonly apiGateway4xxAlarm: cloudwatch.Alarm;
   public readonly apiGateway5xxAlarm: cloudwatch.Alarm;
+  public readonly screenTextPipelineFailureAlarm: cloudwatch.Alarm;
+  public readonly screenTextStartDlqAlarm: cloudwatch.Alarm;
 
   constructor(scope: Construct, id: string, props: MonitoringStackProps) {
     super(scope, id, props);
@@ -171,6 +174,58 @@ export class MonitoringStack extends cdk.Stack {
       treatMissingData: cloudwatch.TreatMissingData.NOT_BREACHING,
     });
 
+    // --- On-screen text pipeline ---
+    // The state machine and the DLQ have fixed names, so no cross-stack reference is needed.
+    // ExecutionsFailed: a step failed and the failure handler ran (the run is recorded as FAILED
+    // on the media file, which the user can re-run). ExecutionsTimedOut: the run exceeded the
+    // overall budget without reaching the failure handler.
+    const pipelineDimensions = { StateMachineArn: screenTextStateMachineArn(this) };
+    const pipelineFailed = new cloudwatch.Metric({
+      namespace: 'AWS/States',
+      metricName: 'ExecutionsFailed',
+      dimensionsMap: pipelineDimensions,
+      statistic: 'Sum',
+      period: cdk.Duration.minutes(5),
+    });
+    const pipelineTimedOut = new cloudwatch.Metric({
+      namespace: 'AWS/States',
+      metricName: 'ExecutionsTimedOut',
+      dimensionsMap: pipelineDimensions,
+      statistic: 'Sum',
+      period: cdk.Duration.minutes(5),
+    });
+    this.screenTextPipelineFailureAlarm = new cloudwatch.Alarm(this, 'ScreenTextPipelineFailureAlarm', {
+      alarmName: `${id}-ScreenTextPipelineFailures`,
+      alarmDescription: 'On-screen text extraction runs failed or timed out (5 minute window)',
+      metric: new cloudwatch.MathExpression({
+        expression: 'failed + timedOut',
+        usingMetrics: { failed: pipelineFailed, timedOut: pipelineTimedOut },
+        period: cdk.Duration.minutes(5),
+        label: 'Screen text pipeline failures',
+      }),
+      threshold: 0,
+      evaluationPeriods: 1,
+      comparisonOperator: cloudwatch.ComparisonOperator.GREATER_THAN_THRESHOLD,
+      treatMissingData: cloudwatch.TreatMissingData.NOT_BREACHING,
+    });
+
+    // A message in the DLQ means a scanned video never started its extraction.
+    this.screenTextStartDlqAlarm = new cloudwatch.Alarm(this, 'ScreenTextStartDlqAlarm', {
+      alarmName: `${id}-ScreenTextStartDlq`,
+      alarmDescription: 'MediaScanCompleted events could not start on-screen text extraction (DLQ not empty)',
+      metric: new cloudwatch.Metric({
+        namespace: 'AWS/SQS',
+        metricName: 'ApproximateNumberOfMessagesVisible',
+        dimensionsMap: { QueueName: SCREEN_TEXT_START_DLQ_QUEUE_NAME },
+        statistic: 'Maximum',
+        period: cdk.Duration.minutes(5),
+      }),
+      threshold: 0,
+      evaluationPeriods: 1,
+      comparisonOperator: cloudwatch.ComparisonOperator.GREATER_THAN_THRESHOLD,
+      treatMissingData: cloudwatch.TreatMissingData.NOT_BREACHING,
+    });
+
     // --- CloudFormation Outputs ---
     new cdk.CfnOutput(this, 'LambdaErrorRateAlarmArn', {
       value: this.lambdaErrorAlarm.alarmArn,
@@ -190,6 +245,14 @@ export class MonitoringStack extends cdk.Stack {
     new cdk.CfnOutput(this, 'ApiGateway5xxAlarmArn', {
       value: this.apiGateway5xxAlarm.alarmArn,
       exportName: `${id}-ApiGateway5xxAlarmArn`,
+    });
+    new cdk.CfnOutput(this, 'ScreenTextPipelineFailureAlarmArn', {
+      value: this.screenTextPipelineFailureAlarm.alarmArn,
+      exportName: `${id}-ScreenTextPipelineFailureAlarmArn`,
+    });
+    new cdk.CfnOutput(this, 'ScreenTextStartDlqAlarmArn', {
+      value: this.screenTextStartDlqAlarm.alarmArn,
+      exportName: `${id}-ScreenTextStartDlqAlarmArn`,
     });
   }
 }

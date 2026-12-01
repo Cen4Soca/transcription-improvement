@@ -50,7 +50,9 @@
     "noAssignedSessions": "選択中のチームに割り当てられた校閲セッションがありません。",
     "selectedCount": "{{count}} 件選択中",
     "creating": "作成中...",
-    "submit": "モデルを作成"
+    "submit": "モデルを作成",
+    "includeScreenText": "画面内テキストを学習データに含める",
+    "includeScreenTextDescription": "選んだセッションの動画に表示された文字（スライドなど）を、確定済みの文字起こしに加えて学習させます。用語集の用語は含めません。"
   },
   "list": {
     "title": "モデル一覧",

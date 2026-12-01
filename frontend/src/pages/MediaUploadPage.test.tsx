@@ -358,4 +358,49 @@ describe('MediaUploadPage', () => {
       });
     });
   });
+
+  describe('screen text (OCR) setting', () => {
+    const ocrLabel = () => i18n.t('screenText:upload.ocrLabel');
+
+    it('動画を選ぶと抽出チェックボックスが既定でオンで表示され、ocrEnabled: true を送る', async () => {
+      const user = userEvent.setup();
+      render(<MediaUploadPage mediaApi={mockApi} />);
+      const input = document.querySelector('input[type="file"]') as HTMLInputElement;
+      await user.upload(input, createFile('slides.mp4', 2048, 'video/mp4'));
+
+      const checkbox = screen.getByRole('checkbox', { name: ocrLabel() });
+      expect(checkbox).toBeChecked();
+      await user.click(screen.getByRole('button', { name: t('startUpload') }));
+      await waitFor(() => {
+        expect(mockApi.getUploadUrl).toHaveBeenCalledWith(
+          expect.objectContaining({ filename: 'slides.mp4', ocrEnabled: true })
+        );
+      });
+    });
+
+    it('チェックを外すと ocrEnabled: false を送る', async () => {
+      const user = userEvent.setup();
+      render(<MediaUploadPage mediaApi={mockApi} />);
+      const input = document.querySelector('input[type="file"]') as HTMLInputElement;
+      await user.upload(input, createFile('slides.mp4', 2048, 'video/mp4'));
+      await user.click(screen.getByRole('checkbox', { name: ocrLabel() }));
+      await user.click(screen.getByRole('button', { name: t('startUpload') }));
+      await waitFor(() => {
+        expect(mockApi.getUploadUrl).toHaveBeenCalledWith(
+          expect.objectContaining({ ocrEnabled: false })
+        );
+      });
+    });
+
+    it('音声ではチェックボックスを出さず、ocrEnabled を送らない', async () => {
+      const user = userEvent.setup();
+      render(<MediaUploadPage mediaApi={mockApi} />);
+      const input = document.querySelector('input[type="file"]') as HTMLInputElement;
+      await user.upload(input, createFile('voice.mp3', 2048, 'audio/mpeg'));
+      expect(screen.queryByRole('checkbox', { name: ocrLabel() })).not.toBeInTheDocument();
+      await user.click(screen.getByRole('button', { name: t('startUpload') }));
+      await waitFor(() => expect(mockApi.getUploadUrl).toHaveBeenCalled());
+      expect(vi.mocked(mockApi.getUploadUrl).mock.calls[0][0]).not.toHaveProperty('ocrEnabled');
+    });
+  });
 });

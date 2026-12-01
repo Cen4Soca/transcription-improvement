@@ -5,12 +5,19 @@ import {
   limitSuggestions,
   generateSuggestions,
   selectSurroundingSegments,
+  clearSuggestionContextCaches,
   type SuggestionCandidate,
   type SuggestionSource,
   type BedrockSuggestionProvider,
   type ComprehendSuggestionProvider,
 } from './suggestion-service.js';
 import type { SegmentSummary } from '../repositories/segment-repository.js';
+import * as glossaryRepository from '../repositories/glossary-repository.js';
+import { getTeamIdsForSession } from '../repositories/team-repository.js';
+import { getUserTeamIds } from './access-control-service.js';
+import { computeEligibleTeams } from '../utils/eligible-teams.js';
+import type { AuthUser } from '../utils/auth-middleware.js';
+import type { GlossaryTerm } from '../types/screen-text.js';
 
 /**
  * Character budget mirrored from the implementation's MAX_CONTEXT_LENGTH.
@@ -80,6 +87,24 @@ vi.mock('../repositories/segment-repository.js', () => ({
 
 vi.mock('../repositories/session-repository.js', () => ({
   getSessionById: vi.fn().mockResolvedValue(null),
+}));
+vi.mock('../repositories/media-file-repository.js', () => ({
+  getById: vi.fn().mockResolvedValue(null),
+}));
+vi.mock('../repositories/screen-text-repository.js', () => ({
+  listScreenLines: vi.fn().mockResolvedValue([]),
+}));
+vi.mock('../repositories/glossary-repository.js', () => ({
+  listGlossaryTerms: vi.fn().mockResolvedValue([]),
+}));
+vi.mock('../repositories/team-repository.js', () => ({
+  getTeamIdsForSession: vi.fn().mockResolvedValue([]),
+}));
+vi.mock('./access-control-service.js', () => ({
+  getUserTeamIds: vi.fn().mockResolvedValue([]),
+}));
+vi.mock('./screen-text-service.js', () => ({
+  resolveMediaFileIdForSession: vi.fn().mockResolvedValue(null),
 }));
 
 describe('Feature: transcription-review-app, Property 13: 修正候補の最大件数制限', () => {
@@ -156,6 +181,7 @@ describe('Feature: transcription-review-app, Property 13: 修正候補の最大�
             'test-session-id',
             'test-segment-id',
             'original text',
+            undefined,
             mockBedrockProvider,
             mockComprehendProvider
           );
@@ -380,6 +406,85 @@ describe('Feature: suggestion-context-injection, Property 15: 周辺セグメン
 
         expect(selectedOrder).toEqual(expectedOrder);
       }),
+      { numRuns: 100 }
+    );
+  });
+});
+
+describe('Feature: slide-ocr-glossary, Property 7: プロンプトの用語は EligibleTeams のものだけ', () => {
+  /**
+   * **Validates: Requirements 6.6, 9.5, 9.7**
+   *
+   * Property 7: the glossary terms placed in the Bedrock prompt are all
+   * GlossaryTerms of the EligibleTeams (session teams ∩ user teams; every
+   * session team for ADMIN). No term of any other team appears in the prompt.
+   */
+  const TEAM_IDS = ['t0', 't1', 't2', 't3', 't4'];
+
+  it('every glossary term in the prompt belongs to an eligible team; no other team term appears', async () => {
+    await fc.assert(
+      fc.asyncProperty(
+        fc.subarray(TEAM_IDS),
+        fc.subarray(TEAM_IDS),
+        fc.boolean(),
+        fc.array(fc.integer({ min: 0, max: 6 }), { minLength: 5, maxLength: 5 }),
+        async (sessionTeams, userTeams, admin, termCounts) => {
+          clearSuggestionContextCaches();
+          // Unique, delimiter-terminated terms so one can never be a substring of another.
+          const termsByTeam = new Map<string, GlossaryTerm[]>(
+            TEAM_IDS.map((teamId, teamIndex) => [
+              teamId,
+              Array.from({ length: termCounts[teamIndex] }, (_, n) => ({
+                teamId,
+                termKey: `${teamId}-${n}`,
+                term: `zz${teamIndex}q${n}z`,
+                source: 'MANUAL' as const,
+                approvedBy: 'u',
+                createdAt: '2026-01-01T00:00:00.000Z',
+                updatedAt: '2026-01-01T00:00:00.000Z',
+              })),
+            ])
+          );
+          vi.mocked(getTeamIdsForSession).mockResolvedValue(sessionTeams);
+          vi.mocked(getUserTeamIds).mockResolvedValue(userTeams);
+          vi.mocked(glossaryRepository.listGlossaryTerms).mockImplementation(
+            async (teamId: string) => termsByTeam.get(teamId) ?? []
+          );
+
+          let captured: string | undefined;
+          const bedrock: BedrockSuggestionProvider = {
+            getSuggestions: async (_text, context) => {
+              captured = context;
+              return [];
+            },
+          };
+          const comprehend: ComprehendSuggestionProvider = { getSuggestions: async () => [] };
+          const user = {
+            userId: 'u1',
+            email: 'u@example.com',
+            displayName: 'U',
+            role: admin ? 'ADMIN' : 'REVIEWER',
+          } as AuthUser;
+
+          await generateSuggestions('s1', 'seg', 'text', user, bedrock, comprehend);
+
+          const eligible = new Set(computeEligibleTeams(sessionTeams, userTeams, admin));
+          const prompt = captured ?? '';
+          for (const [teamId, terms] of termsByTeam) {
+            for (const term of terms) {
+              if (!eligible.has(teamId)) {
+                expect(prompt).not.toContain(term.term);
+              }
+            }
+          }
+          // Terms that do appear are exactly eligible ones (cap of 50 is never reached here).
+          for (const teamId of eligible) {
+            for (const term of termsByTeam.get(teamId) ?? []) {
+              expect(prompt).toContain(term.term);
+            }
+          }
+        }
+      ),
       { numRuns: 100 }
     );
   });

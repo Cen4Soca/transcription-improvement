@@ -6,6 +6,9 @@ import { ERROR_CODES } from '../utils/error-codes.js';
 import * as mediaFileRepository from '../repositories/media-file-repository.js';
 import * as sessionRepository from '../repositories/session-repository.js';
 import * as transcriptionJobRepository from '../repositories/transcription-job-repository.js';
+import * as screenTextRepository from '../repositories/screen-text-repository.js';
+import { stopExecutionQuietly } from './screen-text-service.js';
+import { deleteMediaScreenTextObjects } from './screen-text-pipeline-service.js';
 import { recordAuditLog } from './audit-service.js';
 import { withResourceName } from '../utils/audit-metadata.js';
 import { canAccessMediaFile } from './access-control-service.js';
@@ -188,6 +191,16 @@ export async function deleteMediaFile(params: DeleteMediaParams): Promise<void> 
   let metadataDeleted = false;
 
   try {
+    // 3b. Stop a running on-screen text extraction first, so it cannot write results for
+    // a media file that is being deleted (its conditional writes also fail once the
+    // MediaFile record is gone).
+    if (
+      (mediaFile.screenTextStatus === 'PENDING' || mediaFile.screenTextStatus === 'IN_PROGRESS') &&
+      mediaFile.screenTextExecutionArn
+    ) {
+      await stopExecutionQuietly(mediaFile.screenTextExecutionArn);
+    }
+
     // 4. Delete S3 object
     const mediaBucket = getMediaBucketName();
     if (mediaBucket && mediaFile.s3Key) {
@@ -208,6 +221,11 @@ export async function deleteMediaFile(params: DeleteMediaParams): Promise<void> 
     // their S3 output. This removes orphaned jobs (e.g. superseded jobs left
     // behind by re-transcription) so no job records point at a deleted media file.
     await deleteTranscriptionJobsForMedia(mediaFileId);
+
+    // 5c. Remove the on-screen text extracted from this media file (ScreenLines, extracted
+    // terms) and any frames / OCR files still in S3. Approved glossary terms are kept.
+    await screenTextRepository.deleteScreenTextGenerations(mediaFileId);
+    await deleteMediaScreenTextObjects(mediaFileId);
 
     // 6. Reconcile the linked ReviewSession (Requirement 6).
     // - PENDING (not started): delete the session (it can never be reviewed).

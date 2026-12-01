@@ -138,3 +138,11 @@ describe('Navigation', () => {
     expect(results).toHaveNoViolations();
   });
 });
+
+describe('Navigation - 用語集', () => {
+  test.each(['REVIEWER', 'TEAM_LEADER', 'ADMIN'] as const)('%s にも用語集のリンクを表示する', (role) => {
+    renderNavigation(role);
+    const link = screen.getByRole('menuitem', { name: nav('glossary') });
+    expect(link).toHaveAttribute('href', '/glossary');
+  });
+});

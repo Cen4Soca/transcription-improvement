@@ -141,6 +141,15 @@ pushd backend
 npm install
 popd
 
+# Fetch the ffmpeg Lambda layer used by the on-screen text pipeline.
+# The binaries are git-ignored, so a fresh clone never contains them, and `cdk synth` /
+# `cdk deploy` fail without them. The script verifies a pinned SHA-256 and is a no-op when
+# the layer is already present.
+echo "--------------------------"
+echo "   FETCH FFMPEG LAYER      "
+echo "--------------------------"
+bash infra/scripts/fetch-ffmpeg-layer.sh
+
 # Requirements Install
 cd infra
 rm -rf node_modules package-lock.json

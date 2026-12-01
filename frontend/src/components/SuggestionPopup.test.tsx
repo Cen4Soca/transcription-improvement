@@ -335,3 +335,43 @@ describe('SuggestionButton', () => {
     expect(parentClick).not.toHaveBeenCalled();
   });
 });
+
+describe('SuggestionPopup - 参照した情報（evidence）', () => {
+  const evidenceText = () => screen.queryByTestId('suggestion-evidence');
+
+  it('evidence がなければ表示しない', () => {
+    render(<SuggestionPopup {...createDefaultProps()} />);
+    expect(evidenceText()).not.toBeInTheDocument();
+  });
+
+  it('どちらも使っていなければ表示しない', () => {
+    render(<SuggestionPopup {...createDefaultProps({ evidence: { screenText: false, glossary: false } })} />);
+    expect(evidenceText()).not.toBeInTheDocument();
+  });
+
+  it.each([
+    [{ screenText: true, glossary: false }, 'evidence.screenText'],
+    [{ screenText: false, glossary: true }, 'evidence.glossary'],
+    [{ screenText: true, glossary: true }, 'evidence.both'],
+  ])('%j のとき、対応する文言を表示する', (evidence, key) => {
+    render(<SuggestionPopup {...createDefaultProps({ evidence })} />);
+    expect(evidenceText()).toHaveTextContent(i18n.t(`review:suggestion.${key}`));
+  });
+
+  it('読み込み中は表示しない', () => {
+    render(
+      <SuggestionPopup
+        {...createDefaultProps({ isLoading: true, evidence: { screenText: true, glossary: true } })}
+      />
+    );
+    expect(evidenceText()).not.toBeInTheDocument();
+  });
+
+  it('evidence を表示してもアクセシビリティ違反がない', async () => {
+    vi.useRealTimers();
+    const { container } = render(
+      <SuggestionPopup {...createDefaultProps({ evidence: { screenText: true, glossary: true } })} />
+    );
+    expect(await axe(container)).toHaveNoViolations();
+  });
+});

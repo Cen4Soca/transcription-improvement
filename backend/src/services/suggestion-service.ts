@@ -17,6 +17,22 @@ import {
   type SegmentSummary,
 } from '../repositories/segment-repository.js';
 import { getSessionById } from '../repositories/session-repository.js';
+import * as mediaFileRepository from '../repositories/media-file-repository.js';
+import * as screenTextRepository from '../repositories/screen-text-repository.js';
+import * as glossaryRepository from '../repositories/glossary-repository.js';
+import { getTeamIdsForSession } from '../repositories/team-repository.js';
+import { getUserTeamIds } from './access-control-service.js';
+import { resolveMediaFileIdForSession } from './screen-text-service.js';
+import { isAdmin, type AuthUser } from '../utils/auth-middleware.js';
+import { computeEligibleTeams } from '../utils/eligible-teams.js';
+import { getScreenTextConfig } from '../utils/screen-text-config.js';
+import {
+  buildGlossarySection,
+  buildScreenTextSection,
+  selectGlossaryTerms,
+  selectScreenLines,
+} from '../utils/suggestion-screen-context.js';
+import type { GlossaryTerm, ScreenLine } from '../types/screen-text.js';
 
 /**
  * Suggestion source types indicating where a candidate originated.
@@ -37,6 +53,20 @@ export interface SuggestionCandidate {
 export interface SuggestionResult {
   suggestions: SuggestionCandidate[];
   hasExternalApiError: boolean;
+  /** What the prompt drew on beyond the transcript (shown in the UI, Requirement 6.10). */
+  evidence?: SuggestionEvidence;
+}
+
+/** Which extra context sources were included in the prompt. */
+export interface SuggestionEvidence {
+  screenText: boolean;
+  glossary: boolean;
+}
+
+/** Context string for the prompt plus the sources it contains. */
+export interface SuggestionContext {
+  context: string;
+  evidence: SuggestionEvidence;
 }
 
 /**
@@ -362,48 +392,163 @@ export function buildSegmentContext(params: {
   return sections.join('\n\n');
 }
 
+// --- In-instance caches (design.md §10.4) ---
+
+/** How long ScreenLines / glossary terms stay cached in a warm Lambda instance. */
+const CONTEXT_CACHE_TTL_MS = 5 * 60 * 1000;
+
+interface CacheEntry<T> {
+  value: T;
+  expiresAt: number;
+}
+
+const screenLinesCache = new Map<string, CacheEntry<ScreenLine[]>>();
+const glossaryCache = new Map<string, CacheEntry<GlossaryTerm[]>>();
+
+async function cached<T>(
+  cache: Map<string, CacheEntry<T>>,
+  key: string,
+  load: () => Promise<T>
+): Promise<T> {
+  const hit = cache.get(key);
+  if (hit && hit.expiresAt > Date.now()) return hit.value;
+  const value = await load();
+  cache.set(key, { value, expiresAt: Date.now() + CONTEXT_CACHE_TTL_MS });
+  return value;
+}
+
+/** Clear the in-instance caches (tests). */
+export function clearSuggestionContextCaches(): void {
+  screenLinesCache.clear();
+  glossaryCache.clear();
+}
+
+/** Published ScreenLines of a media file; empty when none have been published. */
+async function loadScreenLines(mediaFileId: string): Promise<ScreenLine[]> {
+  return cached(screenLinesCache, mediaFileId, async () => {
+    const media = await mediaFileRepository.getById(mediaFileId);
+    if (!media?.screenTextActiveJobId) return [];
+    return screenTextRepository.listScreenLines(mediaFileId, media.screenTextActiveJobId);
+  });
+}
+
+async function loadGlossaryTerms(teamId: string): Promise<GlossaryTerm[]> {
+  return cached(glossaryCache, teamId, () => glossaryRepository.listGlossaryTerms(teamId));
+}
+
 /**
- * Fetch and assemble the surrounding-segment + speaker-list context for a
- * segment under review.
+ * The teams whose glossary may be used for this session and user: the session's
+ * assigned teams intersected with the user's teams (all assigned teams for ADMIN).
+ * Without a user, no glossary is used.
+ */
+async function resolveEligibleTeams(sessionId: string, user: AuthUser | undefined): Promise<string[]> {
+  if (!user) return [];
+  const admin = isAdmin(user);
+  const [sessionTeamIds, userTeamIds] = await Promise.all([
+    getTeamIdsForSession(sessionId),
+    admin ? Promise.resolve([] as string[]) : getUserTeamIds(user.userId),
+  ]);
+  return computeEligibleTeams(sessionTeamIds, userTeamIds, admin);
+}
+
+/**
+ * Fetch and assemble the context for a segment under review.
  *
- * Flow:
- * 1. Fetch the session (for the master speaker list) and all session segments
- *    in parallel.
- * 2. Union the master speaker labels with the segment-derived labels.
- * 3. Select surrounding segments within the character budget.
- * 4. Format the Japanese context string.
+ * Sections (each best-effort and independent; a failure drops only that section):
+ * 1. Surrounding segments + speaker list (existing behaviour, <= 2,000 chars).
+ * 2. On-screen text near the segment (<= SUGGESTION_SCREEN_CONTEXT_MAX_CHARS).
+ * 3. Glossary terms of the EligibleTeams (<= SUGGESTION_GLOSSARY_MAX_TERMS).
  *
- * On any failure, logs to CloudWatch and returns an empty string so suggestion
- * generation falls back to the original text alone (no throw).
+ * Never throws: on failure it logs to CloudWatch and returns what it has, so
+ * suggestion generation falls back to the original text alone.
  *
  * @param sessionId - The session the segment belongs to.
  * @param segmentId - The segment under review.
- * @returns The context string, or an empty string on failure / no context.
+ * @param user - The requesting user; needed to resolve the glossary. Omitted => no glossary.
  */
 export async function getSuggestionContext(
   sessionId: string,
-  segmentId: string
-): Promise<string> {
+  segmentId: string,
+  user?: AuthUser
+): Promise<SuggestionContext> {
+  const sections: string[] = [];
+  const evidence: SuggestionEvidence = { screenText: false, glossary: false };
+  let sessionMediaFileId: string | undefined;
+  let segments: SegmentSummary[] = [];
+
   try {
-    const [session, segments] = await Promise.all([
+    const [session, loadedSegments] = await Promise.all([
       getSessionById(sessionId),
       getSessionSegments(sessionId),
     ]);
+    segments = loadedSegments;
+    sessionMediaFileId = session?.mediaFileId;
 
     const speakerLabels = unionSpeakerLabels(session?.speakerLabels, segments);
     const surroundingSegments = selectSurroundingSegments(segments, segmentId);
-
-    return buildSegmentContext({ speakerLabels, surroundingSegments, targetSegmentId: segmentId });
+    const base = buildSegmentContext({ speakerLabels, surroundingSegments, targetSegmentId: segmentId });
+    if (base !== '') sections.push(base);
   } catch (error: unknown) {
     // Context is best-effort: log the real failure for diagnosability (same
-    // policy as the Bedrock/Comprehend failure logs) and fall back to no
-    // context so suggestion generation still succeeds on the original text.
+    // policy as the Bedrock/Comprehend failure logs) and carry on without it.
     console.error(
       `getSuggestionContext failed for session ${sessionId} segment ${segmentId}:`,
       error
     );
-    return '';
   }
+
+  const targetIndex = segments.findIndex((segment) => segment.segmentId === segmentId);
+  const target = targetIndex >= 0 ? segments[targetIndex] : undefined;
+  const config = getScreenTextConfig();
+  let selectedScreenTexts: string[] = [];
+
+  // --- On-screen text ---
+  if (target) {
+    try {
+      const mediaFileId = sessionMediaFileId ?? (await resolveMediaFileIdForSession(sessionId));
+      if (mediaFileId) {
+        const lines = await loadScreenLines(mediaFileId);
+        const end = target.endTime ?? segments[targetIndex + 1]?.startTime ?? target.startTime;
+        const selected = selectScreenLines(
+          lines,
+          { start: target.startTime, end: Math.max(end, target.startTime) },
+          config.suggestionContextPaddingSeconds,
+          config.suggestionScreenContextMaxChars
+        );
+        const section = buildScreenTextSection(selected);
+        if (section !== '') {
+          sections.push(section);
+          evidence.screenText = true;
+          selectedScreenTexts = selected.map((line) => line.text);
+        }
+      }
+    } catch (error: unknown) {
+      console.error(`Screen text context failed for session ${sessionId} segment ${segmentId}:`, error);
+    }
+  }
+
+  // --- Glossary (EligibleTeams only) ---
+  try {
+    const eligibleTeamIds = await resolveEligibleTeams(sessionId, user);
+    if (eligibleTeamIds.length > 0) {
+      const termLists = await Promise.all(eligibleTeamIds.map((teamId) => loadGlossaryTerms(teamId)));
+      const relevantText = [target?.originalText ?? '', ...selectedScreenTexts].join('\n');
+      const selected = selectGlossaryTerms(
+        termLists.flat(),
+        relevantText,
+        config.suggestionGlossaryMaxTerms
+      );
+      const section = buildGlossarySection(selected);
+      if (section !== '') {
+        sections.push(section);
+        evidence.glossary = true;
+      }
+    }
+  } catch (error: unknown) {
+    console.error(`Glossary context failed for session ${sessionId} segment ${segmentId}:`, error);
+  }
+
+  return { context: sections.join('\n\n'), evidence };
 }
 
 /**
@@ -548,6 +693,7 @@ export const defaultComprehendProvider: ComprehendSuggestionProvider = {
  * @param sessionId - The session the segment belongs to (used to build context)
  * @param segmentId - The segment to generate suggestions for
  * @param originalText - The original text of the segment
+ * @param user - The requesting user (resolves which team glossaries may be used)
  * @param bedrockProvider - Bedrock suggestion provider (injectable for testing)
  * @param comprehendProvider - Comprehend suggestion provider (injectable for testing)
  */
@@ -555,6 +701,7 @@ export async function generateSuggestions(
   sessionId: string,
   segmentId: string,
   originalText: string,
+  user: AuthUser | undefined,
   bedrockProvider: BedrockSuggestionProvider = defaultBedrockProvider,
   comprehendProvider: ComprehendSuggestionProvider = defaultComprehendProvider
 ): Promise<SuggestionResult> {
@@ -562,9 +709,9 @@ export async function generateSuggestions(
   // parallel. Both must resolve before we can call Bedrock, since Bedrock's
   // prompt includes the context. getSuggestionContext never throws (it falls
   // back to an empty string), so it does not affect hasExternalApiError.
-  const [historyCandidates, context] = await Promise.all([
+  const [historyCandidates, { context, evidence }] = await Promise.all([
     getCorrectionHistoryCandidates(segmentId),
-    getSuggestionContext(sessionId, segmentId),
+    getSuggestionContext(sessionId, segmentId, user),
   ]);
 
   // Step 2: Call Bedrock (with context) and Comprehend in parallel
@@ -608,5 +755,5 @@ export async function generateSuggestions(
   // Step 4: Limit to max candidates
   const suggestions = limitSuggestions(merged);
 
-  return { suggestions, hasExternalApiError };
+  return { suggestions, hasExternalApiError, evidence };
 }

@@ -24,6 +24,15 @@ vi.mock('../repositories/transcription-job-repository.js', () => ({
   deleteById: vi.fn().mockResolvedValue(undefined),
 }));
 
+vi.mock('../repositories/screen-text-repository.js', () => ({
+  deleteScreenTextGenerations: vi.fn().mockResolvedValue(0),
+}));
+vi.mock('./screen-text-service.js', () => ({
+  stopExecutionQuietly: vi.fn().mockResolvedValue(undefined),
+}));
+vi.mock('./screen-text-pipeline-service.js', () => ({
+  deleteMediaScreenTextObjects: vi.fn().mockResolvedValue(undefined),
+}));
 vi.mock('./audit-service.js', () => ({
   recordAuditLog: vi.fn().mockResolvedValue(undefined),
 }));
@@ -40,6 +49,9 @@ vi.mock('../utils/dynamodb-client.js', () => ({
 import * as mediaFileRepository from '../repositories/media-file-repository.js';
 import * as sessionRepository from '../repositories/session-repository.js';
 import * as transcriptionJobRepository from '../repositories/transcription-job-repository.js';
+import * as screenTextRepository from '../repositories/screen-text-repository.js';
+import { stopExecutionQuietly } from './screen-text-service.js';
+import { deleteMediaScreenTextObjects } from './screen-text-pipeline-service.js';
 import { recordAuditLog } from './audit-service.js';
 import { canAccessMediaFile } from './access-control-service.js';
 import { docClient } from '../utils/dynamodb-client.js';
@@ -914,5 +926,86 @@ describe('DeletionService', () => {
         })
       );
     });
+  });
+});
+
+describe('DeletionService: on-screen text cleanup', () => {
+  const media = {
+    mediaFileId: 'media-ocr',
+    filename: 'meeting.mp4',
+    s3Key: 'media/media-ocr/meeting.mp4',
+    contentType: 'video/mp4',
+    fileSize: 1024,
+    uploadedBy: 'user-002',
+    teamId: 'team-001',
+    status: 'COMPLETED' as const,
+    createdAt: '2024-01-01T00:00:00.000Z',
+    updatedAt: '2024-01-01T00:00:00.000Z',
+  };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    setS3Client(mockS3Client);
+    process.env.MEDIA_BUCKET_NAME = 'test-media-bucket';
+    process.env.DATA_BUCKET_NAME = 'test-data-bucket';
+    // clearAllMocks keeps implementations set by earlier tests; reset what this suite uses.
+    mockS3Send.mockReset();
+    mockS3Send.mockResolvedValue({});
+    mockedDeleteById.mockReset();
+    mockedDeleteById.mockResolvedValue(undefined);
+    mockedGetSessionById.mockReset();
+    mockedGetSessionById.mockResolvedValue(null);
+    mockedRecordAuditLog.mockReset();
+    mockedRecordAuditLog.mockResolvedValue(undefined as any);
+    mockedCanAccessMediaFile.mockResolvedValue(true);
+    mockedDocClientSend.mockResolvedValue({} as any);
+    mockedListJobsByMedia.mockResolvedValue([]);
+  });
+
+  it('removes the extracted ScreenLines / terms and the frames in S3 when the media is deleted', async () => {
+    mockedGetById.mockResolvedValue({ ...media, screenTextStatus: 'COMPLETED' } as any);
+
+    await deleteMediaFile({ mediaFileId: 'media-ocr', user: adminUser });
+
+    expect(screenTextRepository.deleteScreenTextGenerations).toHaveBeenCalledWith('media-ocr');
+    expect(deleteMediaScreenTextObjects).toHaveBeenCalledWith('media-ocr');
+    expect(stopExecutionQuietly).not.toHaveBeenCalled();
+  });
+
+  it('stops a running extraction before deleting the media', async () => {
+    mockedGetById.mockResolvedValue({
+      ...media,
+      screenTextStatus: 'IN_PROGRESS',
+      screenTextExecutionArn: 'arn:aws:states:ap-northeast-1:111:execution:m:job-1',
+    } as any);
+
+    await deleteMediaFile({ mediaFileId: 'media-ocr', user: adminUser });
+
+    expect(stopExecutionQuietly).toHaveBeenCalledWith('arn:aws:states:ap-northeast-1:111:execution:m:job-1');
+    const stopOrder = vi.mocked(stopExecutionQuietly).mock.invocationCallOrder[0];
+    const deleteOrder = mockedDeleteById.mock.invocationCallOrder[0];
+    expect(stopOrder).toBeLessThan(deleteOrder);
+  });
+
+  it('does not try to stop a finished extraction', async () => {
+    mockedGetById.mockResolvedValue({
+      ...media,
+      screenTextStatus: 'FAILED',
+      screenTextExecutionArn: 'arn:old',
+    } as any);
+
+    await deleteMediaFile({ mediaFileId: 'media-ocr', user: adminUser });
+
+    expect(stopExecutionQuietly).not.toHaveBeenCalled();
+  });
+
+  it('reports a partial deletion failure when the screen-text cleanup fails, and can be retried', async () => {
+    mockedGetById.mockResolvedValue({ ...media } as any);
+    vi.mocked(screenTextRepository.deleteScreenTextGenerations).mockRejectedValueOnce(new Error('dynamodb down'));
+
+    await expect(deleteMediaFile({ mediaFileId: 'media-ocr', user: adminUser })).rejects.toThrow('dynamodb down');
+    expect(mockedRecordAuditLog).toHaveBeenCalledWith(
+      expect.objectContaining({ operationType: 'PARTIAL_DELETION_FAILURE', resourceId: 'media-ocr' })
+    );
   });
 });

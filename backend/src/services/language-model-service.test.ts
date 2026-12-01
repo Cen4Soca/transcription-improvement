@@ -253,6 +253,30 @@ describe('LanguageModelService', () => {
       });
     });
 
+    test('adds the on-screen text lines after the confirmed segments and records their count', async () => {
+      mockTranscribeSend.mockResolvedValueOnce({ Models: [] }).mockResolvedValueOnce({});
+      await createModel(
+        buildCreateParams({
+          modelName: 'screen-model',
+          segments: [{ text: '確定済みテキスト', confirmed: true }],
+          screenLines: ['導入効果', '売上予測', '導入効果'],
+        })
+      );
+      expect(mockS3Send.mock.calls[0][0].input.Body).toBe('確定済みテキスト\n導入効果\n売上予測');
+      expect(vi.mocked(recordAuditLog)).toHaveBeenCalledWith(
+        expect.objectContaining({ metadata: expect.objectContaining({ screenLineCount: 2 }) })
+      );
+    });
+
+    test('does not create a model from on-screen text alone (no confirmed segments)', async () => {
+      await expect(
+        createModel(
+          buildCreateParams({ segments: [{ text: '未確定', confirmed: false }], screenLines: ['導入効果'] })
+        )
+      ).rejects.toMatchObject({ statusCode: 400, errorCode: 'NO_CONFIRMED_SEGMENTS' });
+      expect(mockS3Send).not.toHaveBeenCalled();
+    });
+
     test('rejects when user role is REVIEWER (403)', async () => {
       await expect(
         createModel(buildCreateParams({ user: reviewerUser }))
@@ -378,6 +402,13 @@ describe('LanguageModelService', () => {
             teamId: 'team-001',
             displayName: '会議モデル',
             sessionIds: 'session-001,session-002',
+            screenLineCount: 0,
+            newValue: JSON.stringify({
+              teamId: 'team-001',
+              baseModelName: 'WideBand',
+              sessionIds: 'session-001,session-002',
+              screenLineCount: 0,
+            }),
             resourceName: '会議モデル',
           },
         })
@@ -634,6 +665,18 @@ describe('LanguageModelService', () => {
 
       const result = generateTrainingData(segments);
       expect(result).toBe('唯一の確定テキスト');
+    });
+
+    test('appends the on-screen text lines, each distinct line once', () => {
+      const result = generateTrainingData(
+        [{ text: '確定1', confirmed: true }],
+        ['画面A', '画面B', '画面A', '  ']
+      );
+      expect(result).toBe('確定1\n画面A\n画面B');
+    });
+
+    test('screen lines alone are still returned (the caller requires confirmed segments)', () => {
+      expect(generateTrainingData([], ['画面A'])).toBe('画面A');
     });
 
     test('returns empty string for empty segments array', () => {

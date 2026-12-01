@@ -2,6 +2,8 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import {
   updateSessionSpeakerLabels,
   getSegmentSpeakerLabels,
+  setSessionMediaFileId,
+  getSessionById,
 } from './session-repository.js';
 
 const mockSend = vi.fn();
@@ -119,5 +121,47 @@ describe('session-repository speaker labels', () => {
 
       expect(result).toEqual([]);
     });
+  });
+});
+
+describe('session-repository media link', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it('setSessionMediaFileId writes the denormalised link only when the session exists', async () => {
+    mockSend.mockResolvedValue({});
+    await setSessionMediaFileId('session-001', 'media-001');
+    const input = mockSend.mock.calls[0][0].input;
+    expect(input.Key).toEqual({ PK: 'SESSION#session-001', SK: 'METADATA' });
+    expect(input.UpdateExpression).toBe('SET mediaFileId = :mediaFileId');
+    expect(input.ConditionExpression).toBe('attribute_exists(PK)');
+    expect(input.ExpressionAttributeValues[':mediaFileId']).toBe('media-001');
+  });
+
+  it('setSessionMediaFileId ignores a session that was deleted meanwhile, and rethrows other errors', async () => {
+    const gone = new Error('gone');
+    gone.name = 'ConditionalCheckFailedException';
+    mockSend.mockRejectedValueOnce(gone);
+    await expect(setSessionMediaFileId('session-001', 'media-001')).resolves.toBeUndefined();
+    mockSend.mockRejectedValueOnce(new Error('boom'));
+    await expect(setSessionMediaFileId('session-001', 'media-001')).rejects.toThrow('boom');
+  });
+
+  it('getSessionById maps the denormalised mediaFileId', async () => {
+    mockSend.mockResolvedValue({
+      Item: {
+        sessionId: 'session-001',
+        name: 'Session',
+        status: 'IN_PROGRESS',
+        mediaFileId: 'media-001',
+        assignedReviewerCount: 0,
+        consensusThreshold: 67,
+        createdAt: 'c',
+        updatedAt: 'u',
+      },
+    });
+    const session = await getSessionById('session-001');
+    expect(session?.mediaFileId).toBe('media-001');
   });
 });

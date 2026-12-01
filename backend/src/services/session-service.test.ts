@@ -43,6 +43,12 @@ vi.mock('./access-control-service.js', () => ({
 // does not touch DynamoDB (bugfix reviewer-uploaded-session-not-visible 2.1-2.3).
 vi.mock('../repositories/team-repository.js', () => ({
   createReviewAssignment: vi.fn().mockResolvedValue(undefined),
+  createTeamAssignmentIfAbsent: vi.fn().mockResolvedValue(true),
+  getTeamAssignment: vi.fn().mockResolvedValue(null),
+  deleteTeamAssignment: vi.fn().mockResolvedValue(undefined),
+  createReviewAssignmentIfAbsent: vi.fn().mockResolvedValue(true),
+  getReviewAssignment: vi.fn().mockResolvedValue(null),
+  deleteReviewAssignment: vi.fn().mockResolvedValue(undefined),
 }));
 
 import {
@@ -59,7 +65,15 @@ import {
   getSegmentSpeakerLabels,
 } from '../repositories/session-repository.js';
 import { getUserTeamIds, isTeamMember } from './access-control-service.js';
-import { createReviewAssignment } from '../repositories/team-repository.js';
+import {
+  createReviewAssignment,
+  createReviewAssignmentIfAbsent,
+  createTeamAssignmentIfAbsent,
+  deleteReviewAssignment,
+  deleteTeamAssignment,
+  getReviewAssignment,
+  getTeamAssignment,
+} from '../repositories/team-repository.js';
 
 const mockedGetSessionById = vi.mocked(getSessionById);
 const mockedUpdateSessionStatus = vi.mocked(updateSessionStatus);
@@ -481,6 +495,129 @@ describe('session-service', () => {
         assignSession(teamLeader, 'session-100', { assignedTeamId: 'team-999' })
       ).rejects.toMatchObject({ statusCode: 403 });
       expect(mockedUpdateSessionAssignment).not.toHaveBeenCalled();
+    });
+
+    describe('TeamAssignment for a team assignment (one meaning of "assigned to a team")', () => {
+      const assignedTo = (teamId: string) => ({ ...unassignedSession, assignedTeamId: teamId });
+
+      it('creates a TeamAssignment for the team, marked as coming from the session list', async () => {
+        mockedGetSessionById.mockResolvedValue(unassignedSession);
+        mockedUpdateSessionAssignment.mockResolvedValue(assignedTo('team-001'));
+        await assignSession(admin, 'session-100', { assignedTeamId: 'team-001' });
+        expect(createTeamAssignmentIfAbsent).toHaveBeenCalledWith({
+          teamId: 'team-001',
+          sessionId: 'session-100',
+          createdBy: admin.userId,
+          source: 'SESSION_ASSIGNMENT',
+        });
+        expect(deleteTeamAssignment).not.toHaveBeenCalled();
+      });
+
+      it('does not touch TeamAssignments when only a user is assigned', async () => {
+        mockedGetSessionById.mockResolvedValue(assignedTo('team-001'));
+        mockedUpdateSessionAssignment.mockResolvedValue(assignedTo('team-001'));
+        await assignSession(admin, 'session-100', { assignedUserId: 'someone' });
+        expect(createTeamAssignmentIfAbsent).not.toHaveBeenCalled();
+        expect(deleteTeamAssignment).not.toHaveBeenCalled();
+      });
+
+      it('removes the TeamAssignment it created for the previous team when the team changes', async () => {
+        mockedGetSessionById.mockResolvedValue(assignedTo('team-old'));
+        mockedUpdateSessionAssignment.mockResolvedValue(assignedTo('team-new'));
+        vi.mocked(getTeamAssignment).mockResolvedValueOnce({
+          teamId: 'team-old', sessionId: 'session-100', createdBy: 'x', createdAt: 'c', source: 'SESSION_ASSIGNMENT',
+        });
+        await assignSession(admin, 'session-100', { assignedTeamId: 'team-new' });
+        expect(getTeamAssignment).toHaveBeenCalledWith('team-old', 'session-100');
+        expect(deleteTeamAssignment).toHaveBeenCalledWith('team-old', 'session-100');
+      });
+
+      it.each([
+        ['made on the team management screen', 'TEAM_MANAGEMENT' as const],
+        ['written before the source field existed', undefined],
+      ])('keeps a previous TeamAssignment %s', async (_name, source) => {
+        mockedGetSessionById.mockResolvedValue(assignedTo('team-old'));
+        mockedUpdateSessionAssignment.mockResolvedValue(assignedTo('team-new'));
+        vi.mocked(getTeamAssignment).mockResolvedValueOnce({
+          teamId: 'team-old', sessionId: 'session-100', createdBy: 'x', createdAt: 'c', ...(source ? { source } : {}),
+        });
+        await assignSession(admin, 'session-100', { assignedTeamId: 'team-new' });
+        expect(deleteTeamAssignment).not.toHaveBeenCalled();
+      });
+
+      it('re-assigning the same team keeps its TeamAssignment', async () => {
+        mockedGetSessionById.mockResolvedValue(assignedTo('team-001'));
+        mockedUpdateSessionAssignment.mockResolvedValue(assignedTo('team-001'));
+        await assignSession(admin, 'session-100', { assignedTeamId: 'team-001' });
+        expect(getTeamAssignment).not.toHaveBeenCalled();
+        expect(deleteTeamAssignment).not.toHaveBeenCalled();
+      });
+
+      it('creates nothing when the assignment is rejected', async () => {
+        mockedGetSessionById.mockResolvedValue(unassignedSession);
+        mockedGetUserTeamIds.mockResolvedValue(['team-001']);
+        await expect(
+          assignSession(teamLeader, 'session-100', { assignedTeamId: 'team-999' })
+        ).rejects.toMatchObject({ statusCode: 403 });
+        expect(createTeamAssignmentIfAbsent).not.toHaveBeenCalled();
+      });
+    });
+
+    describe('ReviewAssignment for a user assignment (the assigned user can open the session)', () => {
+      const assignedUser = (userId: string) => ({ ...unassignedSession, assignedUserId: userId });
+
+      it('creates a ReviewAssignment for the user, marked as coming from the session list', async () => {
+        mockedGetSessionById.mockResolvedValue(unassignedSession);
+        mockedUpdateSessionAssignment.mockResolvedValue(assignedUser('someone'));
+        await assignSession(admin, 'session-100', { assignedUserId: 'someone' });
+        expect(createReviewAssignmentIfAbsent).toHaveBeenCalledWith({
+          userId: 'someone',
+          sessionId: 'session-100',
+          createdBy: admin.userId,
+          source: 'SESSION_ASSIGNMENT',
+        });
+        expect(deleteReviewAssignment).not.toHaveBeenCalled();
+      });
+
+      it('does not touch ReviewAssignments when only a team is assigned', async () => {
+        mockedGetSessionById.mockResolvedValue(assignedUser('someone'));
+        mockedUpdateSessionAssignment.mockResolvedValue(assignedUser('someone'));
+        await assignSession(admin, 'session-100', { assignedTeamId: 'team-001' });
+        expect(createReviewAssignmentIfAbsent).not.toHaveBeenCalled();
+        expect(deleteReviewAssignment).not.toHaveBeenCalled();
+      });
+
+      it('removes the ReviewAssignment it created for the previous user when the user changes', async () => {
+        mockedGetSessionById.mockResolvedValue(assignedUser('old-user'));
+        mockedUpdateSessionAssignment.mockResolvedValue(assignedUser('new-user'));
+        vi.mocked(getReviewAssignment).mockResolvedValueOnce({
+          userId: 'old-user', sessionId: 'session-100', createdBy: 'x', createdAt: 'c', source: 'SESSION_ASSIGNMENT',
+        });
+        await assignSession(admin, 'session-100', { assignedUserId: 'new-user' });
+        expect(getReviewAssignment).toHaveBeenCalledWith('old-user', 'session-100');
+        expect(deleteReviewAssignment).toHaveBeenCalledWith('old-user', 'session-100');
+      });
+
+      it("keeps the previous user's other ReviewAssignment (uploader's own, team management)", async () => {
+        mockedGetSessionById.mockResolvedValue(assignedUser('uploader'));
+        mockedUpdateSessionAssignment.mockResolvedValue(assignedUser('new-user'));
+        vi.mocked(getReviewAssignment).mockResolvedValueOnce({
+          userId: 'uploader', sessionId: 'session-100', createdBy: 'uploader', createdAt: 'c',
+        });
+        await assignSession(admin, 'session-100', { assignedUserId: 'new-user' });
+        expect(deleteReviewAssignment).not.toHaveBeenCalled();
+      });
+
+      it('creates nothing when the assignment is rejected', async () => {
+        mockedGetSessionById.mockResolvedValue(unassignedSession);
+        mockedGetUserTeamIds.mockImplementation(async (userId: string) =>
+          userId === teamLeader.userId ? ['team-001'] : ['team-999']
+        );
+        await expect(
+          assignSession(teamLeader, 'session-100', { assignedUserId: 'outsider' })
+        ).rejects.toMatchObject({ statusCode: 403 });
+        expect(createReviewAssignmentIfAbsent).not.toHaveBeenCalled();
+      });
     });
 
     it('forbids a TEAM_LEADER from assigning to a user outside their teams', async () => {

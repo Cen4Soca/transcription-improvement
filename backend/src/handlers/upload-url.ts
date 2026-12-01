@@ -13,6 +13,7 @@ import {
 } from '../services/upload-service.js';
 import * as mediaFileRepository from '../repositories/media-file-repository.js';
 import type { MediaFile } from '../types/media-file.js';
+import { isVideoContentType } from '../utils/media-type.js';
 
 /**
  * POST /upload-url
@@ -93,6 +94,8 @@ export async function handler(
       fileSize: body.fileSize,
       uploadedBy: user.userId,
       teamId: teamId || undefined,
+      // On-screen text extraction applies to video only; it defaults to on.
+      ocrEnabled: isVideoContentType(body.contentType) ? (body.ocrEnabled ?? true) : undefined,
     });
 
     return successResponse(result);
@@ -105,6 +108,8 @@ interface UploadUrlRequestBody {
   filename: string;
   contentType: string;
   fileSize: number;
+  /** Extract on-screen text after the upload (video only). Defaults to true. */
+  ocrEnabled?: boolean;
 }
 
 function parseRequestBody(rawBody: string | undefined): UploadUrlRequestBody {
@@ -158,10 +163,20 @@ function parseRequestBody(rawBody: string | undefined): UploadUrlRequestBody {
     });
   }
 
+  if (body.ocrEnabled !== undefined && typeof body.ocrEnabled !== 'boolean') {
+    throw new AppError({
+      code: 'VALIDATION_ERROR',
+      message: 'ocrEnabled must be a boolean.',
+      statusCode: 400,
+      errorCode: ERROR_CODES.REQUEST_BODY_INVALID,
+    });
+  }
+
   return {
     filename: body.filename,
     contentType: body.contentType,
     fileSize: body.fileSize,
+    ocrEnabled: body.ocrEnabled,
   };
 }
 
@@ -178,6 +193,7 @@ async function createInitialMediaFileRecord(input: {
   fileSize: number;
   uploadedBy: string;
   teamId?: string;
+  ocrEnabled?: boolean;
 }): Promise<void> {
   const now = new Date().toISOString();
 
@@ -191,6 +207,7 @@ async function createInitialMediaFileRecord(input: {
     teamId: input.teamId,
     status: 'UPLOADING',
     scanStatus: 'PENDING',
+    ocrEnabled: input.ocrEnabled,
     createdAt: now,
     updatedAt: now,
   };

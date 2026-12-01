@@ -6,6 +6,8 @@ export interface SuggestionPopupProps {
   suggestions: Array<{ text: string; source: string }>;
   isLoading: boolean;
   hasError: boolean;
+  /** 候補の生成で参照した、画面内テキスト・用語集（あるときだけ根拠を表示する） */
+  evidence?: { screenText: boolean; glossary: boolean };
   onSelect: (text: string) => void;
   onClose: () => void;
   onEditMode: () => void;
@@ -22,6 +24,7 @@ export function SuggestionPopup({
   suggestions,
   isLoading,
   hasError,
+  evidence,
   onSelect,
   onClose,
   onEditMode,
@@ -63,6 +66,13 @@ export function SuggestionPopup({
   // Limit to max 5 candidates (Req 8.1, 8.2)
   const displayedSuggestions = suggestions.slice(0, 5);
 
+  const evidenceKey = evidence?.screenText
+    ? evidence.glossary
+      ? 'both'
+      : 'screenText'
+    : evidence?.glossary
+      ? 'glossary'
+      : null;
   const showNoCandidates = !isLoading && !hasError && displayedSuggestions.length === 0;
 
   return (
@@ -171,6 +181,13 @@ export function SuggestionPopup({
               </li>
             ))}
           </ul>
+        )}
+
+        {/* 参照した情報（画面内テキスト・用語集）の表示 (slide-ocr-glossary R6.10) */}
+        {!isLoading && evidenceKey && (
+          <p className="mt-2 text-xs text-gray-500" data-testid="suggestion-evidence">
+            {t(`suggestion.evidence.${evidenceKey}`)}
+          </p>
         )}
 
         {/* No candidates message (Req 8.6) */}

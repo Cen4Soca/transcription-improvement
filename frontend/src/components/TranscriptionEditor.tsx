@@ -5,7 +5,7 @@ import { sortSegmentsByTimestamp } from '../utils/segments';
 import { getUniqueSpeakerLabels } from '../utils/speaker-labels';
 import { SegmentEditor } from './SegmentEditor';
 import { SuggestionPopup } from './SuggestionPopup';
-import type { SuggestionCandidate } from '../hooks/useSuggestionPopup';
+import type { SuggestionCandidate, SuggestionEvidence } from '../hooks/useSuggestionPopup';
 
 export interface TranscriptionEditorProps {
   segments: Segment[];
@@ -54,6 +54,7 @@ export interface TranscriptionEditorProps {
     suggestions: SuggestionCandidate[];
     isLoading: boolean;
     hasError: boolean;
+    evidence?: SuggestionEvidence;
     onSelect: (text: string) => void;
     onClose: () => void;
     onEditMode: () => void;
@@ -192,6 +193,7 @@ export function TranscriptionEditor({
                 suggestions={suggestion.suggestions}
                 isLoading={suggestion.isLoading}
                 hasError={suggestion.hasError}
+                evidence={suggestion.evidence}
                 onSelect={suggestion.onSelect}
                 onClose={suggestion.onClose}
                 onEditMode={suggestion.onEditMode}

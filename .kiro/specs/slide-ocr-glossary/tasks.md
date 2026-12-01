@@ -1,0 +1,258 @@
+# Implementation Plan: slide-ocr-glossary
+## Overview
+動画の画面内テキスト（スライドなど）を、Textract で行単位に抽出し、(A) AI 修正候補、(B) 校閲画面の補助表示、(C) チーム単位の用語集、(D) CLM 学習データに活用する。設計は `design.md`、要件は `requirements.md`（R1〜R16）を正とする。
+
+進め方は次のとおり。まず Phase 0 で Lambda 上の実行時間を計測し、実行基盤を確定する。その後、純粋関数（Phase 1）→ データ層とパイプライン（Phase 2）→ インフラ → フロント（B）→ 修正候補（A）→ 用語集（C）→ CLM（D）の順で、各段階を `npx vitest --run` で検証する。
+
+### 前提と注意
+- **dev 環境へのデプロイ（Task 0.3、Task 10）は、実行前にユーザーの確認を取る。**
+- 新規コードは、ESM（`.js` 拡張子）、名前付き export、`AppError` ファクトリ、英語メッセージ + `ERROR_CODES` の規約に従う。UI テキストは翻訳キー化し、ja / en の両方を追加する。
+- ユニットテストと property テストは、既存の規約（`{source}.test.ts`、`{source}.property.test.ts`、`numRuns: 100`）に従う。
+- `/tmp/poc/` の PoC データには会議の画像が含まれる。Task 10 の最後に削除する。
+
+## Tasks
+- [ ] 0. Phase 0: 実行基盤の計測と確認
+  - [x] 0.1 ffmpeg レイヤーの取得スクリプトを作る
+    - `infra/scripts/fetch-ffmpeg-layer.sh`（固定バージョン、arm64、LGPL の静的ビルド、SHA-256 の検証）を作成し、`infra/` 配下のアセットディレクトリに展開する。バイナリはコミットしない（`.gitignore` に追加）
+    - 採用するビルドのライセンス（GPL / LGPL）を確認して、スクリプトのコメントに記載する
+    - _Requirements: 2.7_
+  - [x] 0.2 `LambdaFunction` コンストラクトに、後方互換のオプションを追加する
+    - `infra/lib/constructs/lambda-function.ts` に `ephemeralStorageSize`、`layers`、`architecture` のオプションを追加（未指定なら既存と同じ挙動）
+    - `SKIP_BUNDLING=true` のとき、レイヤーのアセットを要求しないようにする
+    - 既存のスナップショットが変わらないことを確認し、新オプションのアサーションテストを `infra/test/` に追加
+    - _Requirements: 2.7_
+  - [ ] 0.3 計測用の最小構成を dev にデプロイして計測する（**デプロイ前にユーザーに確認**）
+    - 使い捨ての Lambda（arm64、10,240MB、一時ストレージ 10,240MB、15分、ffmpeg レイヤー）で、`ffprobe` と design §5.1 の ffmpeg 式を実行する
+    - 署名付き URL からの読み取りと、`/tmp` へのダウンロードの両方を、1時間・2時間の動画で計測する（所要時間、メモリ、候補数）
+    - レイヤーのバイナリが `nodejs26.x` の実行環境で動くことを確認する
+    - 結果を `.kiro/specs/slide-ocr-glossary/phase0.md` に記録し、計測用のリソースを削除する
+    - _Requirements: 2.7, 15.3_
+  - [x] 0.4 料金・クォータ・入力要件を確認する（結果は `.kiro/specs/slide-ocr-glossary/phase0.md`。料金は未確認）
+    - Textract `DetectDocumentText` の東京リージョンの料金と、並列度（TPS）のクォータを確認し、`screenTextOcrConcurrency` の既定を決める
+    - Transcribe CLM の学習データの入力要件（最小量など）を公式ドキュメントで確認し、`phase0.md` に記録する
+    - _Requirements: 12.8, 15.1_
+  - [ ] 0.5 Checkpoint - 実行基盤を確定する
+    - 1時間の動画で抽出が 10分以内に収まれば Lambda で確定。収まらなければ、design §4.4 の Fargate への切り替えを、ユーザーと相談する
+
+- [x] 1. Phase 1: 純粋関数（`backend/src/utils/`）
+  - [x] 1.1 設定値の読み込み `screen-text-config.ts`
+    - 環境変数から、design §15 の設定値を読み、既定値と範囲検証（不正値は既定値に戻す）を行う
+    - _Requirements: 2.6, 2.8, 2.9, 3.5, 15.1_
+  - [x] 1.2 `frame-thinning.ts`（間引き）
+    - `thinFrames(candidates, durationSec, maxFrames)` を design §5.2 のとおり実装（保険抽出の保持、区間分割、水量配分、変化量の優先）
+    - ユニットテスト: 候補が上限以下、上限超過、保険抽出が枠を占める、空の区間、候補が1件
+    - **Property 1: 枚数は上限以下で、結果は入力の部分集合。保険抽出はすべて残る。空でない区間は1枚以上残る（枠が足りるとき）。結果は時刻順。候補が上限以下なら入力と同じ**
+    - **Validates: Requirements 2.3**
+    - _Requirements: 2.3, 2.10_
+  - [x] 1.3 `frame-extraction.ts`（ffmpeg の引数の組み立てと出力の解析）
+    - design §5.1 の引数を組み立てる関数、`showinfo` の出力と `scores.txt` の解析関数（フレームの時刻、変化量、保険抽出の判定）を実装
+    - ユニットテスト: 引数の組み立て（設定値の反映）、出力の解析、保険抽出の判定
+    - _Requirements: 2.1, 2.2, 2.4, 2.8, 2.9_
+  - [x] 1.4 `screen-line-aggregation.ts`（行のフィルタ、名前タイル、集約）
+    - `filterLines`: 信頼度、文字数、タイムスタンプの行を除外
+    - `isNameTileFrame`: 行数、面積比、中央付近の判定
+    - `aggregateScreenLines`: design §6.4 の区間の構築（許容間隔、終了時刻の定義）、UI 部品のウィンドウ出現率ルール（ウィンドウ数の下限つき）、件数の上限（信頼度、表示時間の優先）
+    - ユニットテスト: タイムスタンプ、短文、低信頼度、名前タイル（境界値）、区間の分割と結合、1フレームのみの観測、動画の終端、短い動画で UI ルールが無効になること、上限超過
+    - **Property 2: すべての区間で `start < end`。同じテキストの区間は重ならない。区間の数は上限以下。フィルタ対象の行は結果に現れない**
+    - **Validates: Requirements 3.2, 3.3, 3.4, 3.5, 3.7, 3.8**
+    - **Property 3: 名前タイルとして判定されたフレームの行は結果に現れない。かつ、そのフレームの時刻で、直前までの区間は終了する**
+    - **Validates: Requirements 3.6, 3.7**
+    - _Requirements: 3.2, 3.3, 3.4, 3.5, 3.6, 3.7, 3.8_
+  - [x] 1.5 `term-ranking.ts`（用語候補の優先度）
+    - 正規化した編集距離による、似た表記の検出、完全一致の検出、優先度（高・中・低）の判定
+    - ユニットテスト: 完全一致あり、似た表記のみ、どちらもなし、複数の表示区間
+    - **Property 4: 優先度の順序は、「似た表記があり完全一致がない」または「複数の表示区間」が高、完全一致が中、どちらもなしが低**
+    - **Validates: Requirements 8.12**
+    - _Requirements: 5.6, 8.12_
+  - [x] 1.6 `eligible-teams.ts`
+    - `computeEligibleTeams(sessionTeamIds, userTeamIds, isAdmin)` を実装
+    - **Property 5: 結果は常に `sessionTeamIds` の部分集合。Admin 以外は `userTeamIds` の部分集合。Admin の結果は `sessionTeamIds` と一致。積集合が空なら空**
+    - **Validates: Requirements 9.5, 9.6**
+    - _Requirements: 6.6, 6.7, 8.4, 8.5, 9.5, 9.6_
+  - [x] 1.7 `glossary-csv.ts`
+    - CSV の解析（UTF-8 / BOM、引用符、改行、列 `term`/`reading`/`category`/`note`）、行ごとの検証（空の `term`、長さの上限）、ファイル内の重複の検出、エクスポート用のエスケープ（先頭が `=`、`+`、`-`、`@` のとき `'` を付加）
+    - ユニットテスト: BOM の有無、引用符内のカンマと改行、空行、重複、上限超過、数式の先頭文字
+    - **Property 6: 書き出した CSV を読み込むと、元の用語（`term`/`reading`/`category`/`note`）に戻る（数式の先頭の `'` を除く）**
+    - **Validates: Requirements 10.4, 10.10, 10.11**
+    - _Requirements: 10.3, 10.4, 10.5, 10.6, 10.7, 10.9, 10.10, 10.11_
+  - [x] 1.8 `format-start-time.ts` の共通化
+    - `process-job-complete.ts` の `formatStartTimeForSK` を `utils/` に移し、ハンドラーからは import に変える（挙動は変えない。既存のテストが通ることを確認）
+    - _Requirements: 3.7_
+  - [x] 1.9 Checkpoint - 純粋関数のテストが通ることを確認
+    - `cd backend && npx vitest --run` を実行し、すべてのテストが通ることを確認する
+
+- [x] 2. Phase 2: 型・エラー・データ層（バックエンド）
+  - [x] 2.1 型、エラーコード、監査ログの種別を追加する
+    - `types/media-file.ts` に、`ocrEnabled`、`screenTextStatus`、`screenTextJobId`、`screenTextActiveJobId`、`screenTextExecutionArn`、`screenTextErrorCode`、`screenTextUpdatedAt`、`screenTextStats` を追加
+    - `types/index.ts` に、ScreenLine、ScreenTerm、GlossaryTerm の型と、`AuditOperationType` の追加分（design §8.5）を追加
+    - `utils/error-codes.ts` に、design §8.5 のコードを追加
+    - _Requirements: 1.5, 8.11, 14.1, 14.5, 16.3_
+  - [x] 2.2 `screen-text-repository.ts`
+    - ScreenLine の一括書き込み（`BatchWriteItem`、25件ずつ、未処理分の再試行）、公開中の世代のすべての取得（ページング）、世代ごとの削除、MEDIA パーティションの ScreenLine と ScreenTermSource の全削除、ScreenTermSource の書き込みと取得
+    - _Requirements: 3.7, 5.4, 13.1, 13.2_
+  - [x] 2.3 `screen-term-repository.ts`
+    - セッションごとの ScreenTerm の作成（条件付き）、取得、状態の更新（承認チームの追加）、`CANDIDATE`/`REJECTED` の一括削除、セッション全体の削除
+    - _Requirements: 5.4, 8.6, 8.8, 8.10, 13.3, 15.4_
+  - [x] 2.4 `glossary-repository.ts`
+    - GlossaryTerm の条件付き作成（重複は `ConditionalCheckFailed`）、取得、更新、削除、チームごとの一覧、件数（強整合の `Select: COUNT`）
+    - _Requirements: 8.6, 8.7, 9.1, 10.8, 11.2, 11.5_
+  - [x] 2.5 既存リポジトリの拡張
+    - `media-file-repository.ts`: 状態の更新、重複防止の条件付き更新（`PENDING`/`IN_PROGRESS` のときは失敗）、公開中の世代の切替、`ocrEnabled` の保存
+    - `team-repository.ts`: `getTeamIdsForSession`（`GSI1PK = SESSION#…` かつ `GSI1SK begins_with TEAM#`）
+    - `session-repository.ts`: `mediaFileId` の非正規化（書き込みと読み取り）
+    - _Requirements: 1.5, 1.6, 9.5, 16.5, 16.8_
+  - [x] 2.6 リポジトリのユニットテスト
+    - `docClient` をモックし、キー設計、条件式、ページング、バッチの分割を検証する（既存のリポジトリのテストに倣う）
+    - _Requirements: 1.6, 3.7, 8.7, 10.8_
+
+- [x] 3. Phase 2: パイプラインのバックエンド
+  - [x] 3.1 `screen-text-service.ts`（ジョブの管理）
+    - `startJob`: 動画の判定（`contentType` が `video/`）、OCR 設定、`DISABLED` の記録、`PENDING` の条件付き更新、Step Functions の開始（`jobId` を実行名に使い冪等にする）
+    - `requestExtraction`（後からの実行・再実行）: design §13 の検証順（アクセス権 404 → 動画 → `HeadObject` → スキャン結果 → 重複 409 → `ocrEnabled = true` → 開始 → 監査ログ）
+    - `resolveMediaFileIdForSession`: `session.mediaFileId` → ジョブ経由のフォールバック → 書き戻し
+    - `getScreenText`: セッションのアクセス確認、公開中の世代の ScreenLine と状態を返す
+    - _Requirements: 1.1, 1.3, 1.5, 1.6, 7.6, 15.4, 15.5, 16.3〜16.8, 16.12_
+  - [x] 3.2 ハンドラー: `start-screen-text-job.ts`、`post-screen-text-extract.ts`、`get-screen-text.ts`
+    - ハンドラーの規約（JSDoc、`extractUser`、`successResponse`/`errorResponse`）に従う。`start-screen-text-job` は EventBridge の `MediaScanCompleted` を受ける
+    - _Requirements: 1.1, 7.6, 16.4, 16.5_
+  - [x] 3.3 既存のハンドラーの変更
+    - `malware-scan.ts`: `CLEAN` を記録した直後に `MediaScanCompleted` を発行する（失敗はログのみで、スキャン結果の記録には影響させない）。`INFECTED` では発行しない
+    - `upload-url.ts` / `upload-service.ts`: ボディの `ocrEnabled`（動画のみ有効、既定 `true`）を検証し、MediaFile に保存する
+    - `get-media-files.ts`: 各項目に `ocrEnabled`、`screenTextStatus` を含める
+    - _Requirements: 1.1, 1.2, 16.1, 16.2, 16.11_
+  - [x] 3.4 Step Functions のタスク用ハンドラー
+    - `screen-text-extract-frames.ts`: ffprobe で長さを取得、最大長の検証、ffmpeg の実行（13分のウォッチドッグ、署名付き URL 読み取り、`/tmp` へのフォールバック）、`thinFrames`、採用したフレームの S3 アップロード、フレーム一覧の返却
+    - `screen-text-ocr-frame.ts`: Textract（`S3Object`）の呼び出し、結果の JSON の保存、成功時のフレームの削除、スロットリングは再スロー、再試行不能なエラーは失敗として記録
+    - `screen-text-aggregate.ts`: OCR 結果の読み込み、`aggregateScreenLines`、ScreenLine の書き込み（新しい世代）、MediaFile の存在確認（削除済みなら保存しない）
+    - `screen-text-extract-terms.ts`: ScreenLine を 12,000 文字以内で分けて Bedrock に渡し、JSON を検証して ScreenTermSource に保存（失敗は用語抽出のみの失敗として記録）。Bedrock の呼び出しは、既存の `resolveBedrockRegion` を使う
+    - `screen-text-finalize.ts`: 成功モード（世代の切替、旧世代と一時データの削除、`COMPLETED`、メトリクス）と、失敗モード（`FAILED`、失敗理由、フレームと一時データの削除）
+    - _Requirements: 2.1〜2.10, 3.1, 3.9〜3.12, 4.1, 4.2, 4.5, 5.1〜5.7, 13.6, 15.2, 15.3_
+  - [x] 3.5 `deletion-service.ts` の拡張
+    - `deleteMediaFile`: ScreenLine、ScreenTermSource、S3 の `screen-text/{mediaFileId}/` を削除する。実行中の Step Functions を停止する（既存の `PARTIAL_DELETION_FAILURE` の仕組みに乗せ、各ステップを冪等にする）
+    - `cascadeDeleteSession`: `SCREENTERM#` を削除する。GlossaryTerm は削除しない
+    - _Requirements: 13.1〜13.6_
+  - [x] 3.6 パイプラインのユニットテスト
+    - `screen-text-service`（検証順、重複防止、`DISABLED`、権限、スキャン結果、メディア実体なし）、各ハンドラー（AWS SDK を `vi.mock()`）、`malware-scan` のイベント発行、`upload-url` の `ocrEnabled`、`deletion-service` の連動、タスク用ハンドラーの主要な分岐（失敗の記録、削除済みメディア）
+    - _Requirements: 1.1〜1.7, 3.10, 13.1〜13.6, 16.1〜16.8_
+  - [x] 3.7 Checkpoint - バックエンドのテストが通ることを確認
+    - `cd backend && npx vitest --run` を実行し、すべてのテストが通ることを確認する
+
+- [x] 4. Phase 2: インフラ（CDK）
+  - [x] 4.1 `infra/lib/constructs/screen-text-pipeline.ts` を作成する
+    - Step Functions のステートマシン（`extract-frames` → Map `ocr-frame`（並列度は設定値）→ `aggregate` → `extract-terms`（失敗は Catch して継続）→ `finalize`。失敗とタイムアウトは `finalize` の失敗モードへ。全体 3,600 秒）
+    - タスク用 Lambda（`extract-frames` は arm64、10,240MB、一時ストレージ 10,240MB、15分、ffmpeg レイヤー）、`start-screen-text-job` と EventBridge ルール `MediaScanCompleted-ScreenText`（DLQ つき）
+    - 関数ごとの最小権限の IAM（Textract、S3、KMS、DynamoDB、Bedrock、Step Functions、CloudWatch のメトリクス）
+    - _Requirements: 1.1, 1.4, 15.3, 15.6, 15.7_
+  - [x] 4.2 スタックへの組み込み
+    - `foundation-stack.ts`: データバケットに、`screen-text/` の 1日で失効するライフサイクルルールを追加
+    - `api-stack.ts`: コンストラクトの組み込み、API の Lambda とルートの追加（design §13）、環境変数の受け渡し
+    - `cdk.json`: design §15 の設定値の context を追加
+    - _Requirements: 2.6, 4.3, 15.1_
+  - [x] 4.3 監視の追加
+    - ステートマシンの失敗とタイムアウト、各 Lambda のエラー率、DLQ の深さのアラームを、`monitoring-stack.ts` の既存の方式で追加する。カスタムメトリクス（名前空間 `TranscriptionReview/ScreenText`）の出力は、`finalize` で行う
+    - _Requirements: 15.2_
+  - [x] 4.4 CDK のテスト
+    - ステートマシン、ルール、ライフサイクル、IAM の主要なアサーションと、スナップショットの更新（`SKIP_BUNDLING=true` で動くようにする）
+    - _Requirements: 4.3, 15.3_
+  - [x] 4.5 Checkpoint - インフラのテストと synth を確認
+    - `cd infra && npx vitest --run` と `npx cdk synth` が通ることを確認する（デプロイは Task 10 で、ユーザーの確認後）
+
+- [x] 5. Phase 2: フロントエンド（B: 画面内テキストの表示と OCR 設定）
+  - [x] 5.1 型、API クライアント、フック
+    - `types/screen-text.ts`、`services/screen-text-api.ts`（取得、後からの実行）、`hooks/useScreenText.ts`（取得、状態の表示、実行）
+    - `services/media-api.ts` と `hooks/useMediaUpload.ts`: アップロード時の `ocrEnabled` の受け渡し
+    - _Requirements: 7.1, 16.1, 16.5_
+  - [x] 5.2 コンポーネント
+    - `components/ScreenTextPanel.tsx`: 再生位置を含む ScreenLine を、開始時刻順に表示。各行にコピーボタン。該当なし、処理中、無効、失敗の表示。キーボード操作とスクリーンリーダーに対応
+    - `components/ScreenTextStatusBadge.tsx`: 状態の表示と「画面内テキストを抽出する」ボタン（実行できる状態のときのみ）
+    - `pages/ReviewPage.tsx`: `useMediaSync` が返す `currentTime` を `ScreenTextPanel` に渡す
+    - `components/MediaFileList.tsx`: 状態バッジと実行ボタンを追加
+    - `pages/MediaUploadPage.tsx`: 動画のとき「画面内テキストを抽出する」のチェックボックス（既定オン、音声では非表示）
+    - _Requirements: 7.1〜7.5, 7.7, 16.1, 16.2, 16.11_
+  - [x] 5.3 翻訳キー
+    - `screenText` namespace を、`frontend/src/i18n/locales/{ja,en}/` に追加し、`errors` に、新しい `errorCode` の翻訳を追加する（ja / en のキー集合を一致させる）
+    - _Requirements: 7.8, 14.2, 14.3, 14.4, 16.14_
+  - [x] 5.4 フロントのテスト
+    - 各コンポーネント（再生位置による表示の切り替え、コピー、状態ごとの表示、実行ボタンの表示条件）、フック、アップロードの `ocrEnabled`。すべてのコンポーネントのテストに、`vitest-axe` の `toHaveNoViolations()` を含める
+    - _Requirements: 7.1〜7.8, 16.1, 16.11_
+  - [x] 5.5 Checkpoint - フロントのテストが通ることを確認
+    - `cd frontend && npx vitest --run` を実行し、すべてのテストが通ることを確認する
+
+- [x] 6. Phase 3: 修正候補への統合（A）
+  - [x] 6.1 `suggestion-service.ts` の変更
+    - `generateSuggestions` に `user` を追加（`get-suggestions.ts` が渡す）
+    - `getSuggestionContext` を `{ context, evidence }` を返す形に変更し、画面内テキストの節（セグメントの前後 5秒と重なる行、上限 1,500 文字）と、用語集の節（`EligibleTeams` の用語、上限 50 件、本文・画面内テキストに現れるものを優先）を追加。プロンプトに、用語集の表記の優先と UI 文言の無視の指示を追加
+    - ScreenLine と GlossaryTerm の、Lambda インスタンス内のメモリキャッシュ（TTL 5分）
+    - 取得の失敗は、その節を除いて継続する。`SuggestionResult` に `evidence` を追加する。文字起こしのジョブには、用語集を渡さない
+    - _Requirements: 6.1〜6.10, 9.5, 9.6_
+  - [x] 6.2 テスト
+    - ユニットテスト: 画面内テキストの選択（前後の余裕、近い順、文字数の上限）、用語集の選択と上限、`EligibleTeams` が空のとき用語集を使わない、他チームの用語がプロンプトに含まれない、取得失敗時の継続、`evidence` の値、既存の挙動（文脈なしの候補生成）が変わらないこと
+    - **Property 7: プロンプトに含まれる用語は、すべて `EligibleTeams` のチームの GlossaryTerm である（他チームの用語が1つも含まれない）**
+    - **Validates: Requirements 6.6, 9.5, 9.7**
+    - _Requirements: 6.1〜6.10, 9.5〜9.7_
+  - [x] 6.3 フロント: 根拠の表示
+    - `components/SuggestionPopup.tsx`: `evidence` があるとき、「画面内テキスト・用語集を参照」の表示（翻訳キー、`vitest-axe`）
+    - _Requirements: 6.10_
+  - [x] 6.4 Checkpoint - バックエンドとフロントのテストが通ることを確認
+
+- [x] 7. Phase 4: 用語候補と用語集（C）— バックエンド
+  - [x] 7.1 `screen-term-service.ts` とハンドラー
+    - 遅延作成（ScreenTermSource から、セッションごとに）、一覧（優先度、承認できるチーム、`checkSessionAccess` と TeamLeader 以上）、承認（承認先が `EligibleTeams` に含まれること、GlossaryTerm の作成、重複は既存を維持、チームごとの個別承認）、却下、編集（表記、読み、カテゴリ）。すべて監査ログに記録する
+    - ハンドラー: `get-screen-terms.ts`、`patch-screen-term.ts`
+    - _Requirements: 5.8, 8.1〜8.12_
+  - [x] 7.2 `glossary-service.ts` とハンドラー
+    - 一覧（所属チームのみ。Admin は `teamId` を指定。所属外は 404）、追加、編集、削除（TeamLeader 以上と、対象チームへの所属。長さと件数の上限）、CSV の取り込み（行ごとの結果）、エクスポート。すべて監査ログに記録する
+    - ハンドラー: `get-glossary.ts`、`post-glossary.ts`、`put-glossary.ts`、`delete-glossary.ts`、`post-glossary-import.ts`、`get-glossary-export.ts`
+    - _Requirements: 9.1〜9.4, 10.1〜10.12, 11.1〜11.5_
+  - [x] 7.3 インフラへのルートの追加
+    - `api-stack.ts` に、用語候補と用語集の Lambda とルートを追加し、スナップショットを更新する
+    - _Requirements: 8.1, 10.1, 11.1_
+  - [x] 7.4 テスト
+    - ユニットテスト: 権限（Reviewer の拒否、所属外チームの 404、承認先の検証）、重複、上限、CSV の取り込みの行ごとの結果、監査ログの記録、遅延作成と再実行（`APPROVED` が残り、`CANDIDATE`/`REJECTED` が置き換わる）
+    - **Property 8: 用語集の一覧 API が返す用語は、呼び出し元の所属チーム（Admin は指定したチーム）の GlossaryTerm のみである**
+    - **Validates: Requirements 9.2, 9.3, 9.7**
+    - **Property 9: 承認は、承認先が `EligibleTeams` に含まれるときだけ成功する**
+    - **Validates: Requirements 8.4, 8.5**
+    - _Requirements: 8.1〜8.12, 9.1〜9.7, 10.1〜10.12, 11.1〜11.5_
+  - [x] 7.5 Checkpoint - バックエンドのテストが通ることを確認
+
+- [x] 8. Phase 4: 用語候補と用語集（C）— フロントエンド
+  - [x] 8.1 API クライアントとフック
+    - `types/glossary.ts`、`services/glossary-api.ts`、`hooks/useGlossary.ts`（一覧、追加、編集、削除、CSV の取り込みとエクスポート、用語候補の一覧・承認・却下・編集）
+    - _Requirements: 8.1〜8.9, 10.1〜10.11, 11.1_
+  - [x] 8.2 画面
+    - `pages/GlossaryPage.tsx`: チームの切替、一覧、追加・編集・削除（TeamLeader 以上）、CSV の取り込み（行ごとの結果の表示）とエクスポート。Reviewer は閲覧のみ
+    - `components/ScreenTermPanel.tsx`: TeamLeader 以上向けの用語候補（優先度、承認先チームの選択、承認・却下・編集）。`pages/ReviewPage.tsx` に組み込む
+    - ルーティングとナビゲーション（`/glossary`）の追加
+    - _Requirements: 8.1〜8.12, 10.1〜10.11, 11.1_
+  - [x] 8.3 翻訳キーとテスト
+    - `glossary` namespace を ja / en に追加し、`errors` に新しいコードを追加する。コンポーネントとフックのテスト（権限による表示、CSV の結果の表示、承認の流れ）。すべてのコンポーネントのテストに `vitest-axe` を含める
+    - _Requirements: 14.2〜14.4_
+  - [x] 8.4 Checkpoint - フロントのテストが通ることを確認
+
+- [x] 9. Phase 5: CLM 学習データへの追加（D）
+  - [x] 9.1 バックエンド
+    - `screen-text-service.getTrainingLines(sessionIds)`: 各セッションの `mediaFileId` を解決し、公開中の世代の ScreenLine の `text` を、開始時刻順・重複なしで返す
+    - `create-language-model.ts`: ボディの `includeScreenText`（既定 `true`）を追加し、`getTrainingLines` の結果を、`ConfirmedSegment`（`confirmed: true`）として加える。監査ログのメタデータに `screenLineCount` を追加する。用語集の単独の行は含めない
+    - Task 0.4 で確認した入力要件に基づき、要件を満たさない場合は `MODEL_TRAINING_DATA_INVALID`（400）を返す
+    - _Requirements: 12.1〜12.8_
+  - [x] 9.2 フロント
+    - `pages/LanguageModelPage.tsx`: 「画面内テキストを学習データに含める」のチェックボックス（既定オン）。翻訳キーを追加（`languageModel` namespace）
+    - _Requirements: 12.5_
+  - [x] 9.3 テスト
+    - ユニットテスト: ScreenLine がある・ない場合の学習データ、重複の除去、`includeScreenText = false`、チーム分離（既存の検証を通ること）、監査ログのメタデータ。フロントのチェックボックス（`vitest-axe` を含む）
+    - **Property 10: 学習データは、確定済みセグメントのテキストと、ソースセッションの ScreenLine のテキストのみで構成され、同一の ScreenLine のテキストは1回だけ含まれる。用語集の用語は含まれない**
+    - **Validates: Requirements 12.1, 12.2, 12.3**
+    - _Requirements: 12.1〜12.8_
+  - [x] 9.4 Checkpoint - バックエンドとフロントのテストが通ることを確認
+
+- [ ] 10. 最終確認（dev 環境、**デプロイ前にユーザーに確認**）
+  - [ ] 10.1 dev にデプロイして、一連の流れを確認する
+    - アップロード（OCR 有効・無効の両方）→ 抽出 → 校閲画面での表示 → 修正候補 → 用語候補の承認 → 用語集（CSV の取り込みとエクスポート）→ CLM の作成、の順で動作を確認する
+    - OCR を無効にしたメディアに、後から抽出を実行できること、メディア削除時にデータが消えることを確認する
+    - _Requirements: 1〜16_
+  - [ ] 10.2 PowerPoint のスライドショー形式の録画で、設定値を再確認する
+    - シーン変化のしきい値、最小間隔、信頼度の下限、UI 部品の除外の閾値を、実際の録画で確認し、必要なら `cdk.json` の既定値を更新する
+    - _Requirements: 2.8, 2.9, 3.5_
+  - [ ] 10.3 後片付け
+    - `/tmp/poc/` の PoC データ（会議の画像、OCR 結果）を削除する。ローカルに導入した ffmpeg（`brew`）は、不要なら、ユーザーの判断でアンインストールする

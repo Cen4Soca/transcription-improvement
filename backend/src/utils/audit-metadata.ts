@@ -25,3 +25,23 @@ export function withResourceName(
   delete base.resourceName;
   return base;
 }
+
+/** Value types {@link auditDetails} keeps. */
+type AuditDetailValue = string | number | boolean | null | undefined;
+
+/**
+ * Pack operation details into a JSON string for the audit log's `newValue` key.
+ *
+ * The audit metadata sanitizer keeps only a fixed set of keys (resourceName, previousValue,
+ * newValue, count, reason, sessionInvalidated — Requirement 14.22), so details such as a team ID
+ * must travel inside one of them instead of as their own keys. JSON keeps them machine-readable.
+ * Undefined / null values are omitted; an empty result returns undefined. The sanitizer still
+ * truncates the string to 1000 characters. Never throws.
+ */
+export function auditDetails(fields: Record<string, AuditDetailValue>): string | undefined {
+  const kept: Record<string, string | number | boolean> = {};
+  for (const [key, value] of Object.entries(fields)) {
+    if (value !== undefined && value !== null) kept[key] = value;
+  }
+  return Object.keys(kept).length > 0 ? JSON.stringify(kept) : undefined;
+}

@@ -1,0 +1,42 @@
+{
+  "status": {
+    "label": "On-screen text: {{status}}",
+    "NOT_PROCESSED": "On-screen text: not processed",
+    "DISABLED": "On-screen text: not extracted",
+    "PENDING": "On-screen text: queued",
+    "IN_PROGRESS": "On-screen text: extracting",
+    "COMPLETED": "On-screen text: extracted",
+    "FAILED": "On-screen text: extraction failed"
+  },
+  "action": {
+    "extract": "Extract on-screen text",
+    "retry": "Retry on-screen text extraction",
+    "reextract": "Re-extract on-screen text",
+    "starting": "Starting...",
+    "ariaLabel": "{{filename}}: {{action}}",
+    "started": "On-screen text extraction started.",
+    "startFailed": "Could not start on-screen text extraction: {{message}}"
+  },
+  "panel": {
+    "title": "On-screen text",
+    "ariaLabel": "On-screen text panel",
+    "loading": "Loading...",
+    "loadFailed": "Could not load the on-screen text: {{message}}",
+    "empty": "No text is shown at this playback position.",
+    "notProcessed": "On-screen text has not been extracted for this media yet.",
+    "disabled": "On-screen text extraction was turned off when this media was uploaded.",
+    "disabledHint": "Once extracted, the text on slides can help the AI suggestions and your review.",
+    "processing": "Extracting on-screen text. It appears here automatically when done.",
+    "failed": "On-screen text extraction failed.",
+    "listAriaLabel": "Text shown at the playback position",
+    "lineCount": "{{count}} lines",
+    "copy": "Copy",
+    "copied": "Copied",
+    "copyAriaLabel": "Copy \"{{text}}\"",
+    "copyFailed": "Could not copy"
+  },
+  "upload": {
+    "ocrLabel": "Extract on-screen text",
+    "ocrDescription": "Reads the text shown on video slides and uses it for AI suggestions. If you turn it off, you can still run it later."
+  }
+}

@@ -1586,6 +1586,47 @@ exports.handler = async (event, context) => {
             },
             {
               "Action": [
+                "s3:GetObject",
+                "s3:PutObject",
+                "s3:DeleteObject",
+                "s3:ListBucket",
+              ],
+              "Effect": "Allow",
+              "Resource": [
+                {
+                  "Fn::ImportValue": "TestFoundationStack:ExportsOutputFnGetAttDataBucketE3889A50Arn98F8399F",
+                },
+                {
+                  "Fn::Join": [
+                    "",
+                    [
+                      {
+                        "Fn::ImportValue": "TestFoundationStack:ExportsOutputFnGetAttDataBucketE3889A50Arn98F8399F",
+                      },
+                      "/*",
+                    ],
+                  ],
+                },
+              ],
+            },
+            {
+              "Action": "states:StopExecution",
+              "Effect": "Allow",
+              "Resource": {
+                "Fn::Join": [
+                  "",
+                  [
+                    "arn:",
+                    {
+                      "Ref": "AWS::Partition",
+                    },
+                    ":states:ap-northeast-1:123456789012:execution:transcription-review-screen-text:*",
+                  ],
+                ],
+              },
+            },
+            {
+              "Action": [
                 "kms:Decrypt",
                 "kms:Encrypt",
                 "kms:GenerateDataKey",
@@ -7319,6 +7360,7 @@ exports.handler = async (event, context) => {
           "AllowMethods": [
             "GET",
             "POST",
+            "PUT",
             "PATCH",
             "DELETE",
             "OPTIONS",
@@ -11370,6 +11412,9 @@ exports.handler = async (event, context) => {
         "Description": "Scans uploaded media files for malware and updates scan status",
         "Environment": {
           "Variables": {
+            "EVENT_BUS_NAME": {
+              "Ref": "AppEventBusAEEA9E1B",
+            },
             "MEDIA_BUCKET_NAME": {
               "Fn::ImportValue": "TestFoundationStack:ExportsOutputRefMediaBucketBCBB02BA270A7AEB",
             },
@@ -11457,6 +11502,16 @@ exports.handler = async (event, context) => {
               "Effect": "Allow",
               "Resource": {
                 "Fn::ImportValue": "TestFoundationStack:ExportsOutputFnGetAttTranscriptionReviewApp38524381ArnA9694EA5",
+              },
+            },
+            {
+              "Action": "events:PutEvents",
+              "Effect": "Allow",
+              "Resource": {
+                "Fn::GetAtt": [
+                  "AppEventBusAEEA9E1B",
+                  "Arn",
+                ],
               },
             },
             {
@@ -15848,6 +15903,36 @@ exports.handler = async (event, context) => {
         "RoleName": "transcription-review-score-update-role",
       },
       "Type": "AWS::IAM::Role",
+    },
+    "ScreenTextStackNestedStackScreenTextStackNestedStackResourceA98C15A0": {
+      "DeletionPolicy": "Delete",
+      "Properties": {
+        "Parameters": {
+          "referencetoTestApiStackAppEventBus9358B1A0Ref": {
+            "Ref": "AppEventBusAEEA9E1B",
+          },
+          "referencetoTestApiStackHttpApi3D719828Ref": {
+            "Ref": "HttpApiF5A9A8A7",
+          },
+          "referencetoTestApiStackHttpApiCognitoAuthorizerC6537165Ref": {
+            "Ref": "HttpApiCognitoAuthorizer935FA0F6",
+          },
+        },
+        "TemplateURL": {
+          "Fn::Join": [
+            "",
+            [
+              "https://s3.ap-northeast-1.",
+              {
+                "Ref": "AWS::URLSuffix",
+              },
+              "/cdk-hnb659fds-assets-123456789012-ap-northeast-1/b3ab11326037c4dcbc30a33e6ab4f00bfac775f9a7ce3b6ec2ce30cef334f2c7.json",
+            ],
+          ],
+        },
+      },
+      "Type": "AWS::CloudFormation::Stack",
+      "UpdateReplacePolicy": "Delete",
     },
     "StartTranscriptionLambdaFunction33587D59": {
       "DependsOn": [

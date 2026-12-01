@@ -16,6 +16,7 @@ const NAV_ITEMS: NavItem[] = [
   { to: '/joinable', labelKey: 'joinableSessions' },
   { to: '/upload', labelKey: 'mediaUpload' },
   { to: '/language-models', labelKey: 'languageModels', allowedRoles: ['ADMIN', 'TEAM_LEADER'] },
+  { to: '/glossary', labelKey: 'glossary' },
   { to: '/ranking', labelKey: 'ranking' },
   { to: '/admin', labelKey: 'admin', allowedRoles: ['ADMIN'] },
 ];
@@ -33,6 +34,7 @@ export interface NavigationProps {
  *
  * - 全ユーザー向けリンク: セッション一覧、メディアアップロード、ランキング
  * - Admin/TeamLeader 向け: 言語モデル管理
+ * - 全ユーザー向け: 用語集（編集は TeamLeader 以上）
  * - Admin 向け: 管理
  * - 右端にユーザー表示名とログアウトボタンを表示
  *

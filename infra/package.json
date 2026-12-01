@@ -11,6 +11,7 @@
     "deploy": "cdk deploy --all --require-approval never",
     "deploy:foundation": "cdk deploy *-FoundationStack",
     "backfill:review-assignments": "ts-node scripts/backfill-review-assignments.ts",
+    "backfill:team-assignments": "ts-node scripts/backfill-team-assignments.ts",
     "diff": "cdk diff --all",
     "synth": "cdk synth --all"
   },

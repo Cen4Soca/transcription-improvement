@@ -390,3 +390,28 @@ describe('ApiClient', () => {
     });
   });
 });
+
+describe('ApiClient.put', () => {
+  it('PUT で JSON を送り、認証ヘッダーを付ける', async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      headers: new Headers({ 'Content-Type': 'application/json' }),
+      json: async () => ({ data: 1 }),
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    try {
+      const client = new ApiClient({ baseUrl: 'https://api.example.com', getToken: async () => 'tok' });
+      const result = await client.put('/glossary/k1', { term: 'x' });
+      expect(result).toEqual({ ok: true, value: { data: 1 } });
+      const [url, init] = fetchMock.mock.calls[0];
+      expect(url).toBe('https://api.example.com/glossary/k1');
+      expect(init.method).toBe('PUT');
+      expect(init.body).toBe(JSON.stringify({ term: 'x' }));
+      expect((init.headers as Headers).get('Authorization')).toBe('Bearer tok');
+      expect((init.headers as Headers).get('Content-Type')).toBe('application/json');
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+});

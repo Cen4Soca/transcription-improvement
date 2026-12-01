@@ -6,6 +6,7 @@ import {
   MEDIA_FILE_KEYS,
   MEDIA_FILE_ENTITY_TYPE,
 } from '../types/media-file.js';
+import type { ScreenTextStats, ScreenTextStatus } from '../types/screen-text.js';
 
 /**
  * Save a new MediaFile record to DynamoDB.
@@ -24,6 +25,7 @@ export async function save(record: MediaFile): Promise<void> {
     teamId: record.teamId,
     status: record.status,
     sessionId: record.sessionId,
+    ocrEnabled: record.ocrEnabled,
     createdAt: record.createdAt,
     updatedAt: record.updatedAt,
   };
@@ -243,7 +245,199 @@ function mapItemToMediaFile(item: Record<string, unknown>): MediaFile {
     status: item['status'] as MediaFile['status'],
     scanStatus: item['scanStatus'] as MediaFile['scanStatus'],
     sessionId: item['sessionId'] as string | undefined,
+    ocrEnabled: item['ocrEnabled'] as boolean | undefined,
+    screenTextStatus: item['screenTextStatus'] as ScreenTextStatus | undefined,
+    screenTextJobId: item['screenTextJobId'] as string | undefined,
+    screenTextActiveJobId: item['screenTextActiveJobId'] as string | undefined,
+    screenTextExecutionArn: item['screenTextExecutionArn'] as string | undefined,
+    screenTextErrorCode: item['screenTextErrorCode'] as string | undefined,
+    screenTextUpdatedAt: item['screenTextUpdatedAt'] as string | undefined,
+    screenTextStats: item['screenTextStats'] as ScreenTextStats | undefined,
     createdAt: item['createdAt'] as string,
     updatedAt: item['updatedAt'] as string,
   };
+}
+
+// ============================================================
+// Screen-text (slide OCR) state
+//
+// All transitions are conditional so that:
+//  - two requests cannot start the same job twice (Requirement 1.6),
+//  - a stale pipeline run can never overwrite a newer one,
+//  - nothing is written for a media file that has been deleted meanwhile.
+// ============================================================
+
+const mediaKey = (mediaFileId: string) => ({
+  PK: MEDIA_FILE_KEYS.pk(mediaFileId),
+  SK: MEDIA_FILE_KEYS.sk,
+});
+
+function isConditionalCheckFailed(error: unknown): boolean {
+  return error instanceof Error && error.name === 'ConditionalCheckFailedException';
+}
+
+/**
+ * Record that OCR is disabled for this media (nothing has run yet).
+ * Returns false when the media already has a screen-text state (never overwritten)
+ * or does not exist.
+ */
+export async function markScreenTextDisabled(mediaFileId: string): Promise<boolean> {
+  const now = new Date().toISOString();
+  try {
+    await docClient.send(
+      new UpdateCommand({
+        TableName: TABLE_NAME,
+        Key: mediaKey(mediaFileId),
+        UpdateExpression:
+          'SET screenTextStatus = :disabled, ocrEnabled = :false, screenTextUpdatedAt = :now',
+        ConditionExpression: 'attribute_exists(PK) AND attribute_not_exists(screenTextStatus)',
+        ExpressionAttributeValues: { ':disabled': 'DISABLED', ':false': false, ':now': now },
+      })
+    );
+    return true;
+  } catch (error: unknown) {
+    if (isConditionalCheckFailed(error)) return false;
+    throw error;
+  }
+}
+
+/**
+ * Claim the right to run a new extraction: PENDING + the new jobId, and OCR enabled.
+ *
+ * Returns false when the media does not exist or a job is already PENDING/IN_PROGRESS.
+ * A PENDING/IN_PROGRESS state that has not been touched since `staleBeforeIso` is
+ * treated as abandoned (the pipeline died without reporting) and may be restarted.
+ */
+export async function tryStartScreenTextJob(
+  mediaFileId: string,
+  jobId: string,
+  staleBeforeIso: string
+): Promise<boolean> {
+  const now = new Date().toISOString();
+  try {
+    await docClient.send(
+      new UpdateCommand({
+        TableName: TABLE_NAME,
+        Key: mediaKey(mediaFileId),
+        UpdateExpression:
+          'SET screenTextStatus = :pending, screenTextJobId = :jobId, ocrEnabled = :true, screenTextUpdatedAt = :now REMOVE screenTextErrorCode, screenTextExecutionArn',
+        ConditionExpression:
+          'attribute_exists(PK) AND (attribute_not_exists(screenTextStatus) OR NOT (screenTextStatus IN (:pending, :inProgress)) OR screenTextUpdatedAt < :staleBefore)',
+        ExpressionAttributeValues: {
+          ':pending': 'PENDING',
+          ':inProgress': 'IN_PROGRESS',
+          ':true': true,
+          ':jobId': jobId,
+          ':now': now,
+          ':staleBefore': staleBeforeIso,
+        },
+      })
+    );
+    return true;
+  } catch (error: unknown) {
+    if (isConditionalCheckFailed(error)) return false;
+    throw error;
+  }
+}
+
+/** Move the current run (matching jobId) to IN_PROGRESS and remember its execution. */
+export async function markScreenTextInProgress(
+  mediaFileId: string,
+  jobId: string,
+  executionArn: string
+): Promise<boolean> {
+  try {
+    await docClient.send(
+      new UpdateCommand({
+        TableName: TABLE_NAME,
+        Key: mediaKey(mediaFileId),
+        UpdateExpression:
+          'SET screenTextStatus = :inProgress, screenTextExecutionArn = :arn, screenTextUpdatedAt = :now',
+        ConditionExpression: 'attribute_exists(PK) AND screenTextJobId = :jobId',
+        ExpressionAttributeValues: {
+          ':inProgress': 'IN_PROGRESS',
+          ':arn': executionArn,
+          ':jobId': jobId,
+          ':now': new Date().toISOString(),
+        },
+      })
+    );
+    return true;
+  } catch (error: unknown) {
+    if (isConditionalCheckFailed(error)) return false;
+    throw error;
+  }
+}
+
+/**
+ * Publish a finished run: it becomes the generation readers see, and the state is
+ * COMPLETED. Only succeeds while `jobId` is still the latest run and the media exists.
+ *
+ * @returns `{ published: false }` when the run is stale or the media is gone;
+ *   otherwise `{ published: true, previousActiveJobId }` so the caller can delete the
+ *   superseded generation.
+ */
+export async function publishScreenTextGeneration(
+  mediaFileId: string,
+  jobId: string,
+  stats: ScreenTextStats
+): Promise<{ published: boolean; previousActiveJobId?: string }> {
+  try {
+    const result = await docClient.send(
+      new UpdateCommand({
+        TableName: TABLE_NAME,
+        Key: mediaKey(mediaFileId),
+        UpdateExpression:
+          'SET screenTextStatus = :completed, screenTextActiveJobId = :jobId, screenTextStats = :stats, screenTextUpdatedAt = :now REMOVE screenTextErrorCode',
+        ConditionExpression: 'attribute_exists(PK) AND screenTextJobId = :jobId',
+        ExpressionAttributeValues: {
+          ':completed': 'COMPLETED',
+          ':jobId': jobId,
+          ':stats': stats,
+          ':now': new Date().toISOString(),
+        },
+        ReturnValues: 'UPDATED_OLD',
+      })
+    );
+    const previous = result.Attributes?.['screenTextActiveJobId'] as string | undefined;
+    return { published: true, previousActiveJobId: previous && previous !== jobId ? previous : undefined };
+  } catch (error: unknown) {
+    if (isConditionalCheckFailed(error)) return { published: false };
+    throw error;
+  }
+}
+
+/**
+ * Record a failed run. The previously published generation (if any) stays readable.
+ * Returns false when the run is stale or the media is gone.
+ */
+export async function failScreenTextJob(
+  mediaFileId: string,
+  jobId: string,
+  errorCode: string,
+  stats?: ScreenTextStats
+): Promise<boolean> {
+  try {
+    await docClient.send(
+      new UpdateCommand({
+        TableName: TABLE_NAME,
+        Key: mediaKey(mediaFileId),
+        UpdateExpression: `SET screenTextStatus = :failed, screenTextErrorCode = :errorCode, screenTextUpdatedAt = :now${
+          stats ? ', screenTextStats = :stats' : ''
+        }`,
+        ConditionExpression: 'attribute_exists(PK) AND screenTextJobId = :jobId',
+        ExpressionAttributeValues: {
+          ':failed': 'FAILED',
+          ':errorCode': errorCode,
+          ':jobId': jobId,
+          ':now': new Date().toISOString(),
+          ...(stats ? { ':stats': stats } : {}),
+        },
+      })
+    );
+    return true;
+  } catch (error: unknown) {
+    if (isConditionalCheckFailed(error)) return false;
+    throw error;
+  }
 }

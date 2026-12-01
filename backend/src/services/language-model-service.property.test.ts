@@ -1073,3 +1073,41 @@ describe('Feature: language-model-source-session-team-match, Property 2: 未割�
     );
   });
 });
+
+describe('Feature: slide-ocr-glossary, Property 10: 学習データは確定済みセグメントと画面内テキストの行のみ', () => {
+  /**
+   * **Validates: Requirements 12.1, 12.2, 12.3**
+   *
+   * The training data consists only of the confirmed segment texts and the on-screen text
+   * lines (each distinct line once). Unconfirmed segments and anything else (for example
+   * glossary terms, which are never passed in) do not appear as their own lines.
+   */
+  it('contains exactly the confirmed texts and the distinct screen lines', async () => {
+    const { generateTrainingData } = await import('./language-model-service.js');
+    const { uniqueTrainingLines } = await import('../utils/training-text.js');
+    // Lines that survive cleaning unchanged and cannot collide with each other.
+    const word = fc.stringMatching(/^[A-Za-z0-9ぁ-んァ-ヶ一-龥]{1,12}$/);
+    await fc.assert(
+      fc.property(
+        fc.array(fc.record({ text: word.map((w) => `seg-${w}`), confirmed: fc.boolean() }), { maxLength: 15 }),
+        fc.array(word.map((w) => `scr-${w}`), { maxLength: 15 }),
+        (segments, screenLines) => {
+          const data = generateTrainingData(segments, screenLines);
+          const lines = data === '' ? [] : data.split('\n');
+
+          const confirmed = segments.filter((s) => s.confirmed).map((s) => s.text);
+          const distinctScreen = uniqueTrainingLines(screenLines);
+          // exactly: confirmed segments (in order) followed by the distinct screen lines
+          expect(lines).toEqual([...confirmed, ...distinctScreen]);
+          // unconfirmed segment texts never appear
+          for (const segment of segments.filter((s) => !s.confirmed)) {
+            if (!confirmed.includes(segment.text)) expect(lines).not.toContain(segment.text);
+          }
+          // each distinct screen line appears once among the screen lines
+          expect(new Set(distinctScreen).size).toBe(distinctScreen.length);
+        }
+      ),
+      { numRuns: 100 }
+    );
+  });
+});

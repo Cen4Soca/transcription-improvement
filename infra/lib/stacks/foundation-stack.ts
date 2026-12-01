@@ -165,6 +165,15 @@ export class FoundationStack extends cdk.Stack {
           prefix: 'transcriptions/',
           expiration: cdk.Duration.days(dataTranscriptionExpirationDays),
         },
+        {
+          // On-screen text pipeline: frame images and intermediate OCR output are deleted by
+          // the pipeline as soon as they are processed; this is the safety net for runs that
+          // died half way (Requirement 4.3). Objects live under screen-text/{mediaFileId}/{jobId}/.
+          id: 'screen-text-expiration',
+          enabled: true,
+          prefix: 'screen-text/',
+          expiration: cdk.Duration.days(1),
+        },
       ],
     });
 

@@ -172,7 +172,12 @@
     "listAriaLabel": "Suggestion list",
     "noCandidates": "No suggestions",
     "editDirectly": "Edit directly",
-    "showButtonAriaLabel": "Show correction suggestions"
+    "showButtonAriaLabel": "Show correction suggestions",
+    "evidence": {
+      "both": "Using on-screen text and the glossary",
+      "screenText": "Using on-screen text",
+      "glossary": "Using the glossary"
+    }
   },
   "segmentEditor": {
     "segmentAriaLabel": "Segment {{time}}",

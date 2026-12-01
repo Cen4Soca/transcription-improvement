@@ -7,6 +7,8 @@ dist/
 
 # CDK
 infra/cdk.out/
+# ffmpeg layer binaries (fetched by infra/scripts/fetch-ffmpeg-layer.sh, never committed)
+infra/assets/ffmpeg-layer/
 
 # Environment files (contain real AWS resource IDs)
 .env

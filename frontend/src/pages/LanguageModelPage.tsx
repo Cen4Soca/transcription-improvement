@@ -98,6 +98,8 @@ export function LanguageModelPage({
   const [teamId, setTeamId] = useState('');
   const [baseModelName, setBaseModelName] = useState<'NarrowBand' | 'WideBand'>('NarrowBand');
   const [selectedSessionIds, setSelectedSessionIds] = useState<string[]>([]);
+  // 動画の画面内テキストを学習データに含めるか（既定オン）
+  const [includeScreenText, setIncludeScreenText] = useState(true);
   const [validationError, setValidationError] = useState<string | null>(null);
   const [createSuccess, setCreateSuccess] = useState<string | null>(null);
 
@@ -251,6 +253,7 @@ export function LanguageModelPage({
       teamId,
       displayName: displayName.trim(),
       sessionIds: selectedSessionIds,
+      includeScreenText,
     };
 
     const result = await createModel(params);
@@ -262,7 +265,7 @@ export function LanguageModelPage({
       startStatusPolling(result.modelName);
       loadModels();
     }
-  }, [validateForm, modelName, displayName, teamId, baseModelName, selectedSessionIds, createModel, startStatusPolling, loadModels, t]);
+  }, [validateForm, modelName, displayName, teamId, baseModelName, selectedSessionIds, includeScreenText, createModel, startStatusPolling, loadModels, t]);
 
   // --- Row actions ---
 
@@ -538,6 +541,23 @@ export function LanguageModelPage({
                 )}
               </div>
 
+              {/* 画面内テキストを学習データに含める (slide-ocr-glossary R12.5) */}
+              <div>
+                <label className="flex items-start gap-2 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={includeScreenText}
+                    onChange={(event) => setIncludeScreenText(event.target.checked)}
+                    disabled={isCreating}
+                    aria-describedby="include-screen-text-description"
+                    className="mt-0.5 h-4 w-4 text-blue-600 border-gray-300 rounded focus:ring-blue-500"
+                  />
+                  <span className="text-sm font-medium text-gray-700">{t('form.includeScreenText')}</span>
+                </label>
+                <p id="include-screen-text-description" className="mt-1 ml-6 text-xs text-gray-500">
+                  {t('form.includeScreenTextDescription')}
+                </p>
+              </div>
               {/* Validation error */}
               {validationError && (
                 <div className="bg-red-50 border border-red-200 rounded-lg p-3" role="alert" aria-live="assertive">
