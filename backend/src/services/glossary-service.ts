@@ -15,6 +15,7 @@
  */
 import { auditDetails, withResourceName } from '../utils/audit-metadata.js';
 import * as glossaryRepository from '../repositories/glossary-repository.js';
+import type { GlossaryFieldsUpdate } from '../repositories/glossary-repository.js';
 import { getTeamById } from '../repositories/team-repository.js';
 import { getUserTeamIds } from './access-control-service.js';
 import { recordAuditLog } from './audit-service.js';
@@ -30,6 +31,7 @@ import { getScreenTextConfig } from '../utils/screen-text-config.js';
 import {
   cleanOptionalField,
   computeTermKey,
+  GLOSSARY_LIMITS,
   validateGlossaryFields,
   type GlossaryFieldError,
 } from '../utils/glossary-term.js';
@@ -75,18 +77,27 @@ export interface GlossaryTermInput {
   note?: string;
 }
 
-export type CsvRowStatus = 'CREATED' | 'DUPLICATE' | 'FAILED';
+/**
+ * CREATED: a new term was added. UPDATED: an existing term's reading / category / note changed.
+ * UNCHANGED: the term exists and already has these values. DUPLICATE: the same term appeared
+ * earlier in the file (only the first row counts). FAILED: the row is invalid or was not saved.
+ */
+export type CsvRowStatus = 'CREATED' | 'UPDATED' | 'UNCHANGED' | 'DUPLICATE' | 'FAILED';
 
 export interface CsvRowResult {
   /** 1-based record number in the file (the header is record 1). */
   rowNumber: number;
+  /** The row's term as written in the CSV (cut to the term length limit), for the result list. */
+  term: string;
   status: CsvRowStatus;
   /** Why the row was not created. */
-  reason?: GlossaryCsvRowErrorReason | 'EXISTS' | 'LIMIT_EXCEEDED';
+  reason?: GlossaryCsvRowErrorReason | 'LIMIT_EXCEEDED' | 'NOT_FOUND';
 }
 
 export interface GlossaryImportResult {
   created: number;
+  updated: number;
+  unchanged: number;
   duplicates: number;
   failed: number;
   /** One entry per data row, in file order. */
@@ -337,11 +348,24 @@ export async function deleteTerm(user: AuthUser, teamId: string | undefined, ter
 /** Rows written to DynamoDB in parallel during an import. */
 const IMPORT_PARALLELISM = 25;
 
+/** Keep a result row's term short: a single huge cell must not bloat the response. */
+function shortenForResult(term: string): string {
+  const chars = Array.from(term);
+  return chars.length > GLOSSARY_LIMITS.term ? `${chars.slice(0, GLOSSARY_LIMITS.term).join('')}…` : term;
+}
+
 /**
- * Import a CSV into a team's glossary (Requirement 10). Rows are validated one by
- * one: valid new rows are created, existing terms are reported as duplicates (and
- * not overwritten), invalid rows are reported with a reason. Only a file that
- * cannot be read at all (size, row count, header) fails the whole request.
+ * Import a CSV into a team's glossary (Requirement 10). Rows are validated one by one.
+ *
+ * - A term that is not in the glossary yet is created.
+ * - A term that already exists is UPDATED: its reading, category and note are replaced by the
+ *   CSV's values, and an empty cell clears the value. A column the file does not have at all is
+ *   left as it is, so a CSV with only a `term` column cannot wipe out existing data. The
+ *   spelling (`term`), the source and the approver are never changed.
+ * - A row that would change nothing is reported as UNCHANGED and not written.
+ * - Invalid rows are reported with a reason; the same term twice in a file counts once.
+ *
+ * Only a file that cannot be read at all (size, row count, header) fails the whole request.
  */
 export async function importCsv(
   user: AuthUser,
@@ -373,25 +397,48 @@ export async function importCsv(
   }
 
   const existingTerms = await glossaryRepository.listGlossaryTerms(id);
-  const existingKeys = new Set(existingTerms.map((term) => term.termKey));
+  const existingByKey = new Map(existingTerms.map((term) => [term.termKey, term]));
   let remaining = Math.max(0, config.glossaryMaxTermsPerTeam - existingTerms.length);
 
   const results = new Map<number, CsvRowResult>();
   for (const error of parsed.errors) {
     results.set(error.rowNumber, {
       rowNumber: error.rowNumber,
+      term: shortenForResult(error.term),
       status: error.reason === 'DUPLICATE_IN_FILE' ? 'DUPLICATE' : 'FAILED',
       reason: error.reason,
     });
   }
 
-  // Decide synchronously which rows to attempt, then write them in parallel batches.
+  // Decide synchronously what each row needs, then write in parallel batches.
   const toCreate: typeof parsed.rows = [];
+  const toUpdate: Array<{ rowNumber: number; csvTerm: string; term: GlossaryTerm; fields: GlossaryFieldsUpdate }> = [];
   for (const row of parsed.rows) {
-    if (existingKeys.has(row.termKey)) {
-      results.set(row.rowNumber, { rowNumber: row.rowNumber, status: 'DUPLICATE', reason: 'EXISTS' });
+    const existing = existingByKey.get(row.termKey);
+    if (existing) {
+      // A column the file lacks keeps the stored value; a present column (even empty) replaces it.
+      const fields: GlossaryFieldsUpdate = {
+        term: existing.term,
+        reading: parsed.columns.reading ? row.reading : existing.reading,
+        category: parsed.columns.category ? row.category : existing.category,
+        note: parsed.columns.note ? row.note : existing.note,
+      };
+      if (
+        fields.reading === existing.reading &&
+        fields.category === existing.category &&
+        fields.note === existing.note
+      ) {
+        results.set(row.rowNumber, { rowNumber: row.rowNumber, term: row.term, status: 'UNCHANGED' });
+      } else {
+        toUpdate.push({ rowNumber: row.rowNumber, csvTerm: row.term, term: existing, fields });
+      }
     } else if (remaining <= 0) {
-      results.set(row.rowNumber, { rowNumber: row.rowNumber, status: 'FAILED', reason: 'LIMIT_EXCEEDED' });
+      results.set(row.rowNumber, {
+        rowNumber: row.rowNumber,
+        term: row.term,
+        status: 'FAILED',
+        reason: 'LIMIT_EXCEEDED',
+      });
     } else {
       remaining -= 1;
       toCreate.push(row);
@@ -418,20 +465,40 @@ export async function importCsv(
       )
     );
     batch.forEach((row, index) => {
+      // false: someone created the same term in the meantime; leave theirs as it is.
       results.set(
         row.rowNumber,
         outcomes[index]
-          ? { rowNumber: row.rowNumber, status: 'CREATED' }
-          : { rowNumber: row.rowNumber, status: 'DUPLICATE', reason: 'EXISTS' }
+          ? { rowNumber: row.rowNumber, term: row.term, status: 'CREATED' }
+          : { rowNumber: row.rowNumber, term: row.term, status: 'UNCHANGED' }
+      );
+    });
+  }
+
+  for (let i = 0; i < toUpdate.length; i += IMPORT_PARALLELISM) {
+    const batch = toUpdate.slice(i, i + IMPORT_PARALLELISM);
+    const outcomes = await Promise.all(
+      batch.map((item) => glossaryRepository.updateGlossaryTermFields(id, item.term.termKey, item.fields))
+    );
+    batch.forEach((item, index) => {
+      // false: the term was deleted after it was read.
+      results.set(
+        item.rowNumber,
+        outcomes[index]
+          ? { rowNumber: item.rowNumber, term: item.csvTerm, status: 'UPDATED' }
+          : { rowNumber: item.rowNumber, term: item.csvTerm, status: 'FAILED', reason: 'NOT_FOUND' }
       );
     });
   }
 
   const rows = [...results.values()].sort((a, b) => a.rowNumber - b.rowNumber);
+  const countOf = (status: CsvRowStatus) => rows.filter((row) => row.status === status).length;
   const summary: GlossaryImportResult = {
-    created: rows.filter((row) => row.status === 'CREATED').length,
-    duplicates: rows.filter((row) => row.status === 'DUPLICATE').length,
-    failed: rows.filter((row) => row.status === 'FAILED').length,
+    created: countOf('CREATED'),
+    updated: countOf('UPDATED'),
+    unchanged: countOf('UNCHANGED'),
+    duplicates: countOf('DUPLICATE'),
+    failed: countOf('FAILED'),
     rows,
   };
 
@@ -442,10 +509,13 @@ export async function importCsv(
     resourceId: id,
     resourceType: 'Team',
     metadata: {
-      count: summary.created,
+      // Terms actually written (created + updated).
+      count: summary.created + summary.updated,
       newValue: auditDetails({
         teamId: id,
         created: summary.created,
+        updated: summary.updated,
+        unchanged: summary.unchanged,
         duplicates: summary.duplicates,
         failed: summary.failed,
       }),

@@ -49,12 +49,16 @@ function makeApi() {
       value: {
         data: {
           created: 1,
+          updated: 1,
+          unchanged: 1,
           duplicates: 1,
           failed: 1,
           rows: [
-            { rowNumber: 2, status: 'CREATED' },
-            { rowNumber: 3, status: 'DUPLICATE', reason: 'EXISTS' },
-            { rowNumber: 4, status: 'FAILED', reason: 'TERM_REQUIRED' },
+            { rowNumber: 2, term: 'Alpha', status: 'CREATED' },
+            { rowNumber: 3, term: 'Beta', status: 'UPDATED' },
+            { rowNumber: 4, term: 'Gamma', status: 'UNCHANGED' },
+            { rowNumber: 5, term: 'Alpha', status: 'DUPLICATE', reason: 'DUPLICATE_IN_FILE' },
+            { rowNumber: 6, term: '', status: 'FAILED', reason: 'TERM_REQUIRED' },
           ],
         },
       },
@@ -176,23 +180,55 @@ describe('GlossaryPage - 管理（TeamLeader 以上）', () => {
   it('CSV を取り込み、行ごとの結果を表示する', async () => {
     const user = userEvent.setup();
     const { api } = await renderPage('TEAM_LEADER');
+    // 取り込みの前に、既存の用語がどう扱われるかが分かる
+    expect(screen.getByText(/読み・カテゴリ・メモを CSV の値で置き換えます/)).toBeInTheDocument();
+    expect(screen.getByText(/CSV にない列は変わりません/)).toBeInTheDocument();
     const runButton = screen.getByRole('button', { name: '取り込む' });
     expect(runButton).toBeDisabled();
 
     const file = new File(['term\r\n新用語\r\n'], 'terms.csv', { type: 'text/csv' });
-    await user.upload(screen.getByLabelText('CSV ファイル'), file);
+    await user.upload(screen.getByLabelText('CSV ファイルを選択'), file);
     expect(runButton).toBeEnabled();
     await user.click(runButton);
 
     expect(api.importCsv).toHaveBeenCalledWith('a', 'term\r\n新用語\r\n');
-    expect(await screen.findByText('登録 1 件、重複 1 件、失敗 1 件')).toBeInTheDocument();
+    expect(
+      await screen.findByText('登録 1 件、更新 1 件、変更なし 1 件、重複 1 件、失敗 1 件')
+    ).toBeInTheDocument();
     const table = screen.getByRole('table', { name: '取り込みの行ごとの結果' });
-    expect(within(table).getAllByRole('row')).toHaveLength(4); // header + 3
-    expect(within(table).getByText('すでに登録されています')).toBeInTheDocument();
+    expect(within(table).getAllByRole('row')).toHaveLength(6); // header + 5
+    // 「用語」列は「行」と「結果」の間にある
+    const headers = within(table).getAllByRole('columnheader').map((h) => h.textContent);
+    expect(headers).toEqual(['行', '用語', '結果', '理由']);
+    const rows = within(table).getAllByRole('row');
+    expect(within(rows[1]).getAllByRole('cell')[0]).toHaveTextContent('Alpha');
+    expect(within(rows[5]).getAllByRole('cell')[0]).toHaveTextContent('（空）');
+    // 取り込みが完了したら、ファイルの選択はクリアされる
+    expect(screen.queryByText('terms.csv')).not.toBeInTheDocument();
+    expect(screen.getByText('ファイルが選択されていません')).toBeInTheDocument();
+    expect((screen.getByLabelText('CSV ファイルを選択') as HTMLInputElement).files).toHaveLength(0);
+    expect(runButton).toBeDisabled();
+    // 各行の状態が、文字で分かる
+    expect(within(table).getByText('更新')).toBeInTheDocument();
+    expect(within(table).getByText('変更なし')).toBeInTheDocument();
+    expect(within(table).getByText(/ファイル内に同じ用語があります/)).toBeInTheDocument();
     expect(within(table).getByText('用語が空です')).toBeInTheDocument();
 
-    await user.click(screen.getByRole('checkbox', { name: '登録されなかった行だけを表示する' }));
-    expect(within(table).getAllByRole('row')).toHaveLength(3); // header + 2
+    // 「登録・更新されなかった行」だけ: 変更なし、重複、失敗
+    await user.click(screen.getByRole('checkbox', { name: '登録・更新されなかった行だけを表示する' }));
+    expect(within(table).getAllByRole('row')).toHaveLength(4); // header + 3
+    expect(within(table).queryByText('更新')).not.toBeInTheDocument();
+  });
+
+  it('ファイル未選択では取り込みボタンが無効で、API を呼ばない', async () => {
+    const user = userEvent.setup();
+    const api = makeApi();
+    await renderPage('TEAM_LEADER', api);
+    const runButton = screen.getByRole('button', { name: '取り込む' });
+    expect(runButton).toBeDisabled();
+    await user.click(runButton);
+    expect(api.importCsv).not.toHaveBeenCalled();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 
   it('取り込みに失敗したら、エラーを表示する', async () => {
@@ -203,9 +239,12 @@ describe('GlossaryPage - 管理（TeamLeader 以上）', () => {
       error: { code: 'VALIDATION_ERROR', message: 'bad', errorCode: 'GLOSSARY_CSV_INVALID' },
     });
     await renderPage('TEAM_LEADER', api);
-    await user.upload(screen.getByLabelText('CSV ファイル'), new File(['x'], 'x.csv', { type: 'text/csv' }));
+    await user.upload(screen.getByLabelText('CSV ファイルを選択'), new File(['x'], 'x.csv', { type: 'text/csv' }));
     await user.click(screen.getByRole('button', { name: '取り込む' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('CSVの形式が正しくありません');
+    // 失敗したときは選択を残し、そのまま再試行できる
+    expect(screen.getByText('x.csv')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '取り込む' })).toBeEnabled();
   });
 });
 
@@ -225,9 +264,9 @@ describe('GlossaryPage - アクセシビリティ', () => {
   it('取り込み結果を表示しても違反がない', async () => {
     const user = userEvent.setup();
     const { container } = await renderPage('TEAM_LEADER');
-    await user.upload(screen.getByLabelText('CSV ファイル'), new File(['x'], 'x.csv', { type: 'text/csv' }));
+    await user.upload(screen.getByLabelText('CSV ファイルを選択'), new File(['x'], 'x.csv', { type: 'text/csv' }));
     await user.click(screen.getByRole('button', { name: '取り込む' }));
-    await screen.findByText('登録 1 件、重複 1 件、失敗 1 件');
+    await screen.findByText('登録 1 件、更新 1 件、変更なし 1 件、重複 1 件、失敗 1 件');
     expect(await axe(container)).toHaveNoViolations();
   });
 });

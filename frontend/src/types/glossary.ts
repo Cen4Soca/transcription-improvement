@@ -37,11 +37,14 @@ export interface GlossaryListData {
   terms: GlossaryTerm[];
 }
 
-export type CsvRowStatus = 'CREATED' | 'DUPLICATE' | 'FAILED';
+/** 登録、更新（読み・カテゴリ・メモが変わった）、変更なし、ファイル内の重複（最初の行のみ有効）、失敗。 */
+export type CsvRowStatus = 'CREATED' | 'UPDATED' | 'UNCHANGED' | 'DUPLICATE' | 'FAILED';
 
 export interface CsvRowResult {
   /** ファイル内の行番号（ヘッダーが1行目）。 */
   rowNumber: number;
+  /** 行の用語（長い場合は100文字で切り詰め済み。空の行は空文字）。 */
+  term: string;
   status: CsvRowStatus;
   /** 登録されなかった理由（バックエンドの理由コード）。 */
   reason?: string;
@@ -49,6 +52,8 @@ export interface CsvRowResult {
 
 export interface GlossaryImportResult {
   created: number;
+  updated: number;
+  unchanged: number;
   duplicates: number;
   failed: number;
   rows: CsvRowResult[];

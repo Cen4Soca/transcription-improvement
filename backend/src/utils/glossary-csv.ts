@@ -49,13 +49,23 @@ export interface GlossaryCsvRow {
 export type GlossaryCsvRowErrorReason = GlossaryFieldError | 'DUPLICATE_IN_FILE';
 
 export interface GlossaryCsvRowError {
+  /** The row's term as written (trimmed; may be empty or too long), so the result can show it. */
+  term: string;
   rowNumber: number;
   reason: GlossaryCsvRowErrorReason;
+}
+
+/** Which optional columns the file's header has (a missing column is not the same as an empty cell). */
+export interface GlossaryCsvColumns {
+  reading: boolean;
+  category: boolean;
+  note: boolean;
 }
 
 export interface GlossaryCsvParseResult {
   rows: GlossaryCsvRow[];
   errors: GlossaryCsvRowError[];
+  columns: GlossaryCsvColumns;
 }
 
 const BOM = '\uFEFF';
@@ -175,19 +185,23 @@ export function parseGlossaryCsv(text: string, limits: GlossaryCsvLimits): Gloss
     };
     const invalid = validateGlossaryFields(fields);
     if (invalid) {
-      errors.push({ rowNumber, reason: invalid });
+      errors.push({ rowNumber, reason: invalid, term });
       continue;
     }
     const termKey = computeTermKey(term);
     if (seen.has(termKey)) {
-      errors.push({ rowNumber, reason: 'DUPLICATE_IN_FILE' });
+      errors.push({ rowNumber, reason: 'DUPLICATE_IN_FILE', term });
       continue;
     }
     seen.add(termKey);
     rows.push({ rowNumber, ...fields, termKey });
   }
 
-  return { rows, errors };
+  return {
+    rows,
+    errors,
+    columns: { reading: readingCol >= 0, category: categoryCol >= 0, note: noteCol >= 0 },
+  };
 }
 
 export interface GlossaryCsvExportItem {

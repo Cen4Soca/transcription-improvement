@@ -47,18 +47,22 @@
   },
   "import": {
     "title": "CSV で一括登録",
-    "description": "列は term（必須）、reading、category、note です。1行目はヘッダーにしてください（UTF-8）。すでにある用語は上書きしません。",
+    "description": "列は term（必須）、reading、category、note です。1行目はヘッダーにしてください（UTF-8）。すでにある用語は、読み・カテゴリ・メモを CSV の値で置き換えます（セルが空なら、その項目は消えます。CSV にない列は変わりません）。用語の表記は変わりません。",
     "fileLabel": "CSV ファイル",
+    "chooseFile": "CSV ファイルを選択",
+    "noFile": "ファイルが選択されていません",
+    "termEmpty": "（空）",
     "run": "取り込む",
     "running": "取り込み中...",
     "readFailed": "ファイルを読み込めませんでした。",
-    "summary": "登録 {{created}} 件、重複 {{duplicates}} 件、失敗 {{failed}} 件",
+    "summary": "登録 {{created}} 件、更新 {{updated}} 件、変更なし {{unchanged}} 件、重複 {{duplicates}} 件、失敗 {{failed}} 件",
     "resultTitle": "行ごとの結果",
     "resultsAriaLabel": "取り込みの行ごとの結果",
     "row": "行",
+    "term": "用語",
     "status": "結果",
     "reason": "理由",
-    "showOnlyProblems": "登録されなかった行だけを表示する",
+    "showOnlyProblems": "登録・更新されなかった行だけを表示する",
     "status_CREATED": "登録",
     "status_DUPLICATE": "重複",
     "status_FAILED": "失敗",
@@ -68,11 +72,13 @@
       "READING_TOO_LONG": "読みが長すぎます",
       "CATEGORY_TOO_LONG": "カテゴリが長すぎます",
       "NOTE_TOO_LONG": "メモが長すぎます",
-      "DUPLICATE_IN_FILE": "ファイル内に同じ用語があります（最初の行のみ登録）",
-      "EXISTS": "すでに登録されています",
-      "LIMIT_EXCEEDED": "チームの登録件数の上限に達しました"
+      "DUPLICATE_IN_FILE": "ファイル内に同じ用語があります（最初の行のみ有効）",
+      "LIMIT_EXCEEDED": "チームの登録件数の上限に達しました",
+      "NOT_FOUND": "取り込み中に、用語が削除されました"
     },
-    "reasonUnknown": "理由不明"
+    "reasonUnknown": "理由不明",
+    "status_UPDATED": "更新",
+    "status_UNCHANGED": "変更なし"
   },
   "export": {
     "button": "CSV を書き出す",

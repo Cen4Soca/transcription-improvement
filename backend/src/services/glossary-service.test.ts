@@ -19,10 +19,17 @@ vi.mock('../repositories/glossary-repository.js', () => ({
   getGlossaryTerm: vi.fn(async (teamId: string, termKey: string) => state.glossary.get(k(teamId, termKey)) ?? null),
   listGlossaryTerms: vi.fn(async (teamId: string) => [...state.glossary.values()].filter((t) => t.teamId === teamId)),
   countGlossaryTerms: vi.fn(async (teamId: string) => [...state.glossary.values()].filter((t) => t.teamId === teamId).length),
+  // Like the real repository: the update is the full desired state, so an undefined optional
+  // field is REMOVED.
   updateGlossaryTermFields: vi.fn(async (teamId: string, termKey: string, update: Partial<GlossaryTerm>) => {
     const current = state.glossary.get(k(teamId, termKey));
     if (!current) return false;
-    state.glossary.set(k(teamId, termKey), { ...current, ...update });
+    const next: GlossaryTerm = { ...current, term: update.term ?? current.term, updatedAt: 'updated' };
+    for (const field of ['reading', 'category', 'note'] as const) {
+      if (update[field] !== undefined) next[field] = update[field];
+      else delete next[field];
+    }
+    state.glossary.set(k(teamId, termKey), next);
     return true;
   }),
   replaceGlossaryTerm: vi.fn(async (teamId: string, oldKey: string, replacement: GlossaryTerm) => {
@@ -252,37 +259,128 @@ describe('importCsv', () => {
     await expect(importCsv(leader, 'teamB', header)).rejects.toMatchObject({ statusCode: 403 });
   });
 
-  it('行ごとの結果（成功、重複、失敗）を返す', async () => {
-    put('teamA', '既存用語');
+  it('行ごとの結果（登録、更新、変更なし、重複、失敗）を返す', async () => {
+    put('teamA', '更新される用語', { reading: 'ふるい' });
+    put('teamA', '変わらない用語', { reading: 'おなじ' });
     const csv =
       header +
       '新規用語,しんき,,\r\n' + // row 2: created
-      '既存用語,,,\r\n' + // row 3: already in the team
-      ',,,メモだけ\r\n' + // row 4: term missing
-      '新規用語,,,\r\n' + // row 5: duplicate in the file
-      `${'あ'.repeat(101)},,,\r\n`; // row 6: too long
+      '更新される用語,あたらしい,,\r\n' + // row 3: reading changes
+      '変わらない用語,おなじ,,\r\n' + // row 4: already has these values
+      ',,,メモだけ\r\n' + // row 5: term missing
+      '新規用語,,,\r\n' + // row 6: duplicate in the file
+      `${'あ'.repeat(101)},,,\r\n`; // row 7: too long
     const result = await importCsv(leader, 'teamA', csv);
 
-    expect(result).toMatchObject({ created: 1, duplicates: 2, failed: 2 });
+    expect(result).toMatchObject({ created: 1, updated: 1, unchanged: 1, duplicates: 1, failed: 2 });
     expect(result.rows).toEqual([
-      { rowNumber: 2, status: 'CREATED' },
-      { rowNumber: 3, status: 'DUPLICATE', reason: 'EXISTS' },
-      { rowNumber: 4, status: 'FAILED', reason: 'TERM_REQUIRED' },
-      { rowNumber: 5, status: 'DUPLICATE', reason: 'DUPLICATE_IN_FILE' },
-      { rowNumber: 6, status: 'FAILED', reason: 'TERM_TOO_LONG' },
+      { rowNumber: 2, term: '新規用語', status: 'CREATED' },
+      { rowNumber: 3, term: '更新される用語', status: 'UPDATED' },
+      { rowNumber: 4, term: '変わらない用語', status: 'UNCHANGED' },
+      { rowNumber: 5, term: '', status: 'FAILED', reason: 'TERM_REQUIRED' },
+      { rowNumber: 6, term: '新規用語', status: 'DUPLICATE', reason: 'DUPLICATE_IN_FILE' },
+      { rowNumber: 7, term: `${'あ'.repeat(100)}…`, status: 'FAILED', reason: 'TERM_TOO_LONG' },
     ]);
     expect(state.glossary.get(k('teamA', computeTermKey('新規用語')))).toMatchObject({ source: 'CSV', reading: 'しんき' });
+    expect(state.glossary.get(k('teamA', computeTermKey('更新される用語')))!.reading).toBe('あたらしい');
     const log = vi.mocked(recordAuditLog).mock.calls.map((c) => c[0]).find((l) => l.operationType === 'GLOSSARY_CSV_IMPORTED')!;
     // What is actually stored, after the metadata sanitizer (Requirement 14.22):
     const stored = sanitizeMetadata(log.metadata)!;
-    expect(stored.count).toBe('1');
-    expect(JSON.parse(stored.newValue)).toEqual({ teamId: 'teamA', created: 1, duplicates: 2, failed: 2 });
+    expect(stored.count).toBe('2'); // created + updated
+    expect(JSON.parse(stored.newValue)).toEqual({
+      teamId: 'teamA',
+      created: 1,
+      updated: 1,
+      unchanged: 1,
+      duplicates: 1,
+      failed: 2,
+    });
   });
 
-  it('既存の用語は上書きしない', async () => {
-    const existing = put('teamA', '既存用語', { note: '元のメモ' });
-    await importCsv(leader, 'teamA', `${header}既存用語,,,新しいメモ\r\n`);
-    expect(state.glossary.get(k('teamA', existing.termKey))!.note).toBe('元のメモ');
+  describe('既存の用語の更新', () => {
+    it('読み・カテゴリ・メモを CSV の値で置き換える', async () => {
+      const existing = put('teamA', '既存用語', { reading: 'よみ', category: '旧', note: '旧メモ' });
+      const result = await importCsv(leader, 'teamA', `${header}既存用語,あたらしいよみ,新,新メモ\r\n`);
+      expect(result.rows).toEqual([{ rowNumber: 2, term: '既存用語', status: 'UPDATED' }]);
+      expect(state.glossary.get(k('teamA', existing.termKey))).toMatchObject({
+        reading: 'あたらしいよみ',
+        category: '新',
+        note: '新メモ',
+      });
+    });
+
+    it('空のセルは、既存の値を消す', async () => {
+      const existing = put('teamA', '既存用語', { reading: 'よみ', category: 'カテゴリ', note: 'メモ' });
+      await importCsv(leader, 'teamA', `${header}既存用語,,,\r\n`);
+      const after = state.glossary.get(k('teamA', existing.termKey))!;
+      expect(after).not.toHaveProperty('reading');
+      expect(after).not.toHaveProperty('category');
+      expect(after).not.toHaveProperty('note');
+    });
+
+    it('CSV にない列は、既存の値を変えない（term だけの CSV で全消去しない）', async () => {
+      const existing = put('teamA', '既存用語', { reading: 'よみ', category: 'カテゴリ', note: 'メモ' });
+      const result = await importCsv(leader, 'teamA', 'term,note\r\n既存用語,新メモ\r\n');
+      expect(result.rows[0].status).toBe('UPDATED');
+      expect(state.glossary.get(k('teamA', existing.termKey))).toMatchObject({
+        reading: 'よみ',
+        category: 'カテゴリ',
+        note: '新メモ',
+      });
+      const onlyTerm = await importCsv(leader, 'teamA', 'term\r\n既存用語\r\n');
+      expect(onlyTerm.rows[0].status).toBe('UNCHANGED');
+      expect(state.glossary.get(k('teamA', existing.termKey))!.reading).toBe('よみ');
+    });
+
+    it('用語の表記・出典・承認者は変えない（表記ゆれの違いがあっても）', async () => {
+      const existing = put('teamA', 'SLA管理', { source: 'SCREEN', approvedBy: 'someone', reading: 'えすえるえー' });
+      await importCsv(leader, 'teamA', `${header}ＳＬＡ 管理,新しいよみ,,\r\n`);
+      expect(state.glossary.get(k('teamA', existing.termKey))).toMatchObject({
+        term: 'SLA管理',
+        source: 'SCREEN',
+        approvedBy: 'someone',
+        reading: '新しいよみ',
+      });
+    });
+
+    it('変更のない行は書き込まない', async () => {
+      const { updateGlossaryTermFields } = await import('../repositories/glossary-repository.js');
+      vi.mocked(updateGlossaryTermFields).mockClear();
+      put('teamA', '既存用語', { reading: 'よみ' });
+      await importCsv(leader, 'teamA', `${header}既存用語,よみ,,\r\n`);
+      expect(updateGlossaryTermFields).not.toHaveBeenCalled();
+    });
+
+    it('他のチームの同じ用語は更新しない', async () => {
+      const other = put('teamB', '共通用語', { reading: 'よみB' });
+      await importCsv(leader, 'teamA', `${header}共通用語,よみA,,\r\n`);
+      expect(state.glossary.get(k('teamB', other.termKey))!.reading).toBe('よみB');
+      expect(state.glossary.get(k('teamA', computeTermKey('共通用語')))!.reading).toBe('よみA'); // created in teamA
+    });
+
+    it('取り込みの間に削除された用語は、失敗として報告する', async () => {
+      const { updateGlossaryTermFields } = await import('../repositories/glossary-repository.js');
+      put('teamA', '既存用語', { reading: 'よみ' });
+      vi.mocked(updateGlossaryTermFields).mockResolvedValueOnce(false);
+      const result = await importCsv(leader, 'teamA', `${header}既存用語,あたらしい,,\r\n`);
+      expect(result.rows).toEqual([{ rowNumber: 2, term: '既存用語', status: 'FAILED', reason: 'NOT_FOUND' }]);
+      expect(result.failed).toBe(1);
+    });
+
+    it('件数の上限に達していても、既存の用語は更新できる', async () => {
+      vi.stubEnv('GLOSSARY_MAX_TERMS_PER_TEAM', '1');
+      try {
+        const existing = put('teamA', '既存用語', { reading: 'よみ' });
+        const result = await importCsv(leader, 'teamA', `${header}既存用語,あたらしい,,\r\n新規用語,,,\r\n`);
+        expect(result.rows).toEqual([
+          { rowNumber: 2, term: '既存用語', status: 'UPDATED' },
+          { rowNumber: 3, term: '新規用語', status: 'FAILED', reason: 'LIMIT_EXCEEDED' },
+        ]);
+        expect(state.glossary.get(k('teamA', existing.termKey))!.reading).toBe('あたらしい');
+      } finally {
+        vi.unstubAllEnvs();
+      }
+    });
   });
 
   it('BOM 付きの CSV も読める', async () => {

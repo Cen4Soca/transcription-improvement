@@ -183,7 +183,7 @@ Web会議の録画動画（PowerPointなどの画面共有）に映る画面上�
 5. THE GlossaryService SHALL CSV のファイルサイズと行数に上限を設け、超過した場合は HTTPステータス400 の `VALIDATION_ERROR` を返す。
 6. WHEN CSV を取り込むとき、THE GlossaryService SHALL 行ごとに検証し、成功した行を登録して、失敗した行を行番号と理由とともに結果として返す。
 7. IF CSV の行の `term` が空であるとき、THEN THE GlossaryService SHALL その行を失敗として報告する。
-8. WHEN CSV の行の用語が、同じ Team にすでに存在するとき、THE GlossaryService SHALL その行を重複として報告し、既存の用語を上書きしない。
+8. WHEN CSV の行の用語が、同じ Team にすでに存在するとき、THE GlossaryService SHALL その用語の読み・カテゴリ・メモを CSV の値で置き換え（セルが空の項目は消し、CSV にない列は変えない）、行の結果を「更新」として報告する。用語の表記、出典、承認者は変えない。値が変わらない行は「変更なし」として報告し、書き込まない。
 9. WHEN CSV の同一ファイル内に同じ用語の行が複数あるとき、THE GlossaryService SHALL 最初の行のみを登録し、残りを重複として報告する。
 10. THE GlossaryService SHALL CSV のセルが `=`、`+`、`-`、`@` で始まるとき、取り込み時にそのまま保存し、エクスポート時に先頭へ `'` を付加して数式として解釈されないようにする。
 11. THE GlossaryService SHALL 指定された Team の GlossaryTerm を、同じ列構成の CSV としてエクスポートできるようにする。

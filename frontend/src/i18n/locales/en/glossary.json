@@ -47,18 +47,22 @@
   },
   "import": {
     "title": "Bulk import from CSV",
-    "description": "Columns are term (required), reading, category and note. The first row must be the header (UTF-8). Existing terms are not overwritten.",
+    "description": "Columns are term (required), reading, category and note. The first row must be the header (UTF-8). For a term that already exists, the reading, category and note are replaced with the CSV values (an empty cell clears that field; a column missing from the CSV is left as it is). The term's spelling does not change.",
     "fileLabel": "CSV file",
+    "chooseFile": "Choose CSV file",
+    "noFile": "No file selected",
+    "termEmpty": "(empty)",
     "run": "Import",
     "running": "Importing...",
     "readFailed": "Could not read the file.",
-    "summary": "{{created}} created, {{duplicates}} duplicates, {{failed}} failed",
+    "summary": "{{created}} created, {{updated}} updated, {{unchanged}} unchanged, {{duplicates}} duplicates, {{failed}} failed",
     "resultTitle": "Result for each row",
     "resultsAriaLabel": "Import result for each row",
     "row": "Row",
+    "term": "Term",
     "status": "Result",
     "reason": "Reason",
-    "showOnlyProblems": "Show only rows that were not created",
+    "showOnlyProblems": "Show only rows that were not created or updated",
     "status_CREATED": "Created",
     "status_DUPLICATE": "Duplicate",
     "status_FAILED": "Failed",
@@ -69,10 +73,12 @@
       "CATEGORY_TOO_LONG": "The category is too long",
       "NOTE_TOO_LONG": "The note is too long",
       "DUPLICATE_IN_FILE": "The same term appears earlier in the file (only the first row is used)",
-      "EXISTS": "Already registered",
-      "LIMIT_EXCEEDED": "The team has reached its term limit"
+      "LIMIT_EXCEEDED": "The team has reached its term limit",
+      "NOT_FOUND": "The term was deleted during the import"
     },
-    "reasonUnknown": "Unknown reason"
+    "reasonUnknown": "Unknown reason",
+    "status_UPDATED": "Updated",
+    "status_UNCHANGED": "Unchanged"
   },
   "export": {
     "button": "Export CSV",

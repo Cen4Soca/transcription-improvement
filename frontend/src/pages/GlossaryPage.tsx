@@ -87,7 +87,13 @@ export function GlossaryPage({ glossaryApi, userRole }: GlossaryPageProps) {
     }
     const result = await glossary.importCsv(text);
     setIsImporting(false);
-    if (result) setImportResult(result);
+    if (result) {
+      setImportResult(result);
+      // Clear the chosen file so the same import is not run twice by accident.
+      // On failure the selection is kept so the user can retry.
+      if (fileInputRef.current) fileInputRef.current.value = '';
+      setImportFileName(null);
+    }
   }
 
   async function runExport() {
@@ -98,7 +104,10 @@ export function GlossaryPage({ glossaryApi, userRole }: GlossaryPageProps) {
   }
 
   const teamName = glossary.teams.find((team) => team.teamId === glossary.teamId)?.name;
-  const importRows = (importResult?.rows ?? []).filter((row) => !importProblemsOnly || row.status !== 'CREATED');
+  // 「登録・更新されなかった行」だけに絞る（変更なし、重複、失敗）
+  const importRows = (importResult?.rows ?? []).filter(
+    (row) => !importProblemsOnly || (row.status !== 'CREATED' && row.status !== 'UPDATED')
+  );
 
   function reasonLabel(reason: string | undefined): string {
     if (!reason) return '';
@@ -330,9 +339,6 @@ export function GlossaryPage({ glossaryApi, userRole }: GlossaryPageProps) {
               </h2>
               <p className="text-xs text-gray-600">{t('import.description')}</p>
               <div className="flex flex-wrap items-center gap-3">
-                <label htmlFor="glossary-csv-file" className="text-sm text-gray-700">
-                  {t('import.fileLabel')}
-                </label>
                 <input
                   id="glossary-csv-file"
                   ref={fileInputRef}
@@ -343,8 +349,15 @@ export function GlossaryPage({ glossaryApi, userRole }: GlossaryPageProps) {
                     setImportResult(null);
                     setReadError(false);
                   }}
-                  className="text-sm"
+                  className="peer sr-only"
                 />
+                <label
+                  htmlFor="glossary-csv-file"
+                  className={`${BUTTON} cursor-pointer border-blue-600 text-blue-700 hover:bg-blue-50 peer-focus-visible:ring-2 peer-focus-visible:ring-blue-500`}
+                >
+                  {t('import.chooseFile')}
+                </label>
+                <span className="text-sm text-gray-700 break-all">{importFileName ?? t('import.noFile')}</span>
                 <button
                   type="button"
                   onClick={runImport}
@@ -366,6 +379,8 @@ export function GlossaryPage({ glossaryApi, userRole }: GlossaryPageProps) {
                   <p className="text-sm text-gray-900" role="status">
                     {t('import.summary', {
                       created: importResult.created,
+                      updated: importResult.updated,
+                      unchanged: importResult.unchanged,
                       duplicates: importResult.duplicates,
                       failed: importResult.failed,
                     })}
@@ -385,6 +400,7 @@ export function GlossaryPage({ glossaryApi, userRole }: GlossaryPageProps) {
                       <thead className="bg-gray-50 text-left text-gray-600">
                         <tr>
                           <th scope="col" className="px-2 py-1">{t('import.row')}</th>
+                          <th scope="col" className="px-2 py-1">{t('import.term')}</th>
                           <th scope="col" className="px-2 py-1">{t('import.status')}</th>
                           <th scope="col" className="px-2 py-1">{t('import.reason')}</th>
                         </tr>
@@ -393,6 +409,7 @@ export function GlossaryPage({ glossaryApi, userRole }: GlossaryPageProps) {
                         {importRows.map((row) => (
                           <tr key={row.rowNumber}>
                             <th scope="row" className="px-2 py-1 text-left font-normal">{row.rowNumber}</th>
+                            <td className="px-2 py-1 break-all">{row.term || t('import.termEmpty')}</td>
                             <td className="px-2 py-1">{t(`import.status_${row.status}`)}</td>
                             <td className="px-2 py-1">{reasonLabel(row.reason)}</td>
                           </tr>

@@ -57,7 +57,7 @@ describe('parseGlossaryCsv', () => {
     const csv = 'term,reading\nFoo,a\n,reading-only\nBar,b\n';
     const { rows, errors } = parseGlossaryCsv(csv, limits);
     expect(rows.map((r) => r.term)).toEqual(['Foo', 'Bar']);
-    expect(errors).toEqual([{ rowNumber: 3, reason: 'TERM_REQUIRED' }]);
+    expect(errors).toEqual([{ rowNumber: 3, reason: 'TERM_REQUIRED', term: '' }]);
   });
 
   it('reports over-long fields', () => {
@@ -65,8 +65,8 @@ describe('parseGlossaryCsv', () => {
     const { rows, errors } = parseGlossaryCsv(csv, limits);
     expect(rows).toEqual([]);
     expect(errors).toEqual([
-      { rowNumber: 2, reason: 'TERM_TOO_LONG' },
-      { rowNumber: 3, reason: 'NOTE_TOO_LONG' },
+      { rowNumber: 2, reason: 'TERM_TOO_LONG', term: 'a'.repeat(GLOSSARY_LIMITS.term + 1) },
+      { rowNumber: 3, reason: 'NOTE_TOO_LONG', term: 'ok' },
     ]);
   });
 
@@ -75,8 +75,8 @@ describe('parseGlossaryCsv', () => {
     const { rows, errors } = parseGlossaryCsv(csv, limits);
     expect(rows.map((r) => r.term)).toEqual(['Amazon Transcribe', 'Other']);
     expect(errors).toEqual([
-      { rowNumber: 3, reason: 'DUPLICATE_IN_FILE' },
-      { rowNumber: 5, reason: 'DUPLICATE_IN_FILE' },
+      { rowNumber: 3, reason: 'DUPLICATE_IN_FILE', term: 'Ａｍａｚｏｎ　Transcribe' },
+      { rowNumber: 5, reason: 'DUPLICATE_IN_FILE', term: 'amazon transcribe' },
     ]);
   });
 
@@ -144,5 +144,33 @@ describe('buildGlossaryCsv', () => {
 
   it('writes only the header for an empty glossary', () => {
     expect(buildGlossaryCsv([])).toBe('\uFEFFterm,reading,category,note\r\n');
+  });
+});
+
+describe('parseGlossaryCsv - columns', () => {
+  const limits = { maxBytes: 1024 * 1024, maxRows: 100 };
+
+  it('reports which optional columns the header has', () => {
+    expect(parseGlossaryCsv('term,reading,category,note\r\na,,,\r\n', limits).columns).toEqual({
+      reading: true,
+      category: true,
+      note: true,
+    });
+    expect(parseGlossaryCsv('term\r\na\r\n', limits).columns).toEqual({
+      reading: false,
+      category: false,
+      note: false,
+    });
+    expect(parseGlossaryCsv('NOTE, Term\r\nn,a\r\n', limits).columns).toEqual({
+      reading: false,
+      category: false,
+      note: true,
+    });
+  });
+
+  it('a present column with an empty cell is not the same as a missing column', () => {
+    const present = parseGlossaryCsv('term,note\r\na,\r\n', limits);
+    expect(present.columns.note).toBe(true);
+    expect(present.rows[0].note).toBeUndefined();
   });
 });
