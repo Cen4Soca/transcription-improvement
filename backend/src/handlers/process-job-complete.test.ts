@@ -11,6 +11,13 @@ vi.mock('../repositories/media-file-repository.js', () => ({
   updateStatus: vi.fn(),
 }));
 
+vi.mock('../repositories/session-repository.js', () => ({
+  getSessionById: vi.fn(),
+  updateSessionName: vi.fn(),
+}));
+vi.mock('../services/session-name-suggestion-service.js', () => ({
+  suggestSessionName: vi.fn(),
+}));
 vi.mock('../utils/dynamodb-client.js', () => ({
   docClient: { send: vi.fn() },
   TABLE_NAME: 'TestTable',
@@ -23,6 +30,8 @@ vi.mock('@aws-sdk/client-s3', () => ({
 
 import * as transcriptionJobRepository from '../repositories/transcription-job-repository.js';
 import * as mediaFileRepository from '../repositories/media-file-repository.js';
+import * as sessionRepository from '../repositories/session-repository.js';
+import { suggestSessionName } from '../services/session-name-suggestion-service.js';
 import { docClient } from '../utils/dynamodb-client.js';
 import {
   handler,
@@ -193,6 +202,48 @@ describe('process-job-complete handler', () => {
     // The media file is advanced to COMPLETED so the media list reflects
     // that transcription finished (previously it stayed at UPLOADED).
     expect(mockedMediaUpdateStatus).toHaveBeenCalledWith('media-001', 'COMPLETED');
+  });
+
+  describe('auto session naming', () => {
+    const existing = () =>
+      mockedGetByTranscribeJobName.mockResolvedValue({ ...mockJob, sessionId: 'existing-session-123' });
+
+    it('renames the session from the transcript when it still has the default name', async () => {
+      existing();
+      vi.mocked(sessionRepository.getSessionById).mockResolvedValue({ name: 'tr-test-job-001' } as any);
+      vi.mocked(suggestSessionName).mockResolvedValue({ suggestion: '営業会議の議事録', hasExternalApiError: false });
+
+      await handler(createEvent());
+
+      expect(sessionRepository.updateSessionName).toHaveBeenCalledWith('existing-session-123', '営業会議の議事録');
+    });
+
+    it('keeps a name already changed by a user', async () => {
+      existing();
+      vi.mocked(sessionRepository.getSessionById).mockResolvedValue({ name: 'My name' } as any);
+
+      await handler(createEvent());
+
+      expect(suggestSessionName).not.toHaveBeenCalled();
+      expect(sessionRepository.updateSessionName).not.toHaveBeenCalled();
+    });
+
+    it('does not rename when no suggestion is available', async () => {
+      existing();
+      vi.mocked(sessionRepository.getSessionById).mockResolvedValue({ name: 'tr-test-job-001' } as any);
+      vi.mocked(suggestSessionName).mockResolvedValue({ suggestion: null, hasExternalApiError: true });
+
+      await handler(createEvent());
+
+      expect(sessionRepository.updateSessionName).not.toHaveBeenCalled();
+    });
+
+    it('does not fail the handler when naming throws', async () => {
+      existing();
+      vi.mocked(sessionRepository.getSessionById).mockRejectedValue(new Error('boom'));
+
+      await expect(handler(createEvent())).resolves.toBeUndefined();
+    });
   });
 
   it('reuses the session created at job start and does NOT create a duplicate', async () => {

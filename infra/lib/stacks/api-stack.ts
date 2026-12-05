@@ -1089,9 +1089,11 @@ exports.handler = async (event, context) => {
     const processJobCompleteFn = this.createLambda('ProcessJobComplete', {
       entry: handlersDir,
       description: 'EventBridge: Transcribe job completed → Process results',
-      environment: commonEnv,
+      environment: { ...commonEnv, BEDROCK_MODEL_ID: bedrockModelId },
       timeoutSeconds: 120,
     });
+    // Needed for auto session-name suggestion on job completion.
+    bedrockComprehend.grantInvoke(processJobCompleteFn.role);
     processJobCompleteFn.grantDynamoDbReadWrite(props.table.tableArn);
     processJobCompleteFn.grantS3ReadWrite(props.dataBucket.bucketArn);
     processJobCompleteFn.grantKmsAccess(props.kmsKey.keyArn);

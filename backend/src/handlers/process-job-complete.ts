@@ -3,6 +3,8 @@ import { PutCommand, UpdateCommand } from '@aws-sdk/lib-dynamodb';
 import { docClient, TABLE_NAME } from '../utils/dynamodb-client.js';
 import * as transcriptionJobRepository from '../repositories/transcription-job-repository.js';
 import * as mediaFileRepository from '../repositories/media-file-repository.js';
+import * as sessionRepository from '../repositories/session-repository.js';
+import { suggestSessionName } from '../services/session-name-suggestion-service.js';
 import { formatStartTimeForSK } from '../utils/format-start-time.js';
 
 // --- Interfaces ---
@@ -400,5 +402,36 @@ export async function handler(event: TranscribeJobEvent): Promise<void> {
     console.error(`Failed to update media file status to COMPLETED: ${job.mediaFileId}`, error);
   }
 
+  // Auto-name the session from the transcript. Non-fatal: failures keep the
+  // default name (the transcribe job name).
+  await applySuggestedSessionName(sessionId, job.transcribeJobName);
+
   console.log(`Job ${job.jobId} marked as COMPLETED. SessionId: ${sessionId}`);
+}
+
+/**
+ * Replace the session's default name (the Transcribe job name) with a name
+ * suggested from the transcript. A name already changed by a user is kept.
+ * Never throws.
+ */
+async function applySuggestedSessionName(
+  sessionId: string,
+  defaultName: string
+): Promise<void> {
+  try {
+    const session = await sessionRepository.getSessionById(sessionId);
+    if (!session || session.name !== defaultName) {
+      return;
+    }
+
+    const { suggestion } = await suggestSessionName(sessionId);
+    if (!suggestion) {
+      return;
+    }
+
+    await sessionRepository.updateSessionName(sessionId, suggestion);
+    console.log(`Session ${sessionId} auto-named: ${suggestion}`);
+  } catch (error: unknown) {
+    console.error(`Failed to auto-name session: ${sessionId}`, error);
+  }
 }
