@@ -2,7 +2,7 @@ import { render, screen, fireEvent } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { describe, test, expect, vi, beforeEach, afterEach } from 'vitest';
 import { axe } from 'vitest-axe';
-import i18n, { DEFAULT_LANGUAGE } from '../i18n';
+import i18n, { DEFAULT_LANGUAGE, SUPPORTED_LANGUAGES } from '../i18n';
 import { Navigation } from './Navigation';
 
 // 翻訳キー経由で期待値を得る（デフォルト ja なので表示は従来どおり日本語）。
@@ -109,6 +109,50 @@ describe('Navigation', () => {
 
     fireEvent.click(screen.getByRole('button', { name: common('logout') }));
     expect(onLogout).toHaveBeenCalledTimes(1);
+  });
+
+  // 文言の長さは言語ごとに異なる（特に日本語は文字単位で折り返される）ため、
+  // サポート言語すべてでメニューが折り返さない構成であることを確認する。
+  // 言語を追加すると SUPPORTED_LANGUAGES に応じて自動的に対象が増える。
+  describe.each([...SUPPORTED_LANGUAGES])('メニューが折り返さない構成（%s）', (lng) => {
+    test('メニュー項目・ログアウト・タイトルは折り返さず、縮まない', async () => {
+      await i18n.changeLanguage(lng);
+      render(
+        <MemoryRouter>
+          <Navigation userRole="ADMIN" displayName="山田太郎" onLogout={vi.fn()} />
+        </MemoryRouter>,
+      );
+
+      for (const item of screen.getAllByRole('menuitem')) {
+        expect(item.className).toContain('whitespace-nowrap');
+        expect(item.closest('li')?.className).toContain('shrink-0');
+      }
+      expect(screen.getByRole('button', { name: common('logout') }).className).toContain(
+        'whitespace-nowrap',
+      );
+      expect(screen.getByText(common('appName')).className).toContain('whitespace-nowrap');
+    });
+
+    test('収まらない場合はメニューのみ横スクロールにする', async () => {
+      await i18n.changeLanguage(lng);
+      renderNavigation('ADMIN');
+
+      const menubar = screen.getByRole('menubar');
+      expect(menubar.className).toContain('overflow-x-auto');
+      expect(menubar.className).toContain('min-w-0');
+    });
+  });
+
+  test('長い表示名は省略表示になり、ナビゲーションを押し広げない', () => {
+    render(
+      <MemoryRouter>
+        <Navigation userRole="REVIEWER" displayName="とても長い表示名のユーザー" onLogout={vi.fn()} />
+      </MemoryRouter>,
+    );
+
+    const name = screen.getByTestId('nav-display-name');
+    expect(name.className).toContain('truncate');
+    expect(name).toHaveAttribute('title', 'とても長い表示名のユーザー');
   });
 
   test('言語セレクタはナビゲーションに表示されない（プロファイル画面へ移動）', () => {

@@ -53,18 +53,27 @@ export function Navigation({ userRole, displayName, onLogout }: NavigationProps)
     <nav className="bg-white border-b border-gray-200" aria-label={tNav('ariaLabel')}>
       <div className="max-w-7xl mx-auto px-4">
         <div className="flex items-center h-14 gap-1">
-          <span className="text-sm font-semibold text-gray-900 mr-6">
+          <span className="shrink-0 whitespace-nowrap text-sm font-semibold text-gray-900 mr-4 xl:mr-6">
             Transcription Review
           </span>
-          <ul className="flex items-center gap-1" role="menubar">
+          {/*
+            メニュー項目は折り返さない（日本語は文字単位で折り返されるため）。
+            余白は画面幅に応じて詰め、それでも収まらない場合（文言の長い言語など）は
+            メニュー部分のみ横スクロールにして 2 行表示を避ける。
+            py-1 はスクロール領域でフォーカスリングが切れないための余白。
+          */}
+          <ul
+            className="flex min-w-0 items-center gap-0.5 py-1 overflow-x-auto xl:gap-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+            role="menubar"
+          >
             {visibleItems.map((item) => (
-              <li key={item.to} role="none">
+              <li key={item.to} role="none" className="shrink-0">
                 <NavLink
                   to={item.to}
                   end={item.to === '/'}
                   role="menuitem"
                   className={({ isActive }) =>
-                    `px-3 py-2 text-sm rounded-md transition-colors ${
+                    `block whitespace-nowrap px-2 py-2 text-sm rounded-md transition-colors xl:px-3 ${
                       isActive
                         ? 'bg-blue-50 text-blue-700 font-medium'
                         : 'text-gray-600 hover:text-gray-900 hover:bg-gray-100'
@@ -77,12 +86,13 @@ export function Navigation({ userRole, displayName, onLogout }: NavigationProps)
             ))}
           </ul>
           {onLogout && (
-            <div className="ml-auto flex items-center gap-3">
+            <div className="ml-auto flex shrink-0 items-center gap-2 pl-2 xl:gap-3">
               {displayName && (
                 <NavLink
                   to="/profile"
+                  title={displayName}
                   className={({ isActive }) =>
-                    `text-sm rounded-md px-2 py-1 transition-colors ${
+                    `inline-block max-w-40 truncate text-sm rounded-md px-2 py-1 transition-colors ${
                       isActive
                         ? 'bg-blue-50 text-blue-700 font-medium'
                         : 'text-gray-600 hover:text-gray-900 hover:bg-gray-100'
@@ -96,7 +106,7 @@ export function Navigation({ userRole, displayName, onLogout }: NavigationProps)
               <button
                 type="button"
                 onClick={onLogout}
-                className="px-3 py-2 text-sm rounded-md text-gray-600 hover:text-gray-900 hover:bg-gray-100 transition-colors"
+                className="whitespace-nowrap px-2 py-2 text-sm rounded-md text-gray-600 hover:text-gray-900 hover:bg-gray-100 transition-colors xl:px-3"
               >
                 {t('logout')}
               </button>
