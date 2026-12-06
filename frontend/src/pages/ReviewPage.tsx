@@ -836,27 +836,38 @@ export function ReviewPage({
         {/* MediaPlayer panel
             スクロール位置に関わらず再生エリアを常に画面上へ表示する。
             - horizontal: パネル内を overflow-auto のままにしつつ、中身を sticky top-0 で上部固定
-            - vertical: パネル自体を sticky top-0 でビューポート上部に固定 */}
+            - vertical: パネル自体を sticky top-0 でビューポート上部に固定。左に再生エリア、右に画面内テキストと
+              用語候補を並べる。右側は絶対配置にして再生エリアと同じ高さに収め、その中だけをスクロールさせる。
+              こうするとパネルの高さは再生エリアのぶんだけになり、文字起こしの領域を押し出さない */}
         {showMediaPlayer && (
           <div
             className={`${
               layout === 'horizontal'
                 ? 'w-1/2 border-r border-gray-200 overflow-auto'
-                : 'h-auto border-b border-gray-200 sticky top-0 z-10 bg-white'
+                : 'h-auto shrink-0 border-b border-gray-200 sticky top-0 z-10 bg-white'
             } p-4`}
             aria-label={t('page.mediaPanelAriaLabel')}
           >
             <div
-              className={layout === 'horizontal' ? 'sticky top-0' : undefined}
+              className={layout === 'horizontal' ? 'sticky top-0' : 'relative'}
             >
-              <MediaPlayer
-                mediaUrl={mediaUrl}
-                mediaType={mediaType}
-                onTimeUpdate={handleTimeUpdate}
-                onError={handleMediaError}
-                seekTo={seekTo}
-                playToggleSignal={playToggleSignal}
-              />
+              <div className={layout === 'vertical' ? 'w-1/2 pr-2 [&_video]:max-h-40' : undefined}>
+                <MediaPlayer
+                  mediaUrl={mediaUrl}
+                  mediaType={mediaType}
+                  onTimeUpdate={handleTimeUpdate}
+                  onError={handleMediaError}
+                  seekTo={seekTo}
+                  playToggleSignal={playToggleSignal}
+                />
+              </div>
+              {/* vertical: 再生エリアの右に並べ、その高さの中だけでスクロールさせる */}
+              <div
+                className={
+                  layout === 'vertical' ? 'absolute inset-y-0 right-0 w-1/2 pl-2 overflow-auto' : undefined
+                }
+                data-testid="media-extras"
+              >
               {screenTextApi && mediaType === 'video' && (
                 <ScreenTextPanel
                   view={screenText.view}
@@ -889,6 +900,7 @@ export function ReviewPage({
                   </div>
                 </details>
               )}
+              </div>
             </div>
           </div>
         )}
@@ -899,7 +911,7 @@ export function ReviewPage({
             showMediaPlayer
               ? layout === 'horizontal'
                 ? 'w-1/2'
-                : 'flex-1'
+                : 'flex-1 min-h-0'
               : 'w-full'
           } overflow-hidden flex flex-col`}
           data-scroll-container

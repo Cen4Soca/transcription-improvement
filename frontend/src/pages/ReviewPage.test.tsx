@@ -506,6 +506,25 @@ describe('ReviewPage - 画面内テキストパネル', () => {
   });
 });
 
+describe('ReviewPage - 上下分割レイアウト', () => {
+  it('画面内テキストと用語候補を再生エリアの右に並べ、文字起こしの領域を押し出さない', () => {
+    renderReviewPage({ mediaUrl: 'https://example.com/v.mp4', mediaType: 'video' });
+    fireEvent.click(screen.getByRole('button', { name: i18n.t('review:page.switchToVerticalLayoutAriaLabel') }));
+    const mediaPanel = screen.getByLabelText(i18n.t('review:page.mediaPanelAriaLabel'));
+    // 画面内テキストや用語候補で伸びても、パネル内でスクロールする
+    expect(mediaPanel).toHaveClass('shrink-0');
+    // 再生エリアの右に並べ、その高さの中だけでスクロールする（パネルの高さを伸ばさない）
+    expect(screen.getByTestId('media-extras')).toHaveClass('absolute', 'inset-y-0', 'right-0', 'w-1/2', 'overflow-auto');
+    const transcriptionPanel = screen.getByLabelText(i18n.t('review:page.transcriptionPanelAriaLabel'));
+    expect(transcriptionPanel).toHaveClass('flex-1', 'min-h-0');
+  });
+
+  it('左右分割では、追加領域は独自にスクロールしない', () => {
+    renderReviewPage({ mediaUrl: 'https://example.com/v.mp4', mediaType: 'video' });
+    expect(screen.getByTestId('media-extras')).not.toHaveClass('overflow-auto');
+  });
+});
+
 describe('ReviewPage - 用語候補パネル', () => {
   const termsTitle = () => i18n.t('glossary:terms.title');
   const makeGlossaryApi = () =>
