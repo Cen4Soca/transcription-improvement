@@ -26,7 +26,11 @@ function maskAssetHashes(value: unknown): unknown {
   }
   if (value !== null && typeof value === 'object') {
     return Object.fromEntries(
-      Object.entries(value as Record<string, unknown>).map(([k, v]) => [k, maskAssetHashes(v)]),
+      Object.entries(value as Record<string, unknown>).map(([k, v]) => [
+        k,
+        // DeployedAt is a per-deploy timestamp (forces the distribution handler to re-run)
+        k === 'DeployedAt' ? '<deployed-at>' : maskAssetHashes(v),
+      ]),
     );
   }
   return value;

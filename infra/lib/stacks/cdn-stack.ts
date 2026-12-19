@@ -366,6 +366,10 @@ exports.handler = async (event, context) => {
             MediaOacId: importedMediaOac.originAccessControlId,
             FunctionArn: spaRewriteFunction.functionArn,
             Version: '4',
+            // The shared (GenU) distribution is overwritten by its own CloudFormation updates,
+            // which drops the origins/behaviors added here. Changing this value on every deploy
+            // re-runs the (idempotent) handler so they are restored by each deploy of this stack.
+            DeployedAt: Date.now().toString(),
           },
         });
 

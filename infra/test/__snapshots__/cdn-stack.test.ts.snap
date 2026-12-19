@@ -627,6 +627,7 @@ exports.handler = async (event, context) => {
       "Properties": {
         "BasePath": "review-app",
         "BucketDomainName": "transcription-review-data-123456789012.s3.ap-northeast-1.amazonaws.com",
+        "DeployedAt": "<deployed-at>",
         "DistributionId": "E1234567890ABC",
         "FunctionArn": {
           "Fn::GetAtt": [
