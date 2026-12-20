@@ -3,6 +3,8 @@ import { createRoot } from 'react-dom/client'
 import './index.css'
 import './i18n'
 import { Amplify } from 'aws-amplify'
+import { cognitoUserPoolsTokenProvider } from 'aws-amplify/auth/cognito'
+import { InMemoryKeyValueStorage } from './services/cognito-auth-provider'
 
 /**
  * ランタイム設定を読み込み、Amplify を初期化してからアプリを起動する。
@@ -40,6 +42,11 @@ async function bootstrap() {
       },
     },
   })
+
+  // JWT / RefreshToken をメモリのみに保持し、localStorage 等へ永続化しない（Requirement 14.19）。
+  // 認証 API が最初に呼ばれる前（App の描画前）に設定する必要がある。
+  // ページリロード時は再ログインが必要になる。
+  cognitoUserPoolsTokenProvider.setKeyValueStorage(new InMemoryKeyValueStorage())
 
   // Dynamic import to ensure Amplify is configured before React renders
   const { default: App } = await import('./App.tsx')

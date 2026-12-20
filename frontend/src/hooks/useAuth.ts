@@ -137,7 +137,7 @@ export function useAuth(): AuthState {
     isAuthenticated,
     isLoading,
     error,
-    signIn: async () => { /* handled by signInWithRedirect in AuthGate */ },
+    signIn: async () => { /* handled by LoginForm, which calls Amplify signIn (SRP) directly */ },
     signOut: handleSignOut,
     getToken,
     refreshUser: checkAuth,
