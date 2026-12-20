@@ -1528,10 +1528,11 @@ function AuthGate() {
   const [authCompleted, setAuthCompleted] = useState(false);
 
   // LoginForm で認証成功時に呼ばれるコールバック
+  // トークンはメモリのみに保持される（Requirement 14.19）ため、ここでページをリロードしてはならない。
+  // リロードするとトークンが失われ、ログイン直後にログイン画面へ戻ってしまう。
   const handleAuthenticated = useCallback(() => {
     setAuthCompleted(true);
     // useAuth の Hub listener が signedIn イベントを受信して状態を更新する
-    window.location.reload();
   }, []);
 
   if (isLoading) {
