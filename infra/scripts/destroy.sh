@@ -21,8 +21,8 @@
 #   - Deletes CloudFrontWafStack in us-east-1 (CLOUDFRONT-scope WAF) in addition to the
 #     ap-northeast-1 stacks, plus solution-owned residue cdk destroy leaves behind:
 #     SSM parameters (/transcription-review/*), auto-generated Lambda log groups, and
-#     Transcribe custom language models (GenU does not create custom language models,
-#     so every model is treated as solution-owned).
+#     Transcribe custom language models (only models trained from this solution's Data
+#     bucket training-data/ prefix; other models in the account are never touched).
 #   - In prod, KMS/DynamoDB/S3/Cognito use RETAIN, so after cdk destroy they are cleaned
 #     up explicitly (KMS via schedule-key-deletion with the 7-day minimum). Imported
 #     Cognito pools (cdk.json cognitoUserPoolId set) are retained, not deleted.
@@ -275,7 +275,8 @@ dry_run() {
     echo "      /aws/lambda/transcription-review-"
     echo "      /aws/lambda/${ENV_NAME}-ApiStack-"
     echo "      /aws/lambda/${ENV_NAME}-CdnStack-"
-    echo "    Transcribe custom language models: ALL models in ${REGION} (GenU does not create any)"
+    echo "    Transcribe custom language models in ${REGION} trained from:"
+    echo "      s3://transcription-review-data-${ACCOUNT_ID}/training-data/ (other models are NOT touched)"
     echo ""
 
     if [[ "$ENV_NAME" == "prod" ]]; then
@@ -463,30 +464,65 @@ delete_log_groups() {
   fi
 }
 
-# Delete Transcribe custom language models (CloudFormation-unmanaged).
-# Per confirmed assumption, the co-located GenU solution does not create custom language
-# models, so every model in the account is solution-owned and deleted (no prefix filter).
-# Region is ap-northeast-1. Training data lives in the Data bucket and is removed by
+# Print the names of Transcribe custom language models owned by this solution.
+# Ownership marker: language-model-service.ts always creates a model with
+# InputDataConfig.S3Uri = s3://transcription-review-data-<account>/training-data/<name>/training.txt.
+# Models created by anything else in the account (any other S3 location) never match.
+# Exits non-zero when ACCOUNT_ID is unknown or the Transcribe API call fails, so callers
+# can tell "none owned" apart from "could not list".
+list_owned_language_models() {
+  if [[ -z "$ACCOUNT_ID" ]]; then
+    return 1
+  fi
+  local prefix="s3://transcription-review-data-${ACCOUNT_ID}/training-data/"
+  aws transcribe list-language-models --region "$REGION" \
+    --query "Models[?starts_with(not_null(InputDataConfig.S3Uri, ''), '${prefix}')].ModelName" \
+    --output text 2>/dev/null
+}
+
+# Delete Transcribe custom language models owned by this solution (CloudFormation-unmanaged).
+# Only models whose training data lives under this solution's Data bucket training-data/
+# prefix are deleted (see list_owned_language_models); other models in the account are
+# left alone. Region is ap-northeast-1. Training data in the Data bucket is removed by
 # empty_buckets, so no extra cleanup is required here.
 delete_language_models() {
-  log_info "Deleting Transcribe custom language models (${REGION})..."
+  log_info "Deleting Transcribe custom language models owned by this solution (${REGION})..."
 
   local models
-  models=$(aws transcribe list-language-models --region "$REGION" \
-    --query 'Models[].ModelName' --output text 2>/dev/null || echo "")
+  if ! models=$(list_owned_language_models); then
+    log_warn "Could not list Transcribe language models; skipping. Delete them manually if any remain."
+    print_language_model_rerun_hint
+    return
+  fi
   if [[ -z "$models" || "$models" == "None" ]]; then
-    log_info "No Transcribe custom language models found (skipping)."
+    log_info "No solution-owned Transcribe custom language models found (skipping)."
     return
   fi
 
-  local model
+  local model failed=0
   for model in $models; do
     if aws transcribe delete-language-model --model-name "$model" --region "$REGION" >/dev/null 2>&1; then
       log_success "Deleted Transcribe language model: ${model}"
     else
       log_warn "Failed to delete Transcribe language model: ${model}"
+      failed=$((failed + 1))
     fi
   done
+
+  if [[ "$failed" -gt 0 ]]; then
+    log_warn "${failed} language model(s) were not deleted (a model still training cannot be deleted)."
+    print_language_model_rerun_hint
+  fi
+}
+
+# Print the command to re-run only the language model cleanup. Naming FoundationStack
+# alone avoids running cdk destroy again against stacks that are already deleted, while
+# still triggering the post-destroy cleanup (language models / SSM / log groups).
+print_language_model_rerun_hint() {
+  log_info "Re-run after the models finish training (check ModelStatus is not IN_PROGRESS):"
+  echo ""
+  echo "  ./scripts/destroy.sh --execute --env ${ENV_NAME} FoundationStack"
+  echo ""
 }
 
 # Clean up prod RETAIN resources after cdk destroy. In prod, foundation-stack.ts applies
@@ -776,9 +812,9 @@ execute_destroy() {
 
     # Transcribe language models (ap-northeast-1)
     local lm_left
-    lm_left=$(aws transcribe list-language-models --region "$REGION" \
-      --query 'Models[].ModelName' --output text 2>/dev/null || echo "")
-    if [[ -n "$lm_left" && "$lm_left" != "None" ]]; then
+    if ! lm_left=$(list_owned_language_models); then
+      log_warn "Could not verify residual Transcribe language models (${REGION})"
+    elif [[ -n "$lm_left" && "$lm_left" != "None" ]]; then
       log_warn "Residual Transcribe language models (${REGION}): ${lm_left}"
     else
       log_success "No residual Transcribe language models (${REGION})"
