@@ -22,8 +22,8 @@ export interface BedrockComprehendProps {
    * data-residency policy.
    */
   bedrockModelId: string;
-  /** AWS region for Comprehend and bare-model-ID ARNs (default: ap-northeast-1) */
-  region?: string;
+  /** AWS region for Comprehend and bare-model-ID ARNs (required; no implicit default) */
+  region: string;
   /** AWS account ID for constructing ARNs */
   accountId: string;
 }
@@ -127,8 +127,7 @@ export class BedrockComprehend extends Construct {
   constructor(scope: Construct, id: string, props: BedrockComprehendProps) {
     super(scope, id);
 
-    const region = props.region ?? 'ap-northeast-1';
-    const { accountId, bedrockModelId } = props;
+    const { accountId, bedrockModelId, region } = props;
 
     // Bedrock InvokeModel permission.
     //
