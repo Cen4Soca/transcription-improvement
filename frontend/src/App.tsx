@@ -439,6 +439,7 @@ function ReviewPageWrapper({ getToken, userRole }: { getToken: () => Promise<str
   // サーバーから取得した素の Segment（Correction 適用前）
   const [baseSegments, setBaseSegments] = useState<Segment[]>([]);
   const [mediaUrl, setMediaUrl] = useState<string | null>(null);
+  const [mediaUrlExpiresAt, setMediaUrlExpiresAt] = useState<string | undefined>();
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<{ message: string } | null>(null);
   const [sessionName, setSessionName] = useState<string | undefined>();
@@ -540,6 +541,7 @@ function ReviewPageWrapper({ getToken, userRole }: { getToken: () => Promise<str
         if (!cancelled) {
           if (mediaUrlResult.ok) {
             setMediaUrl(mediaUrlResult.value.data.url);
+            setMediaUrlExpiresAt(mediaUrlResult.value.data.expiresAt);
             setMediaUnavailableReason(null);
           } else {
             // 403/404 等でURL取得に失敗した場合、理由を校閲画面に表示する（無音で握りつぶさない）
@@ -766,10 +768,22 @@ function ReviewPageWrapper({ getToken, userRole }: { getToken: () => Promise<str
     [apis, sessionId]
   );
 
+  // 署名付きURL（有効期限5分）を再取得する。state は更新せず、URL の差し替えは MediaPlayer が行う。
+  // 失敗時は null を返し、呼び出し側で扱う。
+  const handleRefreshMediaUrl = useCallback(async (): Promise<{ url: string; expiresAt: string } | null> => {
+    if (!sessionId) return null;
+    const result = await apis.session.getMediaUrl(sessionId);
+    if (!result.ok) return null;
+    const { url, expiresAt } = result.value.data;
+    return { url, expiresAt };
+  }, [apis, sessionId]);
+
   return (
     <ReviewPage
       segments={segments}
       mediaUrl={mediaUrl}
+      mediaUrlExpiresAt={mediaUrlExpiresAt}
+      onRefreshMediaUrl={handleRefreshMediaUrl}
       mediaType={mediaType}
       isLoading={isLoading}
       error={error}

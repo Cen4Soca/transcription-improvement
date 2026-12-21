@@ -565,3 +565,29 @@ describe('ReviewPage - 用語候補パネル', () => {
     expect(screen.queryByText(termsTitle(), { selector: 'summary' })).not.toBeInTheDocument();
   });
 });
+
+describe('ReviewPage - 初回メディアURL取得失敗・メディア削除済みの表示 (保全)', () => {
+  it('mediaUnavailableReason があれば理由を alert で表示し、プレイヤーは表示しない', async () => {
+    const reason = t('mediaUrlError.forbidden');
+    const { container } = renderReviewPage({ mediaUrl: null, mediaUnavailableReason: reason });
+    expect(screen.getByRole('alert')).toHaveTextContent(reason);
+    expect(await axe(container)).toHaveNoViolations();
+  });
+
+  it('404 相当の理由も alert で表示される', () => {
+    const reason = t('mediaUrlError.notFound');
+    renderReviewPage({ mediaUrl: null, mediaUnavailableReason: reason });
+    expect(screen.getByRole('alert')).toHaveTextContent(reason);
+  });
+
+  it('メディア削除済みのときは削除済み通知を表示し、取得失敗の理由は表示しない', async () => {
+    const { container } = renderReviewPage({
+      mediaUrl: null,
+      isMediaDeleted: true,
+      mediaUnavailableReason: t('mediaUrlError.notFound'),
+    });
+    expect(screen.getByText(t('page.mediaDeletedNotice'))).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(await axe(container)).toHaveNoViolations();
+  });
+});

@@ -54,6 +54,8 @@ export type FetchSuggestions = (
 export interface ReviewPageProps {
   segments: Segment[];
   mediaUrl: string | null;
+  /** Expiry (ISO 8601) of the signed media URL; used by MediaPlayer to refresh the URL before it expires */
+  mediaUrlExpiresAt?: string | null;
   mediaType?: 'audio' | 'video';
   error?: { message: string } | null;
   isLoading?: boolean;
@@ -83,6 +85,8 @@ export interface ReviewPageProps {
   isMediaDeleted?: boolean;
   /** メディアURL取得に失敗した理由（403/404 など）。設定時はユーザー向けに表示する */
   mediaUnavailableReason?: string | null;
+  /** 署名付きURLの先回り更新・失効時に新しいURLと有効期限を取得するコールバック（取得できなければ null） */
+  onRefreshMediaUrl?: () => Promise<{ url: string; expiresAt: string } | null>;
   onMediaDeleted?: () => void;
   onTranscriptionDeleted?: () => void;
   /** セッション名の変更コールバック（成功で null, 失敗で AppError）。指定時のみ編集 UI を表示する */
@@ -128,6 +132,7 @@ function generateCorrectionId(): string {
 export function ReviewPage({
   segments,
   mediaUrl,
+  mediaUrlExpiresAt,
   mediaType,
   error,
   isLoading = false,
@@ -148,6 +153,7 @@ export function ReviewPage({
   displayCorrections,
   isMediaDeleted = false,
   mediaUnavailableReason,
+  onRefreshMediaUrl,
   onMediaDeleted,
   onTranscriptionDeleted,
   onRenameSession,
@@ -854,9 +860,11 @@ export function ReviewPage({
               <div className={layout === 'vertical' ? 'w-1/2 pr-2 [&_video]:max-h-40' : undefined}>
                 <MediaPlayer
                   mediaUrl={mediaUrl}
+                  mediaUrlExpiresAt={mediaUrlExpiresAt}
                   mediaType={mediaType}
                   onTimeUpdate={handleTimeUpdate}
                   onError={handleMediaError}
+                  onRefreshUrl={onRefreshMediaUrl}
                   seekTo={seekTo}
                   playToggleSignal={playToggleSignal}
                 />
