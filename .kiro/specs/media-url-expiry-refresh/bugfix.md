@@ -21,6 +21,8 @@
 1.2 WHEN 署名付きURLの失効により読み込みエラーが発生する THEN the system はURLを再取得せずにエラー状態に固定し、校閲画面を開き直すまで復旧しない
 
 1.3 WHEN 署名付きURLの有効期限が近づく THEN the system はURLを更新せず、期限切れの発生を事前に防げない
+1.4 WHEN 再生中にセグメントをクリックして新しいURLへ差し替えた後、`play()` がブラウザの自動再生制限で拒否される THEN the system は再生中の表示のまま再生ボタンが `pause()` だけを呼び、ユーザーが再生を再開できない
+1.5 WHEN 残り10秒以下で保持URLがない状態でセグメントをクリックする THEN the system は `seekTo` が直後に `null` へ戻ることでシーク要求を古いものと判定し、URLの差し替えもシークも行わない
 
 ### Expected Behavior (Correct)
 
@@ -45,6 +47,10 @@
 2.9 IF URLの再取得に失敗した、または再取得したURLでも読み込みエラーになった THEN the system SHALL 読み込みエラーを表示し、再取得を繰り返さない
 
 2.10 WHEN メディアのメタデータが正常に読み込まれた THEN the system SHALL エラー時再取得の試行回数をリセットし、次のエラーで再び1回再取得できるようにする
+2.11 WHEN URLの差し替えによりメディア要素が読み込み直される（`emptied`）、または `play()` が拒否される THEN the system SHALL 再生状態の表示を一時停止に戻し、再生ボタンで再生を再開できるようにする
+2.12 WHEN 再生ボタンまたは Space キーで再生を切り替える THEN the system SHALL 画面側の状態ではなくメディア要素の実際の状態（`paused`）に基づいて再生または一時停止する
+2.13 WHEN `seekTo` が `null` に戻る THEN the system SHALL 進行中のシーク要求を無効にせず、取得後の差し替えとシークを完了させる
+2.14 WHEN URLの差し替え後に再生位置の復元（`loadedmetadata`）が完了し、その時点でメディアが一時停止中で、かつ先回り取得したURLを保持している THEN the system SHALL 次の再生・一時停止を待たずに、位置と再生速度を保って保持URLへ差し替える
 
 ### Unchanged Behavior (Regression Prevention)
 

@@ -347,6 +347,146 @@
         "chatSessionId": "sess_b40e377e-21eb-49e0-a2ea-04cb4b1f70c3",
         "timestamp": 1797868401879
       }
+    ],
+    "9.1 `MediaPlayer.test.tsx` に探索テストを追加する": [
+      {
+        "executionId": "a81bc0bb-fb5e-40d3-9005-a035f7e04835",
+        "chatSessionId": "sess_b40e377e-21eb-49e0-a2ea-04cb4b1f70c3",
+        "timestamp": 1797925304521
+      },
+      {
+        "executionId": "a81bc0bb-fb5e-40d3-9005-a035f7e04835",
+        "chatSessionId": "sess_b40e377e-21eb-49e0-a2ea-04cb4b1f70c3",
+        "timestamp": 1797925317649
+      },
+      {
+        "executionId": "a81bc0bb-fb5e-40d3-9005-a035f7e04835",
+        "chatSessionId": "sess_b40e377e-21eb-49e0-a2ea-04cb4b1f70c3",
+        "timestamp": 1797925402605
+      }
+    ],
+    "10.1 再生状態をメディア要素の実際の状態に合わせる": [
+      {
+        "executionId": "a81bc0bb-fb5e-40d3-9005-a035f7e04835",
+        "chatSessionId": "sess_b40e377e-21eb-49e0-a2ea-04cb4b1f70c3",
+        "timestamp": 1797925304553
+      },
+      {
+        "executionId": "a81bc0bb-fb5e-40d3-9005-a035f7e04835",
+        "chatSessionId": "sess_b40e377e-21eb-49e0-a2ea-04cb4b1f70c3",
+        "timestamp": 1797925414425
+      },
+      {
+        "executionId": "a81bc0bb-fb5e-40d3-9005-a035f7e04835",
+        "chatSessionId": "sess_b40e377e-21eb-49e0-a2ea-04cb4b1f70c3",
+        "timestamp": 1797925521953
+      }
+    ],
+    "10.2 `seekTo` が `null` に戻ってもシーク要求を無効にしない": [
+      {
+        "executionId": "a81bc0bb-fb5e-40d3-9005-a035f7e04835",
+        "chatSessionId": "sess_b40e377e-21eb-49e0-a2ea-04cb4b1f70c3",
+        "timestamp": 1797925304608
+      },
+      {
+        "executionId": "a81bc0bb-fb5e-40d3-9005-a035f7e04835",
+        "chatSessionId": "sess_b40e377e-21eb-49e0-a2ea-04cb4b1f70c3",
+        "timestamp": 1797925535237
+      },
+      {
+        "executionId": "a81bc0bb-fb5e-40d3-9005-a035f7e04835",
+        "chatSessionId": "sess_b40e377e-21eb-49e0-a2ea-04cb4b1f70c3",
+        "timestamp": 1797925580499
+      }
+    ],
+    "11. チェックポイント: 回帰テストを実行する": [
+      {
+        "executionId": "a81bc0bb-fb5e-40d3-9005-a035f7e04835",
+        "chatSessionId": "sess_b40e377e-21eb-49e0-a2ea-04cb4b1f70c3",
+        "timestamp": 1797925304632
+      },
+      {
+        "executionId": "a81bc0bb-fb5e-40d3-9005-a035f7e04835",
+        "chatSessionId": "sess_b40e377e-21eb-49e0-a2ea-04cb4b1f70c3",
+        "timestamp": 1797925591776
+      },
+      {
+        "executionId": "a81bc0bb-fb5e-40d3-9005-a035f7e04835",
+        "chatSessionId": "sess_b40e377e-21eb-49e0-a2ea-04cb4b1f70c3",
+        "timestamp": 1797925675852
+      }
+    ],
+    "9. 実環境で見つかった再生不能の不具合を再現するテストを書く（修正前のコードで失敗することを確認する）": [
+      {
+        "executionId": "a81bc0bb-fb5e-40d3-9005-a035f7e04835",
+        "chatSessionId": "sess_b40e377e-21eb-49e0-a2ea-04cb4b1f70c3",
+        "timestamp": 1797925402696
+      }
+    ],
+    "10. `MediaPlayer.tsx` の再生状態とシーク要求の扱いを修正する": [
+      {
+        "executionId": "a81bc0bb-fb5e-40d3-9005-a035f7e04835",
+        "chatSessionId": "sess_b40e377e-21eb-49e0-a2ea-04cb4b1f70c3",
+        "timestamp": 1797925580522
+      }
+    ],
+    "12.1 `MediaPlayer.test.tsx` に探索テストを追加する": [
+      {
+        "executionId": "0b216274-82d3-4050-a0a8-b769ea36ef49",
+        "chatSessionId": "sess_b40e377e-21eb-49e0-a2ea-04cb4b1f70c3",
+        "timestamp": 1797928150740
+      },
+      {
+        "executionId": "0b216274-82d3-4050-a0a8-b769ea36ef49",
+        "chatSessionId": "sess_b40e377e-21eb-49e0-a2ea-04cb4b1f70c3",
+        "timestamp": 1797928164598
+      },
+      {
+        "executionId": "0b216274-82d3-4050-a0a8-b769ea36ef49",
+        "chatSessionId": "sess_b40e377e-21eb-49e0-a2ea-04cb4b1f70c3",
+        "timestamp": 1797928221381
+      }
+    ],
+    "12.2 `handleLoadedMetadata` の復元後に `swapIfIdle` を再評価する": [
+      {
+        "executionId": "0b216274-82d3-4050-a0a8-b769ea36ef49",
+        "chatSessionId": "sess_b40e377e-21eb-49e0-a2ea-04cb4b1f70c3",
+        "timestamp": 1797928150769
+      },
+      {
+        "executionId": "0b216274-82d3-4050-a0a8-b769ea36ef49",
+        "chatSessionId": "sess_b40e377e-21eb-49e0-a2ea-04cb4b1f70c3",
+        "timestamp": 1797928233076
+      },
+      {
+        "executionId": "0b216274-82d3-4050-a0a8-b769ea36ef49",
+        "chatSessionId": "sess_b40e377e-21eb-49e0-a2ea-04cb4b1f70c3",
+        "timestamp": 1797928273160
+      }
+    ],
+    "12.3 チェックポイント: `cd frontend && npx tsc --noEmit -p tsconfig.app.json`、eslint 対象ファイル、`npx vitest --run` を実行する": [
+      {
+        "executionId": "0b216274-82d3-4050-a0a8-b769ea36ef49",
+        "chatSessionId": "sess_b40e377e-21eb-49e0-a2ea-04cb4b1f70c3",
+        "timestamp": 1797928150825
+      },
+      {
+        "executionId": "0b216274-82d3-4050-a0a8-b769ea36ef49",
+        "chatSessionId": "sess_b40e377e-21eb-49e0-a2ea-04cb4b1f70c3",
+        "timestamp": 1797928282493
+      },
+      {
+        "executionId": "0b216274-82d3-4050-a0a8-b769ea36ef49",
+        "chatSessionId": "sess_b40e377e-21eb-49e0-a2ea-04cb4b1f70c3",
+        "timestamp": 1797928339720
+      }
+    ],
+    "12. 復元待ち中に保持したURLが適用されない問題を修正する": [
+      {
+        "executionId": "0b216274-82d3-4050-a0a8-b769ea36ef49",
+        "chatSessionId": "sess_b40e377e-21eb-49e0-a2ea-04cb4b1f70c3",
+        "timestamp": 1797928339781
+      }
     ]
   }
 }

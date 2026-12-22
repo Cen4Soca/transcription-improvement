@@ -115,6 +115,42 @@
   - 問題があればユーザーに確認する
   - _Requirements: 3.1, 3.2, 3.3, 3.4, 3.5_
 
+- [x] 9. 実環境で見つかった再生不能の不具合を再現するテストを書く（修正前のコードで失敗することを確認する）
+  - [x] 9.1 `MediaPlayer.test.tsx` に探索テストを追加する
+    - 再生中に差し替えた後 `play()` が reject されると、再生ボタンの表示が「再生」に戻り、押すと `play()` が呼ばれる（修正前は失敗する）
+    - `pause` イベントなしで要素が停止した状態（`emptied` のみ発火）でも、再生ボタンで `play()` が呼ばれる（修正前は失敗する）
+    - 保持URLなし・残り10秒以下で `seekTo` を値にした直後に `null` へ戻しても、取得後に差し替えとシークが行われる（修正前は失敗する）
+    - _Requirements: 1.4, 1.5, 2.11, 2.12, 2.13_
+
+- [x] 10. `MediaPlayer.tsx` の再生状態とシーク要求の扱いを修正する
+  - [x] 10.1 再生状態をメディア要素の実際の状態に合わせる
+    - `togglePlayPause` は `el.paused` で判定する
+    - `emptied` イベントで `isPlaying` を false にし `onPlayStateChange(false)` を通知する
+    - `loadedmetadata` での再開時に `play()` が reject されたら `isPlaying` を false にする
+    - ボタン操作の `play()` の reject も握りつぶして状態を一時停止に保つ
+    - _Requirements: 2.11, 2.12_
+  - [x] 10.2 `seekTo` が `null` に戻ってもシーク要求を無効にしない
+    - シークのトークンは `seekTo` が数値のときだけ進める
+    - _Requirements: 2.13_
+
+- [x] 11. チェックポイント: 回帰テストを実行する
+  - タスク9.1の探索テストが通ることを確認する
+  - `cd frontend && npx tsc --noEmit -p tsconfig.app.json`、`npx eslint` 対象ファイル、`npx vitest --run` を実行する
+  - _Requirements: 2.11, 2.12, 2.13, 3.3_
+
+- [x] 12. 復元待ち中に保持したURLが適用されない問題を修正する
+  - [x] 12.1 `MediaPlayer.test.tsx` に探索テストを追加する
+    - URL差し替え直後（`loadedmetadata` 前）に先回り取得が完了し、`loadedmetadata` 後も一時停止のままのとき、保持URLへ差し替わる（修正前は失敗する）
+    - `play()` が拒否されて一時停止のままになった場合も同様に差し替わる
+    - 復元後に再生中なら差し替わらない（2.5 の保全）
+    - _Requirements: 2.5, 2.14_
+  - [x] 12.2 `handleLoadedMetadata` の復元後に `swapIfIdle` を再評価する
+    - `resumeRef` をクリアした後に `swapIfIdle()` を呼ぶ。`play()` の拒否時（catch）にも再評価する
+    - 差し替えの連鎖で再生位置が失われないこと
+    - _Requirements: 2.14_
+  - [x] 12.3 チェックポイント: `cd frontend && npx tsc --noEmit -p tsconfig.app.json`、eslint 対象ファイル、`npx vitest --run` を実行する
+    - _Requirements: 2.5, 2.14, 3.3_
+
 ## Notes
 
 - `*` 付きのタスクはオプションです。プロパティテストは設計の Property 1〜4 と1対1に対応します。

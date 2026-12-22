@@ -133,7 +133,10 @@ export function MediaPlayer({
 
   // 一時停止中に保持URLがあれば、位置・再生速度を保って差し替える。
   // 再生状態は state ではなく要素の実際の状態（el.paused）で判定する。
+  const seekRefreshCountRef = useRef(0);
   const swapIfIdle = useCallback(() => {
+    // シーク起因の取得中、または差し替え後の復元待ち（loadedmetadata 前）は、位置を失わないよう差し替えない
+    if (seekRefreshCountRef.current > 0 || resumeRef.current) return;
     const el = mediaRef.current;
     const pending = pendingRef.current;
     const isPlayingNow = el ? !el.paused : false;
@@ -248,8 +251,9 @@ export function MediaPlayer({
   const seekTokenRef = useRef(0);
 
   useEffect(() => {
-    const token = ++seekTokenRef.current;
+    // seekTo が null に戻っても進行中のシーク要求を無効にしない（トークンは実際にシークを開始するときだけ進める）
     if (seekTo == null || !mediaRef.current || hasError) return;
+    const token = ++seekTokenRef.current;
     const target = seekTo;
     const { activeExpiresAt: expiresAt } = seekContextRef.current;
 
@@ -270,12 +274,15 @@ export function MediaPlayer({
       return;
     }
     if (action === 'refresh-then-swap') {
+      seekRefreshCountRef.current += 1;
       void (async () => {
         let result: { url: string; expiresAt: string } | null = null;
         try {
           result = (await onRefreshUrlRef.current?.()) ?? null;
         } catch {
           result = null;
+        } finally {
+          seekRefreshCountRef.current -= 1;
         }
         if (token !== seekTokenRef.current) return; // 後続のシークに置き換えられた
         if (result) {
@@ -304,6 +311,18 @@ export function MediaPlayer({
     }
   }, [onTimeUpdate]);
 
+  // 再生状態の表示用 state を更新し、変化があるときだけ通知する
+  const isPlayingRef = useRef(false);
+  const setIsPlayingSynced = useCallback(
+    (value: boolean) => {
+      const changed = isPlayingRef.current !== value;
+      isPlayingRef.current = value;
+      setIsPlaying(value);
+      if (changed) onPlayStateChange?.(value);
+    },
+    [onPlayStateChange],
+  );
+
   const handleLoadedMetadata = useCallback(() => {
     const el = mediaRef.current;
     if (!el) return;
@@ -316,24 +335,37 @@ export function MediaPlayer({
       el.currentTime = resume.time;
       el.playbackRate = resume.playbackRate;
       if (resume.wasPlaying) {
-        void el.play().catch(() => {
-          // 自動再生がブロックされた場合は一時停止状態のままにする
+        // 自動再生がブロックされた場合は一時停止状態のままにする
+        // 失敗時は一時停止に戻した後で、保持URLの差し替えを再評価する
+        void Promise.resolve(el.play()).catch(() => {
+          setIsPlayingSynced(false);
+          onPrefetchedRef.current();
         });
+      } else {
+        // 復元後に一時停止中で保持URLがあれば、次の操作を待たずに差し替える
+        onPrefetchedRef.current();
       }
     }
-  }, []);
+  }, [setIsPlayingSynced]);
 
   const handlePlay = useCallback(() => {
+    isPlayingRef.current = true;
     setIsPlaying(true);
     onPlayStateChange?.(true);
   }, [onPlayStateChange]);
 
   const handlePause = useCallback(() => {
+    isPlayingRef.current = false;
     setIsPlaying(false);
     onPlayStateChange?.(false);
     // 再生中に溜まった保持URLを、一時停止（メディア終端を含む）のタイミングで適用する
     swapIfIdle();
   }, [onPlayStateChange, swapIfIdle]);
+
+  // pause イベントなしで要素が停止した場合（ソース差し替え等）も表示を実状態に合わせる
+  const handleEmptied = useCallback(() => {
+    setIsPlayingSynced(false);
+  }, [setIsPlayingSynced]);
 
   const failWithError = useCallback(() => {
     setHasError(true);
@@ -384,13 +416,18 @@ export function MediaPlayer({
   }, [onRefreshUrl, captureResume, applyUrl, failWithError]);
 
   const togglePlayPause = useCallback(() => {
-    if (!mediaRef.current || hasError) return;
-    if (isPlaying) {
-      mediaRef.current.pause();
+    const el = mediaRef.current;
+    if (!el || hasError) return;
+    // state ではなく要素の実際の状態で判定する
+    if (el.paused) {
+      // play() が reject されても未処理 rejection にせず、一時停止状態のままにする
+      void Promise.resolve(el.play()).catch(() => {
+        setIsPlayingSynced(false);
+      });
     } else {
-      mediaRef.current.play();
+      el.pause();
     }
-  }, [isPlaying, hasError]);
+  }, [hasError, setIsPlayingSynced]);
 
   // 外部トグル要求（Space ショートカット）。playToggleSignal の変化で再生状態を切り替える。
   // 初期マウント時（undefined → 値なし）は何もしないよう、前回値と比較する。
@@ -457,6 +494,7 @@ export function MediaPlayer({
     onLoadedMetadata: handleLoadedMetadata,
     onPlay: handlePlay,
     onPause: handlePause,
+    onEmptied: handleEmptied,
     onError: handleMediaError,
     preload: 'metadata' as const,
     'aria-label': t('mediaPlayer.playerAriaLabel'),

@@ -485,6 +485,8 @@ describe('MediaPlayer: signed URL expiry (preservation)', () => {
 
     fireEvent.click(screen.getByRole('button', { name: tm('play') }));
     expect(HTMLMediaElement.prototype.play).toHaveBeenCalled();
+    // The element's real state decides the toggle (jsdom never updates `paused`)
+    Object.defineProperty(audio, 'paused', { value: false, writable: true, configurable: true });
     fireEvent.play(audio);
     expect(onPlayStateChange).toHaveBeenLastCalledWith(true);
 
@@ -542,6 +544,7 @@ describe('MediaPlayer: signed URL expiry (preservation)', () => {
 
     rerender(<MediaPlayer {...props} playToggleSignal={1} />);
     expect(play).toHaveBeenCalledTimes(1);
+    Object.defineProperty(audio, 'paused', { value: false, writable: true, configurable: true });
     fireEvent.play(audio);
 
     rerender(<MediaPlayer {...props} playToggleSignal={2} />);
@@ -973,6 +976,246 @@ describe('MediaPlayer: refresh on load error', () => {
     audio.currentTime = 0;
     fireEvent.loadedMetadata(audio);
     expect(audio.currentTime).toBe(30);
+    await expectNoViolations(container);
+  });
+});
+
+// --- 再生状態とシーク要求の扱い（bug condition exploration, Requirements 1.4, 1.5, 2.11〜2.13） ---
+describe('MediaPlayer: play state and seek request after URL swap (bug condition exploration)', () => {
+  const url = 'https://cdn.example.com/media/test.mp3';
+  const newUrl = 'https://cdn.example.com/media/test.mp3?sig=new';
+  type Refreshed = { url: string; expiresAt: string } | null;
+  const inSeconds = (s: number) => new Date(Date.now() + s * 1000).toISOString();
+  const freshResult = (): Refreshed => ({ url: newUrl, expiresAt: inSeconds(300) });
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.spyOn(HTMLMediaElement.prototype, 'load').mockImplementation(() => {});
+    vi.spyOn(HTMLMediaElement.prototype, 'play').mockImplementation(() => Promise.resolve());
+    vi.mocked(HTMLMediaElement.prototype.play).mockClear();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  const advance = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+  const getAudio = () => {
+    const audio = document.querySelector('audio')! as HTMLAudioElement;
+    Object.defineProperty(audio, 'currentTime', { value: 0, writable: true, configurable: true });
+    Object.defineProperty(audio, 'paused', { value: true, writable: true, configurable: true });
+    return audio;
+  };
+  const setPaused = (audio: HTMLAudioElement, paused: boolean) => {
+    Object.defineProperty(audio, 'paused', { value: paused, writable: true, configurable: true });
+  };
+  const ui = (
+    onRefreshUrl: () => Promise<Refreshed>,
+    seekTo: number | null,
+  ) => (
+    <MediaPlayer
+      mediaUrl={url}
+      mediaType="audio"
+      onRefreshUrl={onRefreshUrl}
+      mediaUrlExpiresAt={inSeconds(5)}
+      seekTo={seekTo}
+    />
+  );
+
+  it('returns to the play state and resumes via play() when play() is rejected after a swap (Requirements 1.4, 2.11)', async () => {
+    const onRefreshUrl = vi.fn<() => Promise<Refreshed>>().mockResolvedValue(freshResult());
+    const { rerender } = render(ui(onRefreshUrl, null));
+    const audio = getAudio();
+    // Playing
+    setPaused(audio, false);
+    fireEvent.play(audio);
+    expect(screen.getByRole('button', { name: tm('pause') })).toBeInTheDocument();
+
+    // Segment click swaps the URL while playing
+    rerender(ui(onRefreshUrl, 10));
+    await advance(0);
+    expect(audio).toHaveAttribute('src', newUrl);
+
+    // The browser stops on src change without a pause event; autoplay is then rejected
+    setPaused(audio, true);
+    vi.mocked(HTMLMediaElement.prototype.play).mockClear();
+    vi.mocked(HTMLMediaElement.prototype.play).mockImplementation(() =>
+      Promise.reject(new DOMException('blocked', 'NotAllowedError')),
+    );
+    fireEvent.loadedMetadata(audio);
+    await advance(0);
+    expect(HTMLMediaElement.prototype.play).toHaveBeenCalledTimes(1);
+
+    const button = screen.getByRole('button', { name: tm('play') });
+    vi.mocked(HTMLMediaElement.prototype.play).mockClear();
+    vi.mocked(HTMLMediaElement.prototype.play).mockImplementation(() => Promise.resolve());
+    fireEvent.click(button);
+    expect(HTMLMediaElement.prototype.play).toHaveBeenCalledTimes(1);
+  });
+
+  it('calls play() from the button when the element stopped with only an emptied event (Requirements 2.11, 2.12)', async () => {
+    render(<MediaPlayer mediaUrl={url} mediaType="audio" />);
+    const audio = getAudio();
+    setPaused(audio, false);
+    fireEvent.play(audio);
+    expect(screen.getByRole('button', { name: tm('pause') })).toBeInTheDocument();
+
+    // Element stopped by a reload: paused=true, no pause event
+    setPaused(audio, true);
+    fireEvent(audio, new Event('emptied'));
+
+    vi.mocked(HTMLMediaElement.prototype.play).mockClear();
+    vi.mocked(HTMLMediaElement.prototype.pause).mockClear();
+    // The label differs before/after the fix; the click target is the same toggle button
+    const toggle = screen.getAllByRole('button').find((b) =>
+      [tm('play'), tm('pause')].includes(b.getAttribute('aria-label') ?? ''),
+    )!;
+    fireEvent.click(toggle);
+    expect(HTMLMediaElement.prototype.play).toHaveBeenCalledTimes(1);
+    expect(HTMLMediaElement.prototype.pause).not.toHaveBeenCalled();
+  });
+
+  it('still swaps the URL and seeks when seekTo returns to null right after being set (Requirements 1.5, 2.13)', async () => {
+    const onRefreshUrl = vi.fn<() => Promise<Refreshed>>().mockResolvedValue(freshResult());
+    const { rerender } = render(ui(onRefreshUrl, null));
+    const audio = getAudio();
+
+    // Same tick: value, then null (as useMediaSync does with setTimeout 0)
+    rerender(ui(onRefreshUrl, 30));
+    rerender(ui(onRefreshUrl, null));
+    await advance(0);
+
+    expect(audio).toHaveAttribute('src', newUrl);
+    audio.currentTime = 0;
+    fireEvent.loadedMetadata(audio);
+    expect(audio.currentTime).toBe(30);
+  });
+});
+
+// --- 復元待ち中に保持したURLの適用（bug condition exploration, Requirements 2.5, 2.14） ---
+describe('MediaPlayer: held URL prefetched while waiting for metadata restore (bug condition exploration)', () => {
+  const url = 'https://cdn.example.com/media/test.mp3';
+  const seekUrl = 'https://cdn.example.com/media/test.mp3?sig=seek';
+  const heldUrl = 'https://cdn.example.com/media/test.mp3?sig=held';
+  type Refreshed = { url: string; expiresAt: string } | null;
+  const inSeconds = (s: number) => new Date(Date.now() + s * 1000).toISOString();
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.spyOn(HTMLMediaElement.prototype, 'load').mockImplementation(() => {});
+    vi.spyOn(HTMLMediaElement.prototype, 'play').mockImplementation(() => Promise.resolve());
+    vi.mocked(HTMLMediaElement.prototype.play).mockClear();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  const expectNoViolations = async (container: HTMLElement) => {
+    vi.useRealTimers();
+    expect(await axe(container)).toHaveNoViolations();
+  };
+  const advance = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+  const getAudio = () => {
+    const audio = document.querySelector('audio')! as HTMLAudioElement;
+    Object.defineProperty(audio, 'currentTime', { value: 0, writable: true, configurable: true });
+    Object.defineProperty(audio, 'paused', { value: true, writable: true, configurable: true });
+    return audio;
+  };
+  const setPaused = (audio: HTMLAudioElement, paused: boolean) => {
+    Object.defineProperty(audio, 'paused', { value: paused, writable: true, configurable: true });
+  };
+  const deferred = () => {
+    let resolve!: (v: Refreshed) => void;
+    const promise = new Promise<Refreshed>((r) => { resolve = r; });
+    return { promise, resolve };
+  };
+
+  /**
+   * Seek (<=10s remaining, no held URL) starts a synchronous fetch (#1) while the prefetch
+   * timer fires a second fetch (#2). #1 resolves first and swaps (resumeRef set);
+   * #2 resolves before loadedmetadata, so the held URL cannot be applied yet.
+   */
+  const setup = async (playingAtSeek: boolean) => {
+    const seekFetch = deferred();
+    const prefetch = deferred();
+    const onRefreshUrl = vi
+      .fn<() => Promise<Refreshed>>()
+      .mockReturnValueOnce(seekFetch.promise)
+      .mockReturnValueOnce(prefetch.promise)
+      .mockResolvedValue(null);
+    const props = { mediaUrl: url, mediaType: 'audio' as const, onRefreshUrl, mediaUrlExpiresAt: inSeconds(8) };
+    const view = render(<MediaPlayer {...props} seekTo={null} />);
+    const audio = getAudio();
+    fireEvent.click(screen.getByRole('button', { name: speedName(1.5) }));
+    setPaused(audio, !playingAtSeek);
+    if (playingAtSeek) fireEvent.play(audio);
+    view.rerender(<MediaPlayer {...props} seekTo={55} />);
+    await advance(0); // prefetch timer fires -> fetch #2 while #1 is still pending
+    expect(onRefreshUrl).toHaveBeenCalledTimes(2);
+    await act(async () => { seekFetch.resolve({ url: seekUrl, expiresAt: inSeconds(300) }); });
+    expect(audio).toHaveAttribute('src', seekUrl);
+    await act(async () => { prefetch.resolve({ url: heldUrl, expiresAt: inSeconds(600) }); });
+    // Still waiting for loadedmetadata: nothing applied yet
+    expect(audio).toHaveAttribute('src', seekUrl);
+    return { audio, container: view.container };
+  };
+
+  it('swaps to the held URL after restore when still paused (Requirements 2.5, 2.14)', async () => {
+    const { audio, container } = await setup(false);
+    // Reload resets position and speed
+    audio.currentTime = 0;
+    audio.playbackRate = 1;
+    fireEvent.loadedMetadata(audio);
+    expect(audio.currentTime).toBe(55);
+    expect(audio.playbackRate).toBe(1.5);
+    await advance(0);
+
+    expect(audio).toHaveAttribute('src', heldUrl);
+    // Position and speed survive the chained swap
+    audio.currentTime = 0;
+    audio.playbackRate = 1;
+    fireEvent.loadedMetadata(audio);
+    expect(audio.currentTime).toBe(55);
+    expect(audio.playbackRate).toBe(1.5);
+    await expectNoViolations(container);
+  });
+
+  it('swaps to the held URL when play() is rejected after restore (Requirements 2.5, 2.14)', async () => {
+    const { audio, container } = await setup(true);
+    // The browser stops on src change; autoplay is then rejected
+    setPaused(audio, true);
+    vi.mocked(HTMLMediaElement.prototype.play).mockImplementation(() =>
+      Promise.reject(new DOMException('blocked', 'NotAllowedError')),
+    );
+    audio.currentTime = 0;
+    audio.playbackRate = 1;
+    fireEvent.loadedMetadata(audio);
+    await advance(0);
+    expect(HTMLMediaElement.prototype.play).toHaveBeenCalledTimes(1);
+
+    expect(audio).toHaveAttribute('src', heldUrl);
+    audio.currentTime = 0;
+    audio.playbackRate = 1;
+    fireEvent.loadedMetadata(audio);
+    expect(audio.currentTime).toBe(55);
+    expect(audio.playbackRate).toBe(1.5);
+    await expectNoViolations(container);
+  });
+
+  it('keeps src while playing after restore (Requirement 2.5 preservation)', async () => {
+    const { audio, container } = await setup(true);
+    // play() succeeds: the element is playing after restore
+    vi.mocked(HTMLMediaElement.prototype.play).mockImplementation(() => {
+      setPaused(audio, false);
+      return Promise.resolve();
+    });
+    audio.currentTime = 0;
+    audio.playbackRate = 1;
+    fireEvent.loadedMetadata(audio);
+    await advance(0);
+
+    expect(HTMLMediaElement.prototype.play).toHaveBeenCalledTimes(1);
+    expect(audio.currentTime).toBe(55);
+    expect(audio).toHaveAttribute('src', seekUrl);
     await expectNoViolations(container);
   });
 });
