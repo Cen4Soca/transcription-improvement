@@ -124,7 +124,7 @@
     "reopenButton": "Reopen to in progress",
     "onlyCompleted": "Only completed sessions can be reopened.",
     "confirmAriaLabel": "Reopen confirmation",
-    "confirmMessage": "This will return the session to in progress. Confirmed results are preserved. Do you want to continue?",
+    "confirmMessage": "This will return the session to in progress. Confirmed results will be cleared so the segments can be reviewed again. Do you want to continue?",
     "execute": "Execute",
     "done": "Returned to in progress.",
     "failed": "Failed to reopen.",

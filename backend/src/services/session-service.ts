@@ -37,6 +37,7 @@ import {
   getReviewAssignment,
   getTeamAssignment,
 } from '../repositories/team-repository.js';
+import { clearSessionConsensus } from '../repositories/consensus-repository.js';
 
 const VALID_STATUSES = ['PENDING', 'IN_PROGRESS', 'COMPLETED'] as const;
 type SessionStatus = (typeof VALID_STATUSES)[number];
@@ -625,9 +626,11 @@ export async function selfAssignSession(
  * session in their own team; ADMIN may reopen any session. Only COMPLETED
  * sessions can be reopened — a non-COMPLETED session is rejected with 400.
  *
- * Policy A: confirmed ConsensusResult records and Segment consensusStatus are
- * preserved. This routes directly through updateSessionStatus (which touches
- * only the session METADATA status/updatedAt), NOT changeSessionStatus — the
+ * Reopening clears the confirmation: ConsensusResult records are deleted and
+ * CONFIRMED segments are reset to UNDECIDED (consensusText removed) via
+ * clearSessionConsensus, so every segment can be reviewed again. CONFLICT /
+ * UNDECIDED segments and Corrections are left untouched. The status change
+ * routes directly through updateSessionStatus, NOT changeSessionStatus — the
  * COMPLETED → IN_PROGRESS transition is intentionally disallowed by
  * VALID_STATUS_TRANSITIONS.
  *
@@ -677,7 +680,8 @@ export async function reopenSession(
     );
   }
 
-  // Policy A: only the session status is updated; consensus/segment data stays.
+  // Clear confirmation only after all validation has passed.
+  await clearSessionConsensus(sessionId);
   return updateSessionStatus(sessionId, 'IN_PROGRESS');
 }
 

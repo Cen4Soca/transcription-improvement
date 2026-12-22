@@ -205,6 +205,242 @@ describe('ReviewPage - 完了セッションの読み取り専用化 (Req 2.18, 
   });
 });
 
+describe('ReviewPage - 差し戻し修正の保存 (reopen-session-confirmed-segments-locked-fix, Req 3.1, 3.2)', () => {
+  const confirmedSegment = createCorrectedSegment({
+    segmentId: 'seg-confirmed',
+    startTime: 10,
+    originalText: '確定済みテキスト',
+    consensusStatus: 'CONFIRMED',
+    consensusText: '確定済みテキスト',
+    speakerLabel: 'spk_0',
+  });
+  const undecidedSegment = createCorrectedSegment({
+    segmentId: 'seg-undecided',
+    startTime: 20,
+    originalText: '未確定の修正後テキスト',
+    consensusStatus: 'UNDECIDED',
+    speakerLabel: 'spk_1',
+  });
+  const displayCorrections = new Map([
+    ['seg-confirmed', { originalText: '確定前テキスト', correctedText: '確定済みテキスト' }],
+    ['seg-undecided', { originalText: '未確定の修正前テキスト', correctedText: '未確定の修正後テキスト' }],
+  ]);
+
+  function renderSession(
+    sessionStatus: 'COMPLETED' | 'IN_PROGRESS',
+    handlers: { onFetchSuggestions?: ReturnType<typeof vi.fn> } = {},
+  ) {
+    return renderReviewPage({
+      segments: [confirmedSegment, undecidedSegment],
+      displayCorrections,
+      correctedSegmentIds: new Set(['seg-confirmed', 'seg-undecided']),
+      onSaveCorrection: vi.fn().mockResolvedValue(true),
+      onFetchSuggestions:
+        handlers.onFetchSuggestions ??
+        vi.fn().mockResolvedValue({ suggestions: [], hasError: false }),
+      onRevertCorrection: vi.fn().mockResolvedValue(true),
+      onAddSpeakerLabel: vi.fn().mockResolvedValue(null),
+      onDeleteSpeakerLabel: vi.fn().mockResolvedValue(null),
+      sessionStatus,
+    });
+  }
+
+  it('COMPLETED のセッションは読み取り専用で、通知が表示され編集操作がない', async () => {
+    const { container } = renderSession('COMPLETED');
+
+    expect(screen.getByText(t('page.readOnlyNotice'))).toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: t('segmentEditor.revert') }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: '修正候補を表示' }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: i18n.t('review:segmentEditor.speakerLabelWithValue', { label: 'spk_1' }) }),
+    ).not.toBeInTheDocument();
+
+    // クリックしても編集モードに入らない
+    fireEvent.click(screen.getAllByRole('listitem')[1]);
+    expect(screen.queryByRole('textbox', { name: t('segmentEditor.editTextareaAriaLabel') })).not.toBeInTheDocument();
+
+    expect(await axe(container)).toHaveNoViolations();
+  });
+
+  it('差し戻しを経ていない IN_PROGRESS では CONFIRMED セグメントが読み取り専用で、UNDECIDED は編集できる', async () => {
+    const { container } = renderSession('IN_PROGRESS');
+
+    expect(screen.queryByText(t('page.readOnlyNotice'))).not.toBeInTheDocument();
+
+    const [confirmedRow, undecidedRow] = screen.getAllByRole('listitem');
+
+    // CONFIRMED: 確定テキストを表示するが、話者変更・候補・修正前に戻すは無効
+    expect(within(confirmedRow).getByText('確定済みテキスト')).toBeInTheDocument();
+    expect(
+      within(confirmedRow).queryByRole('button', { name: t('segmentEditor.revert') }),
+    ).not.toBeInTheDocument();
+    expect(
+      within(confirmedRow).queryByRole('button', { name: '修正候補を表示' }),
+    ).not.toBeInTheDocument();
+    expect(
+      within(confirmedRow).queryByRole('button', {
+        name: i18n.t('review:segmentEditor.speakerLabelWithValue', { label: 'spk_0' }),
+      }),
+    ).not.toBeInTheDocument();
+
+    // CONFIRMED: クリックしても編集モードに入らない
+    fireEvent.click(confirmedRow);
+    expect(screen.queryByRole('textbox', { name: t('segmentEditor.editTextareaAriaLabel') })).not.toBeInTheDocument();
+
+    // UNDECIDED: 編集 UI が従来どおり有効
+    expect(
+      within(undecidedRow).getByRole('button', { name: t('segmentEditor.revert') }),
+    ).toBeInTheDocument();
+    expect(
+      within(undecidedRow).getByRole('button', { name: '修正候補を表示' }),
+    ).toBeInTheDocument();
+    expect(
+      within(undecidedRow).getByRole('button', {
+        name: i18n.t('review:segmentEditor.speakerLabelWithValue', { label: 'spk_1' }),
+      }),
+    ).toBeInTheDocument();
+    fireEvent.click(undecidedRow);
+    expect(
+      await screen.findByRole('textbox', { name: t('segmentEditor.editTextareaAriaLabel') }),
+    ).toBeInTheDocument();
+
+    expect(await axe(container)).toHaveNoViolations();
+  });
+});
+
+describe('ReviewPage - 差し戻し後のセグメント編集 (reopen-session-confirmed-segments-locked-fix, Req 2.2, 2.3, 2.4)', () => {
+  // A reopened segment: consensus cleared -> UNDECIDED and no consensusText.
+  const reopenedSegment = createCorrectedSegment({
+    segmentId: 'seg-reopened',
+    startTime: 10,
+    originalText: '差し戻し後のテキスト',
+    consensusStatus: 'UNDECIDED',
+    speakerLabel: 'A',
+  });
+  const displayCorrections = new Map([
+    ['seg-reopened', { originalText: '元のテキスト', correctedText: '差し戻し後のテキスト' }],
+  ]);
+  const editTextareaName = () => t('segmentEditor.editTextareaAriaLabel');
+
+  function renderReopened() {
+    const onSaveCorrection = vi.fn().mockResolvedValue(true);
+    const onFetchSuggestions = vi
+      .fn()
+      .mockResolvedValue({ suggestions: [], hasError: false });
+    const onRevertCorrection = vi.fn().mockResolvedValue(true);
+    const utils = renderReviewPage({
+      segments: [reopenedSegment],
+      displayCorrections,
+      correctedSegmentIds: new Set(['seg-reopened']),
+      masterSpeakerLabels: ['A', 'B'],
+      onSaveCorrection,
+      onFetchSuggestions,
+      onRevertCorrection,
+      onAddSpeakerLabel: vi.fn().mockResolvedValue(null),
+      onDeleteSpeakerLabel: vi.fn().mockResolvedValue(null),
+      sessionStatus: 'IN_PROGRESS',
+    });
+    return { ...utils, onSaveCorrection, onFetchSuggestions, onRevertCorrection };
+  }
+
+  it('テキスト編集の開始・確定で TEXT Correction が保存される', async () => {
+    const { container, onSaveCorrection } = renderReopened();
+    expect(screen.queryByText(t('page.readOnlyNotice'))).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('listitem'));
+    const textarea = await screen.findByRole('textbox', { name: editTextareaName() });
+    fireEvent.change(textarea, { target: { value: '再校閲したテキスト' } });
+    fireEvent.click(screen.getByRole('button', { name: t('segmentEditor.confirmEditAriaLabel') }));
+
+    await waitFor(() => {
+      expect(onSaveCorrection).toHaveBeenCalledWith(
+        expect.objectContaining({
+          segmentId: 'seg-reopened',
+          correctionType: 'TEXT',
+          afterText: '再校閲したテキスト',
+        }),
+      );
+    });
+    expect(await axe(container)).toHaveNoViolations();
+  });
+
+  it('テキスト編集のキャンセルで編集モードが終了し、Correction は保存されない', async () => {
+    const { container, onSaveCorrection } = renderReopened();
+
+    fireEvent.click(screen.getByRole('listitem'));
+    await screen.findByRole('textbox', { name: editTextareaName() });
+    expect(await axe(container)).toHaveNoViolations();
+    fireEvent.click(screen.getByRole('button', { name: t('segmentEditor.cancelEditAriaLabel') }));
+
+    await waitFor(() => {
+      expect(screen.queryByRole('textbox', { name: editTextareaName() })).not.toBeInTheDocument();
+    });
+    expect(onSaveCorrection).not.toHaveBeenCalled();
+  });
+
+  it('話者変更で SPEAKER Correction が保存される', async () => {
+    const { container, onSaveCorrection } = renderReopened();
+
+    fireEvent.click(
+      screen.getByRole('button', {
+        name: i18n.t('review:segmentEditor.speakerLabelWithValue', { label: 'A' }),
+      }),
+    );
+    fireEvent.click(
+      screen.getByRole('button', { name: i18n.t('review:speaker.editAriaLabel', { label: 'A' }) }),
+    );
+    const listbox = screen.getByRole('listbox', { name: t('speaker.selectAriaLabel') });
+    fireEvent.click(within(listbox).getByRole('option', { name: 'B' }));
+
+    await waitFor(() => {
+      expect(onSaveCorrection).toHaveBeenCalledWith(
+        expect.objectContaining({
+          segmentId: 'seg-reopened',
+          correctionType: 'SPEAKER',
+          beforeSpeaker: 'A',
+          afterSpeaker: 'B',
+        }),
+      );
+    });
+    expect(await axe(container)).toHaveNoViolations();
+  });
+
+  it('修正候補ボタンと修正前に戻すが有効で、操作が呼び出される', async () => {
+    const { container, onFetchSuggestions, onRevertCorrection } = renderReopened();
+    // Audit before the suggestion popup opens (the popup is rendered inside role="list").
+    expect(await axe(container)).toHaveNoViolations();
+
+    fireEvent.click(screen.getByRole('button', { name: '修正候補を表示' }));
+    await waitFor(() => {
+      expect(onFetchSuggestions).toHaveBeenCalledWith('seg-reopened', '差し戻し後のテキスト');
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: t('segmentEditor.revert') }));
+    await waitFor(() => {
+      expect(onRevertCorrection).toHaveBeenCalledWith('seg-reopened');
+    });
+  });
+
+  it('ホバーで修正候補が自動取得される', async () => {
+    const { container, onFetchSuggestions } = renderReopened();
+    // Hover auto-show is off by default; turn it on via the page toggle.
+    fireEvent.click(screen.getByRole('checkbox', { name: t('page.pressButtonToShowSuggestions') }));
+    expect(await axe(container)).toHaveNoViolations();
+
+    fireEvent.mouseEnter(screen.getByRole('listitem'));
+    await waitFor(
+      () => {
+        expect(onFetchSuggestions).toHaveBeenCalledWith('seg-reopened', '差し戻し後のテキスト');
+      },
+      { timeout: 2000 },
+    );
+  });
+});
+
 describe('ReviewPage - 話者プルダウンのマスタラベル反映 (speaker-dropdown-master-labels-fix)', () => {
   const speakerSegment = createCorrectedSegment({ speakerLabel: 'A' });
   const speakerSegmentButtonName = () =>

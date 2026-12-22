@@ -243,7 +243,7 @@ export class SessionApi {
    * 完了済みセッションを進行中に戻す（ADMIN / TEAM_LEADER）
    * POST /sessions/{sessionId}/reopen
    * 完了したトランスクリプションの品質が悪いときに、ADMIN / TEAM_LEADER が
-   * セッションを再び進行中へ差し戻す。確定済みの結果は保持される（ポリシー A）。
+   * セッションを再び進行中へ差し戻す。確定済みの結果は解除され、全セグメントを再校閲できる。
    * ADMIN は全セッション、TEAM_LEADER は自チームのセッションのみ。
    */
   async reopenSession(

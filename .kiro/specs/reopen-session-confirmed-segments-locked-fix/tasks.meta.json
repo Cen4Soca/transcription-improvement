@@ -1,0 +1,332 @@
+{
+  "pbtResults": {
+    "1.1 Property 1 の探索用プロパティテストを書く": {
+      "status": "passed",
+      "lastRunTimestamp": 1797929872662
+    },
+    "2.1 Property 3 の保存用プロパティテストを書く": {
+      "status": "passed",
+      "lastRunTimestamp": 1797929528148
+    },
+    "3.6 Property 2 のプロパティテストを書く": {
+      "status": "passed",
+      "lastRunTimestamp": 1797930165326
+    }
+  },
+  "executionHistory": {
+    "1.1 Property 1 の探索用プロパティテストを書く": [
+      {
+        "executionId": "4e4a549b-6fee-4891-81c3-dbb199e47c8a",
+        "chatSessionId": "sess_b9c2eaf4-a334-4833-8147-7b559e90fe1a",
+        "timestamp": 1797929385526
+      },
+      {
+        "executionId": "4e4a549b-6fee-4891-81c3-dbb199e47c8a",
+        "chatSessionId": "sess_b9c2eaf4-a334-4833-8147-7b559e90fe1a",
+        "timestamp": 1797929398815
+      },
+      {
+        "executionId": "4e4a549b-6fee-4891-81c3-dbb199e47c8a",
+        "chatSessionId": "sess_b9c2eaf4-a334-4833-8147-7b559e90fe1a",
+        "timestamp": 1797929470442
+      }
+    ],
+    "2.1 Property 3 の保存用プロパティテストを書く": [
+      {
+        "executionId": "4e4a549b-6fee-4891-81c3-dbb199e47c8a",
+        "chatSessionId": "sess_b9c2eaf4-a334-4833-8147-7b559e90fe1a",
+        "timestamp": 1797929385549
+      },
+      {
+        "executionId": "4e4a549b-6fee-4891-81c3-dbb199e47c8a",
+        "chatSessionId": "sess_b9c2eaf4-a334-4833-8147-7b559e90fe1a",
+        "timestamp": 1797929478109
+      },
+      {
+        "executionId": "4e4a549b-6fee-4891-81c3-dbb199e47c8a",
+        "chatSessionId": "sess_b9c2eaf4-a334-4833-8147-7b559e90fe1a",
+        "timestamp": 1797929544482
+      }
+    ],
+    "2.2 フロントエンドの保存テスト（例示）を書く": [
+      {
+        "executionId": "4e4a549b-6fee-4891-81c3-dbb199e47c8a",
+        "chatSessionId": "sess_b9c2eaf4-a334-4833-8147-7b559e90fe1a",
+        "timestamp": 1797929385599
+      },
+      {
+        "executionId": "4e4a549b-6fee-4891-81c3-dbb199e47c8a",
+        "chatSessionId": "sess_b9c2eaf4-a334-4833-8147-7b559e90fe1a",
+        "timestamp": 1797929551989
+      },
+      {
+        "executionId": "4e4a549b-6fee-4891-81c3-dbb199e47c8a",
+        "chatSessionId": "sess_b9c2eaf4-a334-4833-8147-7b559e90fe1a",
+        "timestamp": 1797929629872
+      }
+    ],
+    "2.3 Consensus 集約の上書き禁止の保存テストを書く": [
+      {
+        "executionId": "4e4a549b-6fee-4891-81c3-dbb199e47c8a",
+        "chatSessionId": "sess_b9c2eaf4-a334-4833-8147-7b559e90fe1a",
+        "timestamp": 1797929385630
+      },
+      {
+        "executionId": "4e4a549b-6fee-4891-81c3-dbb199e47c8a",
+        "chatSessionId": "sess_b9c2eaf4-a334-4833-8147-7b559e90fe1a",
+        "timestamp": 1797929636920
+      },
+      {
+        "executionId": "4e4a549b-6fee-4891-81c3-dbb199e47c8a",
+        "chatSessionId": "sess_b9c2eaf4-a334-4833-8147-7b559e90fe1a",
+        "timestamp": 1797929679018
+      }
+    ],
+    "3.1 `consensus-repository.ts` を作成する": [
+      {
+        "executionId": "4e4a549b-6fee-4891-81c3-dbb199e47c8a",
+        "chatSessionId": "sess_b9c2eaf4-a334-4833-8147-7b559e90fe1a",
+        "timestamp": 1797929385712
+      },
+      {
+        "executionId": "4e4a549b-6fee-4891-81c3-dbb199e47c8a",
+        "chatSessionId": "sess_b9c2eaf4-a334-4833-8147-7b559e90fe1a",
+        "timestamp": 1797929687760
+      },
+      {
+        "executionId": "4e4a549b-6fee-4891-81c3-dbb199e47c8a",
+        "chatSessionId": "sess_b9c2eaf4-a334-4833-8147-7b559e90fe1a",
+        "timestamp": 1797929732981
+      }
+    ],
+    "3.2 `reopenSession` に確定解除を組み込む": [
+      {
+        "executionId": "4e4a549b-6fee-4891-81c3-dbb199e47c8a",
+        "chatSessionId": "sess_b9c2eaf4-a334-4833-8147-7b559e90fe1a",
+        "timestamp": 1797929385730
+      },
+      {
+        "executionId": "4e4a549b-6fee-4891-81c3-dbb199e47c8a",
+        "chatSessionId": "sess_b9c2eaf4-a334-4833-8147-7b559e90fe1a",
+        "timestamp": 1797929741124
+      },
+      {
+        "executionId": "4e4a549b-6fee-4891-81c3-dbb199e47c8a",
+        "chatSessionId": "sess_b9c2eaf4-a334-4833-8147-7b559e90fe1a",
+        "timestamp": 1797929782835
+      }
+    ],
+    "3.3 差し戻し確認メッセージの文言を更新する": [
+      {
+        "executionId": "4e4a549b-6fee-4891-81c3-dbb199e47c8a",
+        "chatSessionId": "sess_b9c2eaf4-a334-4833-8147-7b559e90fe1a",
+        "timestamp": 1797929385748
+      },
+      {
+        "executionId": "4e4a549b-6fee-4891-81c3-dbb199e47c8a",
+        "chatSessionId": "sess_b9c2eaf4-a334-4833-8147-7b559e90fe1a",
+        "timestamp": 1797929791231
+      },
+      {
+        "executionId": "4e4a549b-6fee-4891-81c3-dbb199e47c8a",
+        "chatSessionId": "sess_b9c2eaf4-a334-4833-8147-7b559e90fe1a",
+        "timestamp": 1797929841409
+      }
+    ],
+    "3.4 探索テストが成功することを確認する": [
+      {
+        "executionId": "4e4a549b-6fee-4891-81c3-dbb199e47c8a",
+        "chatSessionId": "sess_b9c2eaf4-a334-4833-8147-7b559e90fe1a",
+        "timestamp": 1797929385781
+      },
+      {
+        "executionId": "4e4a549b-6fee-4891-81c3-dbb199e47c8a",
+        "chatSessionId": "sess_b9c2eaf4-a334-4833-8147-7b559e90fe1a",
+        "timestamp": 1797929849869
+      },
+      {
+        "executionId": "4e4a549b-6fee-4891-81c3-dbb199e47c8a",
+        "chatSessionId": "sess_b9c2eaf4-a334-4833-8147-7b559e90fe1a",
+        "timestamp": 1797929885376
+      }
+    ],
+    "3.5 保存テストが引き続き成功することを確認する": [
+      {
+        "executionId": "4e4a549b-6fee-4891-81c3-dbb199e47c8a",
+        "chatSessionId": "sess_b9c2eaf4-a334-4833-8147-7b559e90fe1a",
+        "timestamp": 1797929385855
+      },
+      {
+        "executionId": "4e4a549b-6fee-4891-81c3-dbb199e47c8a",
+        "chatSessionId": "sess_b9c2eaf4-a334-4833-8147-7b559e90fe1a",
+        "timestamp": 1797929891884
+      },
+      {
+        "executionId": "4e4a549b-6fee-4891-81c3-dbb199e47c8a",
+        "chatSessionId": "sess_b9c2eaf4-a334-4833-8147-7b559e90fe1a",
+        "timestamp": 1797929920781
+      }
+    ],
+    "5. チェックポイント: すべてのテストが成功することを確認する": [
+      {
+        "executionId": "4e4a549b-6fee-4891-81c3-dbb199e47c8a",
+        "chatSessionId": "sess_b9c2eaf4-a334-4833-8147-7b559e90fe1a",
+        "timestamp": 1797929385883
+      },
+      {
+        "executionId": "4e4a549b-6fee-4891-81c3-dbb199e47c8a",
+        "chatSessionId": "sess_b9c2eaf4-a334-4833-8147-7b559e90fe1a",
+        "timestamp": 1797929929643
+      },
+      {
+        "executionId": "4e4a549b-6fee-4891-81c3-dbb199e47c8a",
+        "chatSessionId": "sess_b9c2eaf4-a334-4833-8147-7b559e90fe1a",
+        "timestamp": 1797930005767
+      }
+    ],
+    "1. バグ条件の探索テストを書く（修正前のコードで失敗させる）": [
+      {
+        "executionId": "4e4a549b-6fee-4891-81c3-dbb199e47c8a",
+        "chatSessionId": "sess_b9c2eaf4-a334-4833-8147-7b559e90fe1a",
+        "timestamp": 1797929470484
+      }
+    ],
+    "2. 保存テストを書く（修正前のコードで成功させる。修正の前に行う）": [
+      {
+        "executionId": "4e4a549b-6fee-4891-81c3-dbb199e47c8a",
+        "chatSessionId": "sess_b9c2eaf4-a334-4833-8147-7b559e90fe1a",
+        "timestamp": 1797929679050
+      }
+    ],
+    "3. 差し戻し時の確定解除を実装する": [
+      {
+        "executionId": "4e4a549b-6fee-4891-81c3-dbb199e47c8a",
+        "chatSessionId": "sess_b9c2eaf4-a334-4833-8147-7b559e90fe1a",
+        "timestamp": 1797929920804
+      }
+    ],
+    "3.6 Property 2 のプロパティテストを書く": [
+      {
+        "executionId": "1557ae8e-3681-48ac-adeb-8cd0ab1a1c7a",
+        "chatSessionId": "sess_b9c2eaf4-a334-4833-8147-7b559e90fe1a",
+        "timestamp": 1797930086683
+      },
+      {
+        "executionId": "1557ae8e-3681-48ac-adeb-8cd0ab1a1c7a",
+        "chatSessionId": "sess_b9c2eaf4-a334-4833-8147-7b559e90fe1a",
+        "timestamp": 1797930326819
+      }
+    ],
+    "3.7 バックエンドの単体テストを追加する": [
+      {
+        "executionId": "1557ae8e-3681-48ac-adeb-8cd0ab1a1c7a",
+        "chatSessionId": "sess_b9c2eaf4-a334-4833-8147-7b559e90fe1a",
+        "timestamp": 1797930090018
+      },
+      {
+        "executionId": "1557ae8e-3681-48ac-adeb-8cd0ab1a1c7a",
+        "chatSessionId": "sess_b9c2eaf4-a334-4833-8147-7b559e90fe1a",
+        "timestamp": 1797930327124
+      }
+    ],
+    "3.8 フロントエンドの単体テストを追加する": [
+      {
+        "executionId": "1557ae8e-3681-48ac-adeb-8cd0ab1a1c7a",
+        "chatSessionId": "sess_b9c2eaf4-a334-4833-8147-7b559e90fe1a",
+        "timestamp": 1797930092778
+      },
+      {
+        "executionId": "1557ae8e-3681-48ac-adeb-8cd0ab1a1c7a",
+        "chatSessionId": "sess_b9c2eaf4-a334-4833-8147-7b559e90fe1a",
+        "timestamp": 1797930327784
+      }
+    ],
+    "4. 統合テストを書く": [
+      {
+        "executionId": "1557ae8e-3681-48ac-adeb-8cd0ab1a1c7a",
+        "chatSessionId": "sess_b9c2eaf4-a334-4833-8147-7b559e90fe1a",
+        "timestamp": 1797930335707
+      },
+      {
+        "executionId": "1557ae8e-3681-48ac-adeb-8cd0ab1a1c7a",
+        "chatSessionId": "sess_b9c2eaf4-a334-4833-8147-7b559e90fe1a",
+        "timestamp": 1797930641405
+      }
+    ],
+    "6.1 バックエンドの未使用 import を削除する": [
+      {
+        "executionId": "2df064f8-c5c0-41e4-9195-c7a27836de18",
+        "chatSessionId": "sess_b9c2eaf4-a334-4833-8147-7b559e90fe1a",
+        "timestamp": 1797930709981
+      },
+      {
+        "executionId": "2df064f8-c5c0-41e4-9195-c7a27836de18",
+        "chatSessionId": "sess_b9c2eaf4-a334-4833-8147-7b559e90fe1a",
+        "timestamp": 1797930722514
+      },
+      {
+        "executionId": "2df064f8-c5c0-41e4-9195-c7a27836de18",
+        "chatSessionId": "sess_b9c2eaf4-a334-4833-8147-7b559e90fe1a",
+        "timestamp": 1797930748574
+      }
+    ],
+    "6.2 修正候補ポップアップの aria 違反を直す": [
+      {
+        "executionId": "2df064f8-c5c0-41e4-9195-c7a27836de18",
+        "chatSessionId": "sess_b9c2eaf4-a334-4833-8147-7b559e90fe1a",
+        "timestamp": 1797930710020
+      },
+      {
+        "executionId": "2df064f8-c5c0-41e4-9195-c7a27836de18",
+        "chatSessionId": "sess_b9c2eaf4-a334-4833-8147-7b559e90fe1a",
+        "timestamp": 1797930756201
+      },
+      {
+        "executionId": "2df064f8-c5c0-41e4-9195-c7a27836de18",
+        "chatSessionId": "sess_b9c2eaf4-a334-4833-8147-7b559e90fe1a",
+        "timestamp": 1797930815558
+      }
+    ],
+    "6.3 ダウンロードパネルの見出しレベルを直す": [
+      {
+        "executionId": "2df064f8-c5c0-41e4-9195-c7a27836de18",
+        "chatSessionId": "sess_b9c2eaf4-a334-4833-8147-7b559e90fe1a",
+        "timestamp": 1797930710050
+      },
+      {
+        "executionId": "2df064f8-c5c0-41e4-9195-c7a27836de18",
+        "chatSessionId": "sess_b9c2eaf4-a334-4833-8147-7b559e90fe1a",
+        "timestamp": 1797930823242
+      },
+      {
+        "executionId": "2df064f8-c5c0-41e4-9195-c7a27836de18",
+        "chatSessionId": "sess_b9c2eaf4-a334-4833-8147-7b559e90fe1a",
+        "timestamp": 1797930887675
+      }
+    ],
+    "6.4 全テストと型チェックを実行する": [
+      {
+        "executionId": "2df064f8-c5c0-41e4-9195-c7a27836de18",
+        "chatSessionId": "sess_b9c2eaf4-a334-4833-8147-7b559e90fe1a",
+        "timestamp": 1797930710100
+      },
+      {
+        "executionId": "2df064f8-c5c0-41e4-9195-c7a27836de18",
+        "chatSessionId": "sess_b9c2eaf4-a334-4833-8147-7b559e90fe1a",
+        "timestamp": 1797930896219
+      },
+      {
+        "executionId": "2df064f8-c5c0-41e4-9195-c7a27836de18",
+        "chatSessionId": "sess_b9c2eaf4-a334-4833-8147-7b559e90fe1a",
+        "timestamp": 1797930971357
+      }
+    ],
+    "6. 関連する軽微な不具合を修正する（仕様外）": [
+      {
+        "executionId": "2df064f8-c5c0-41e4-9195-c7a27836de18",
+        "chatSessionId": "sess_b9c2eaf4-a334-4833-8147-7b559e90fe1a",
+        "timestamp": 1797930971381
+      }
+    ]
+  }
+}

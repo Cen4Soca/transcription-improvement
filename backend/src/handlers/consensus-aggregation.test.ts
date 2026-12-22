@@ -256,4 +256,63 @@ describe('consensus-aggregation handler', () => {
     // 3 < 5 total reviewers, so wait
     expect(mockSend).toHaveBeenCalledTimes(2);
   });
+  describe('ConsensusResult overwrite protection', () => {
+    function mockConfirmableSegment(): void {
+      mockSend.mockResolvedValueOnce({
+        Items: [{
+          sessionId: 'session-123',
+          assignedReviewerCount: 3,
+          consensusThreshold: 66,
+          partialAggregationEnabled: false,
+        }],
+      });
+      mockSend.mockResolvedValueOnce({
+        Items: [
+          { userId: 'user-1', afterText: 'correct text' },
+          { userId: 'user-2', afterText: 'correct text' },
+          { userId: 'user-3', afterText: 'correct text' },
+        ],
+      });
+    }
+
+    it('sends the ConsensusResult PutCommand with an attribute_not_exists condition on PK and SK', async () => {
+      mockConfirmableSegment();
+      mockSend.mockResolvedValue({});
+      mockSend.mockResolvedValueOnce({
+        Items: [{ PK: 'SESSION#session-123', SK: 'SEGMENT#00001.000#seg-001' }],
+      });
+
+      await handler(createEvent());
+
+      const putCalls = mockSend.mock.calls
+        .map((c) => c[0] as Record<string, unknown>)
+        .filter((cmd) => cmd['Item'] !== undefined);
+      expect(putCalls).toHaveLength(1);
+      expect(putCalls[0]).toMatchObject({
+        TableName: 'TestTable',
+        ConditionExpression: 'attribute_not_exists(PK) AND attribute_not_exists(SK)',
+        Item: {
+          PK: 'SESSION#session-123',
+          SK: 'CONSENSUS#seg-001',
+          entityType: 'ConsensusResult',
+        },
+      });
+    });
+
+    it('does not overwrite an existing result when the conditional check fails', async () => {
+      mockConfirmableSegment();
+      const conditionalError = Object.assign(new Error('The conditional request failed'), {
+        name: 'ConditionalCheckFailedException',
+      });
+      mockSend.mockRejectedValueOnce(conditionalError);
+
+      await expect(handler(createEvent())).rejects.toThrow('The conditional request failed');
+
+      // session query + corrections query + the single rejected Put; nothing else is written
+      expect(mockSend).toHaveBeenCalledTimes(3);
+      const commands = mockSend.mock.calls.map((c) => c[0] as Record<string, unknown>);
+      expect(commands.some((cmd) => cmd['UpdateExpression'] !== undefined)).toBe(false);
+      expect(mockEventBridgeSend).not.toHaveBeenCalled();
+    });
+  });
 });

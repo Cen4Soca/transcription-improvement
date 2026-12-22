@@ -190,17 +190,20 @@ export function TranscriptionEditor({
               onHoverEnd={isConfirmed ? undefined : onSegmentHoverEnd}
             />
             {/* 修正候補は対象セグメントの直下に表示する (Req 8.x) */}
+            {/* list の直接の子は listitem である必要があるため、wrapper に role="listitem" を付与 */}
             {showSuggestion && suggestion && (
-              <SuggestionPopup
-                segmentId={segment.segmentId}
-                suggestions={suggestion.suggestions}
-                isLoading={suggestion.isLoading}
-                hasError={suggestion.hasError}
-                evidence={suggestion.evidence}
-                onSelect={suggestion.onSelect}
-                onClose={suggestion.onClose}
-                onEditMode={suggestion.onEditMode}
-              />
+              <div role="listitem">
+                <SuggestionPopup
+                  segmentId={segment.segmentId}
+                  suggestions={suggestion.suggestions}
+                  isLoading={suggestion.isLoading}
+                  hasError={suggestion.hasError}
+                  evidence={suggestion.evidence}
+                  onSelect={suggestion.onSelect}
+                  onClose={suggestion.onClose}
+                  onEditMode={suggestion.onEditMode}
+                />
+              </div>
             )}
           </Fragment>
         );

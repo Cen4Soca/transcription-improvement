@@ -82,9 +82,9 @@ export function TranscriptionDownload({
 
   return (
     <div className="space-y-4" aria-label={t('download.sectionAriaLabel')}>
-      <h3 className="text-base font-semibold text-gray-900">
+      <h2 className="text-base font-semibold text-gray-900">
         {t('download.heading')}
-      </h3>
+      </h2>
 
       <div className="flex items-center gap-4">
         <fieldset>

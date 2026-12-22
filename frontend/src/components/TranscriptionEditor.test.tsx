@@ -139,6 +139,157 @@ describe('TranscriptionEditor', () => {
     });
   });
 
+  // reopen-session-confirmed-segments-locked-fix (Req 3.2): in a session that
+  // was not reopened, CONFIRMED segments stay read-only while UNDECIDED
+  // segments keep every editing handler.
+  describe('CONFIRMED vs UNDECIDED handlers (preservation)', () => {
+    const segments = [
+      createSegment({
+        segmentId: 'seg-confirmed',
+        startTime: 0,
+        originalText: '確定テキスト',
+        consensusStatus: 'CONFIRMED',
+        consensusText: '確定テキスト',
+        speakerLabel: 'spk_0',
+      }),
+      createSegment({
+        segmentId: 'seg-undecided',
+        startTime: 10,
+        originalText: '未確定テキスト',
+        consensusStatus: 'UNDECIDED',
+        speakerLabel: 'spk_1',
+      }),
+    ];
+    const displayCorrections = new Map([
+      ['seg-confirmed', { originalText: '確定前', correctedText: '確定テキスト' }],
+      ['seg-undecided', { originalText: '未確定前', correctedText: '未確定テキスト' }],
+    ]);
+
+    it('disables edit, speaker change, suggestion, revert and hover only for CONFIRMED', async () => {
+      const user = userEvent.setup();
+      const onStartEdit = vi.fn();
+      const onSuggestionRequest = vi.fn();
+      const onRevert = vi.fn();
+      const onSegmentHoverStart = vi.fn();
+      const { container } = render(
+        <TranscriptionEditor
+          segments={segments}
+          displayCorrections={displayCorrections}
+          availableSpeakerLabels={['spk_0', 'spk_1']}
+          onStartEdit={onStartEdit}
+          onSuggestionRequest={onSuggestionRequest}
+          onRevert={onRevert}
+          onSpeakerChange={vi.fn()}
+          onSegmentHoverStart={onSegmentHoverStart}
+        />
+      );
+      const [confirmedRow, undecidedRow] = screen.getAllByRole('listitem');
+
+      // CONFIRMED: shows the confirmed text, no action controls
+      expect(within(confirmedRow).getByText('確定テキスト')).toBeInTheDocument();
+      expect(within(confirmedRow).queryAllByRole('button')).toHaveLength(0);
+      await user.click(confirmedRow);
+      await user.hover(confirmedRow);
+      expect(onStartEdit).not.toHaveBeenCalled();
+      expect(onSegmentHoverStart).not.toHaveBeenCalledWith('seg-confirmed', expect.anything());
+
+      // UNDECIDED: action controls and handlers stay enabled
+      expect(within(undecidedRow).getAllByRole('button').length).toBeGreaterThanOrEqual(3);
+      await user.click(within(undecidedRow).getByRole('button', { name: '修正前に戻す' }));
+      expect(onRevert).toHaveBeenCalledWith('seg-undecided');
+      await user.click(undecidedRow);
+      expect(onStartEdit).toHaveBeenCalledWith('seg-undecided', expect.any(String));
+      expect(onSegmentHoverStart).toHaveBeenCalledWith('seg-undecided', expect.any(String));
+
+      expect(await axe(container)).toHaveNoViolations();
+    });
+  });
+
+  // reopen-session-confirmed-segments-locked-fix (Req 2.2, 2.3, 2.4): after a
+  // reopen the segment is UNDECIDED with no consensusText, so every editing
+  // handler is wired through exactly like any other unconfirmed segment.
+  describe('reopened segments (UNDECIDED, no consensusText)', () => {
+    const reopened = createSegment({
+      segmentId: 'seg-reopened',
+      originalText: '差し戻し後',
+      consensusStatus: 'UNDECIDED',
+      speakerLabel: 'spk_0',
+    });
+    const displayCorrections = new Map([
+      ['seg-reopened', { originalText: '元の文', correctedText: '差し戻し後' }],
+    ]);
+
+    it('forwards edit start, speaker change, suggestion, revert and hover', async () => {
+      const user = userEvent.setup();
+      const onStartEdit = vi.fn();
+      const onSuggestionRequest = vi.fn();
+      const onRevert = vi.fn();
+      const onSpeakerChange = vi.fn();
+      const onSegmentHoverStart = vi.fn();
+      const { container } = render(
+        <TranscriptionEditor
+          segments={[reopened]}
+          displayCorrections={displayCorrections}
+          availableSpeakerLabels={['spk_0', 'spk_1']}
+          onStartEdit={onStartEdit}
+          onSuggestionRequest={onSuggestionRequest}
+          onRevert={onRevert}
+          onSpeakerChange={onSpeakerChange}
+          onSegmentHoverStart={onSegmentHoverStart}
+        />
+      );
+      const row = screen.getByRole('listitem');
+
+      await user.hover(row);
+      expect(onSegmentHoverStart).toHaveBeenCalledWith('seg-reopened', '差し戻し後');
+
+      await user.click(within(row).getByRole('button', { name: '修正前に戻す' }));
+      expect(onRevert).toHaveBeenCalledWith('seg-reopened');
+
+      await user.click(within(row).getByRole('button', { name: '修正候補を表示' }));
+      expect(onSuggestionRequest).toHaveBeenCalledWith('seg-reopened', '差し戻し後');
+
+      await user.click(row);
+      expect(onStartEdit).toHaveBeenCalledWith('seg-reopened', '差し戻し後');
+
+      // The speaker label is an editable control (not a plain label)
+      expect(
+        within(row).getByRole('button', { name: '話者ラベル spk_0' })
+      ).toBeInTheDocument();
+      expect(onSpeakerChange).not.toHaveBeenCalled();
+
+      expect(await axe(container)).toHaveNoViolations();
+    });
+
+    it('forwards confirm and cancel while editing', async () => {
+      const user = userEvent.setup();
+      const onConfirmEdit = vi.fn();
+      const onCancelEdit = vi.fn();
+      const onUpdateText = vi.fn();
+      const { container } = render(
+        <TranscriptionEditor
+          segments={[reopened]}
+          editTexts={new Map([['seg-reopened', '編集中の文']])}
+          onStartEdit={vi.fn()}
+          onUpdateText={onUpdateText}
+          onConfirmEdit={onConfirmEdit}
+          onCancelEdit={onCancelEdit}
+        />
+      );
+
+      await user.type(screen.getByRole('textbox', { name: '編集テキスト' }), 'x');
+      expect(onUpdateText).toHaveBeenCalledWith('seg-reopened', expect.any(String));
+
+      await user.click(screen.getByRole('button', { name: '編集を確定' }));
+      expect(onConfirmEdit).toHaveBeenCalledWith('seg-reopened', '編集中の文');
+
+      await user.click(screen.getByRole('button', { name: '編集をキャンセル' }));
+      expect(onCancelEdit).toHaveBeenCalledWith('seg-reopened');
+
+      expect(await axe(container)).toHaveNoViolations();
+    });
+  });
+
   describe('empty state', () => {
     it('displays empty message when segments array is empty', () => {
       render(<TranscriptionEditor segments={[]} />);
@@ -256,7 +407,26 @@ describe('TranscriptionEditor', () => {
       );
       expect(targetIndex).toBeGreaterThanOrEqual(0);
       const next = children[targetIndex + 1];
-      expect(next).toBe(dialog);
+      // popup は listitem ラッパー内に置かれる (aria-required-children 対策)
+      expect(next).toBe(dialog.parentElement);
+      expect(next).toHaveAttribute('role', 'listitem');
+    });
+
+    it('has no axe violations while the suggestion popup is open', async () => {
+      const segments = [
+        createSegment({ segmentId: 'seg-1', startTime: 10, originalText: '一番目' }),
+        createSegment({ segmentId: 'seg-2', startTime: 20, originalText: '二番目' }),
+      ];
+
+      const { container } = render(
+        <TranscriptionEditor
+          segments={segments}
+          suggestion={createSuggestionProp({ segmentId: 'seg-1' })}
+        />
+      );
+
+      expect(screen.getByRole('dialog', { name: '修正候補' })).toBeInTheDocument();
+      expect(await axe(container)).toHaveNoViolations();
     });
 
     it('does not render the popup when isVisible is false', () => {

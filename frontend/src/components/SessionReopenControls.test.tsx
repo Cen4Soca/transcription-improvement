@@ -130,6 +130,28 @@ describe('SessionReopenControls', () => {
     ).not.toBeInTheDocument();
   });
 
+  // reopen-session-confirmed-segments-locked-fix (Req 2.1): the message now says
+  // confirmed results are cleared, and is resolved through the translation key.
+  it('shows the updated confirm message from the translation key (ja and en)', async () => {
+    const { container } = render(
+      <SessionReopenControls
+        session={createSession()}
+        userRole="ADMIN"
+        onReopen={vi.fn()}
+      />
+    );
+    await userEvent.click(screen.getByRole('button', { name: tr('reopenButton') }));
+
+    const message = screen.getByText(tr('confirmMessage'));
+    expect(message).toHaveTextContent('確定済みの結果は解除され、再度校閲できるようになります');
+    expect(message).not.toHaveTextContent('保持');
+    expect(
+      i18n.getFixedT('en', 'review')('reopen.confirmMessage')
+    ).toBe(
+      'This will return the session to in progress. Confirmed results will be cleared so the segments can be reviewed again. Do you want to continue?'
+    );
+    expect(await axe(container)).toHaveNoViolations();
+  });
   it('calls onReopen with the sessionId and shows a Japanese success message', async () => {
     const onReopen = vi.fn().mockResolvedValue(successResult);
     render(

@@ -51,6 +51,9 @@ vi.mock('../repositories/team-repository.js', () => ({
   deleteReviewAssignment: vi.fn().mockResolvedValue(undefined),
 }));
 
+vi.mock('../repositories/consensus-repository.js', () => ({
+  clearSessionConsensus: vi.fn(),
+}));
 import {
   getSessionById,
   updateSessionStatus,
@@ -64,6 +67,7 @@ import {
   updateSessionSpeakerLabels,
   getSegmentSpeakerLabels,
 } from '../repositories/session-repository.js';
+import { clearSessionConsensus } from '../repositories/consensus-repository.js';
 import { getUserTeamIds, isTeamMember } from './access-control-service.js';
 import {
   createReviewAssignment,
@@ -89,6 +93,7 @@ const mockedIsTeamMember = vi.mocked(isTeamMember);
 const mockedUpdateSessionSpeakerLabels = vi.mocked(updateSessionSpeakerLabels);
 const mockedGetSegmentSpeakerLabels = vi.mocked(getSegmentSpeakerLabels);
 const mockedCreateReviewAssignment = vi.mocked(createReviewAssignment);
+const mockedClearSessionConsensus = vi.mocked(clearSessionConsensus);
 
 const reviewer: AuthUser = {
   userId: 'reviewer-001',
@@ -133,6 +138,10 @@ const sampleSession = {
 describe('session-service', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockedClearSessionConsensus.mockResolvedValue({
+      deletedConsensusCount: 0,
+      resetSegmentCount: 0,
+    });
   });
 
   describe('isValidStatus', () => {
@@ -1049,8 +1058,10 @@ describe('session-service', () => {
       await expect(
         reopenSession(reviewer, 'session-100')
       ).rejects.toMatchObject({ statusCode: 403 });
+      expect(mockedClearSessionConsensus).not.toHaveBeenCalled();
       expect(mockedGetSessionById).not.toHaveBeenCalled();
       expect(mockedUpdateSessionStatus).not.toHaveBeenCalled();
+      expect(mockedClearSessionConsensus).not.toHaveBeenCalled();
     });
 
     it('lets a TEAM_LEADER reopen a COMPLETED session in their own team', async () => {
@@ -1068,7 +1079,6 @@ describe('session-service', () => {
         'session-100',
         'IN_PROGRESS'
       );
-      // Policy A: only updateSessionStatus runs — no consensus/segment writes.
       expect(mockedUpdateSessionStatus).toHaveBeenCalledTimes(1);
       expect(result.status).toBe('IN_PROGRESS');
     });
@@ -1081,8 +1091,31 @@ describe('session-service', () => {
         reopenSession(teamLeader, 'session-100')
       ).rejects.toMatchObject({ statusCode: 403 });
       expect(mockedUpdateSessionStatus).not.toHaveBeenCalled();
+      expect(mockedClearSessionConsensus).not.toHaveBeenCalled();
     });
 
+    it('clears consensus before updating the session status', async () => {
+      mockedGetSessionById.mockResolvedValue(completedTeamSession);
+      mockedClearSessionConsensus.mockResolvedValue({
+        deletedConsensusCount: 2,
+        resetSegmentCount: 2,
+      });
+      mockedUpdateSessionStatus.mockResolvedValue({
+        ...completedTeamSession,
+        status: 'IN_PROGRESS',
+      });
+      await reopenSession(admin, 'session-100');
+      expect(mockedClearSessionConsensus).toHaveBeenCalledWith('session-100');
+      expect(mockedClearSessionConsensus.mock.invocationCallOrder[0]).toBeLessThan(
+        mockedUpdateSessionStatus.mock.invocationCallOrder[0]
+      );
+    });
+    it('does not update the status when clearing consensus fails', async () => {
+      mockedGetSessionById.mockResolvedValue(completedTeamSession);
+      mockedClearSessionConsensus.mockRejectedValue(new Error('boom'));
+      await expect(reopenSession(admin, 'session-100')).rejects.toThrow('boom');
+      expect(mockedUpdateSessionStatus).not.toHaveBeenCalled();
+    });
     it('lets ADMIN reopen any COMPLETED session', async () => {
       mockedGetSessionById.mockResolvedValue(completedTeamSession);
       mockedUpdateSessionStatus.mockResolvedValue({
@@ -1110,6 +1143,7 @@ describe('session-service', () => {
         reopenSession(admin, 'session-100')
       ).rejects.toMatchObject({ statusCode: 400, code: 'VALIDATION_ERROR' });
       expect(mockedUpdateSessionStatus).not.toHaveBeenCalled();
+      expect(mockedClearSessionConsensus).not.toHaveBeenCalled();
     });
 
     it('rejects reopening an IN_PROGRESS session (400)', async () => {
@@ -1122,6 +1156,7 @@ describe('session-service', () => {
         reopenSession(admin, 'session-100')
       ).rejects.toMatchObject({ statusCode: 400, code: 'VALIDATION_ERROR' });
       expect(mockedUpdateSessionStatus).not.toHaveBeenCalled();
+      expect(mockedClearSessionConsensus).not.toHaveBeenCalled();
     });
 
     it('returns 404 when the session does not exist', async () => {
@@ -1131,6 +1166,7 @@ describe('session-service', () => {
         reopenSession(admin, 'missing')
       ).rejects.toMatchObject({ statusCode: 404, code: 'NOT_FOUND' });
       expect(mockedUpdateSessionStatus).not.toHaveBeenCalled();
+      expect(mockedClearSessionConsensus).not.toHaveBeenCalled();
     });
   });
 });
