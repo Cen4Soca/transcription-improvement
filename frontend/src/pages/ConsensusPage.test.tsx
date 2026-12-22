@@ -139,3 +139,49 @@ describe('ConsensusPage', () => {
     expect(results).toHaveNoViolations();
   });
 });
+
+describe('ConsensusPage - deletion answers', () => {
+  const deletedConfirmed: ConsensusSegment = {
+    segmentId: 'seg-deleted',
+    sessionId: 'session-1',
+    startTime: 0,
+    endTime: 1,
+    originalText: 'えーと',
+    consensusStatus: 'CONFIRMED',
+    consensusText: '__DELETED__',
+    deleted: true,
+  };
+  const deleteConflict: ConsensusSegment = {
+    segmentId: 'seg-conflict-del',
+    sessionId: 'session-1',
+    startTime: 1,
+    endTime: 2,
+    originalText: 'あの',
+    consensusStatus: 'CONFLICT',
+    reviewerAnswers: [
+      { text: '__DELETED__', count: 1, userIds: ['u1'] },
+      { text: 'あの、', count: 1, userIds: ['u2'] },
+    ],
+  };
+
+  it('shows a label instead of the raw deletion marker for confirmed and candidate answers', () => {
+    render(<ConsensusPage sessionId="session-1" segments={[deletedConfirmed, deleteConflict]} />);
+
+    expect(screen.queryByText('__DELETED__')).not.toBeInTheDocument();
+    // one for the confirmed text, one for the conflict candidate
+    expect(screen.getAllByText(t('deletedAnswer'))).toHaveLength(2);
+  });
+
+  it('resolves a conflict with the deletion marker as selectedText', async () => {
+    const user = userEvent.setup();
+    const onResolve = vi.fn().mockResolvedValue(undefined);
+    render(
+      <ConsensusPage sessionId="session-1" segments={[deleteConflict]} onResolve={onResolve} />
+    );
+
+    await user.click(screen.getByRole('radio', { name: new RegExp(t('deletedAnswer').replace(/[()（）]/g, '.')) }));
+    await user.click(screen.getByRole('button', { name: t('resolveAction') }));
+
+    expect(onResolve).toHaveBeenCalledWith('seg-conflict-del', '__DELETED__');
+  });
+});

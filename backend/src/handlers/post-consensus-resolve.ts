@@ -20,6 +20,7 @@ import { successResponse, errorResponse } from '../utils/response-builder.js';
 import { validationError, notFoundError, internalError } from '../utils/error-handler.js';
 import { ERROR_CODES } from '../utils/error-codes.js';
 import { docClient, TABLE_NAME } from '../utils/dynamodb-client.js';
+import { isDeletionConsensus } from '../utils/consensus-votes.js';
 import { getSessionById } from '../repositories/session-repository.js';
 import { assertSessionEditable } from '../utils/session-guard.js';
 
@@ -210,6 +211,7 @@ async function saveManualConsensusResult(
         sessionId,
         segmentId,
         consensusText,
+        ...(isDeletionConsensus(consensusText) ? { deleted: true } : {}),
         status: 'CONFIRMED',
         confirmedAt: now,
         confirmedBy: adminUserId,
@@ -240,12 +242,15 @@ async function updateSegmentStatus(
     new UpdateCommand({
       TableName: TABLE_NAME,
       Key: { PK: pk, SK: sk },
-      UpdateExpression:
-        'SET consensusStatus = :status, consensusText = :text, updatedAt = :now',
+      // Resolving a conflict to the deletion marker deletes the segment.
+      UpdateExpression: isDeletionConsensus(consensusText)
+        ? 'SET consensusStatus = :status, consensusText = :text, updatedAt = :now, deleted = :deleted'
+        : 'SET consensusStatus = :status, consensusText = :text, updatedAt = :now',
       ExpressionAttributeValues: {
         ':status': 'CONFIRMED',
         ':text': consensusText,
         ':now': now,
+        ...(isDeletionConsensus(consensusText) ? { ':deleted': true } : {}),
       },
     })
   );

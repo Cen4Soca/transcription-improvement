@@ -127,8 +127,40 @@ describe('correction-service', () => {
     it('should throw validation error when correctionType is invalid', () => {
       const input = { ...validInput, correctionType: 'INVALID' };
       expect(() => validateCorrectionInput(input)).toThrow(
-        'correctionType must be one of TEXT, SPEAKER, or SPEAKER_RENAME.'
+        'correctionType must be one of TEXT, SPEAKER, SPEAKER_RENAME, or DELETE.'
       );
+    });
+
+    describe('DELETE corrections', () => {
+      const deleteInput = {
+        correctionId: 'corr-del-1',
+        segmentId: 'seg-1',
+        correctionType: 'DELETE',
+        beforeText: 'えーと',
+        afterText: '__DELETED__',
+      };
+
+      it('should accept a valid DELETE correction', () => {
+        const result = validateCorrectionInput(deleteInput);
+        expect(result.correctionType).toBe('DELETE');
+        expect(result.afterText).toBe('__DELETED__');
+        expect(result.segmentId).toBe('seg-1');
+      });
+
+      it('should reject a DELETE correction with an empty segmentId', () => {
+        expect(() => validateCorrectionInput({ ...deleteInput, segmentId: '' })).toThrow(
+          'segmentId is required for DELETE corrections.'
+        );
+      });
+
+      it('should reject a DELETE correction whose afterText is not the marker', () => {
+        expect(() => validateCorrectionInput({ ...deleteInput, afterText: '' })).toThrow(
+          'afterText must be the deletion marker for DELETE corrections.'
+        );
+        expect(() => validateCorrectionInput({ ...deleteInput, afterText: 'text' })).toThrow(
+          'afterText must be the deletion marker for DELETE corrections.'
+        );
+      });
     });
 
     it('should throw validation error when beforeText is missing', () => {

@@ -1,6 +1,7 @@
 import { useCallback, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { Segment } from '../types/segment';
+import type { DeletedState } from '../utils/deleted-segments';
 import { formatTimestamp } from '../utils/segments';
 import { highlightText } from '../utils/highlight-text';
 import { SpeakerLabelEditor } from './SpeakerLabelEditor';
@@ -44,6 +45,24 @@ export interface SegmentEditorProps {
   onHoverStart?: (segmentId: string, originalText: string) => void;
   /** Segmentホバー終了 */
   onHoverEnd?: () => void;
+  /**
+   * 削除済みの表示状態。'pending' は自分の削除（確定待ち）、'confirmed' は Consensus で確定した削除。
+   * 指定時は編集・修正候補・削除ボタンを出さず、削除済みとして薄く表示する。
+   */
+  deletedState?: DeletedState | null;
+  /** このセグメントを削除する（未指定ならボタンを表示しない） */
+  onDelete?: (segmentId: string) => void;
+  /** 自分の削除（確定待ち）を取り消す */
+  onUndoDelete?: (segmentId: string) => void;
+  /** 確定した削除を復元する（TeamLeader 以上） */
+  onRestore?: (segmentId: string) => void;
+  /** 一括操作のために選択されているか */
+  isSelected?: boolean;
+  /**
+   * 選択のトグル。指定時のみチェックボックスを表示する。
+   * extendRange が true のときは Shift+クリックの範囲選択。
+   */
+  onToggleSelect?: (segmentId: string, extendRange: boolean) => void;
 }
 
 /**
@@ -82,6 +101,12 @@ export function SegmentEditor({
   onSpeakerChange,
   onHoverStart,
   onHoverEnd,
+  deletedState = null,
+  onDelete,
+  onUndoDelete,
+  onRestore,
+  isSelected = false,
+  onToggleSelect,
 }: SegmentEditorProps) {
   const { t } = useTranslation('review');
   const [showEmptyConfirmDialog, setShowEmptyConfirmDialog] = useState(false);
@@ -91,13 +116,14 @@ export function SegmentEditor({
 
   const handleClick = useCallback(() => {
     onClick?.(segment.segmentId);
-    if (!isEditing) {
+    // 削除済みの行は再生シークのみ。編集は開始しない。
+    if (!isEditing && deletedState === null) {
       onStartEdit?.(segment.segmentId, segment.originalText);
       setTimeout(() => {
         textareaRef.current?.focus();
       }, 0);
     }
-  }, [segment.segmentId, segment.originalText, isEditing, onClick, onStartEdit]);
+  }, [segment.segmentId, segment.originalText, isEditing, deletedState, onClick, onStartEdit]);
 
   // Requirement 2.10, 2.11: 話者ラベル変更の確定・キャンセル
   const handleSpeakerSelect = useCallback(
@@ -127,6 +153,31 @@ export function SegmentEditor({
       onRevert?.(segment.segmentId);
     },
     [segment.segmentId, onRevert]
+  );
+
+  // 削除・削除取り消し・復元。行クリック（編集開始）と競合しないよう stopPropagation する。
+  const handleDeleteClick = useCallback(
+    (e: React.MouseEvent) => {
+      e.stopPropagation();
+      onDelete?.(segment.segmentId);
+    },
+    [segment.segmentId, onDelete]
+  );
+
+  const handleUndoDeleteClick = useCallback(
+    (e: React.MouseEvent) => {
+      e.stopPropagation();
+      onUndoDelete?.(segment.segmentId);
+    },
+    [segment.segmentId, onUndoDelete]
+  );
+
+  const handleRestoreClick = useCallback(
+    (e: React.MouseEvent) => {
+      e.stopPropagation();
+      onRestore?.(segment.segmentId);
+    },
+    [segment.segmentId, onRestore]
   );
 
   // Requirement 8.1: 500ms ホバーで候補表示のためのホバーイベント
@@ -221,7 +272,9 @@ export function SegmentEditor({
       onMouseEnter={handleMouseEnter}
       onMouseLeave={handleMouseLeave}
       className={`flex items-start gap-3 px-4 py-3 border-b border-gray-200 transition-colors ${
-        isEditing
+        deletedState
+          ? 'cursor-pointer border-l-4 border-l-gray-300 bg-gray-100'
+          : isEditing
           ? 'ring-2 ring-blue-400 bg-blue-50'
           : isFocused
             ? 'ring-2 ring-indigo-400 bg-indigo-50/60 cursor-pointer'
@@ -232,6 +285,24 @@ export function SegmentEditor({
                 : 'cursor-pointer hover:bg-gray-50'
       }`}
     >
+      {/* 一括操作用の選択チェックボックス（編集中・削除済みの行には出さない） */}
+      {onToggleSelect && !isEditing && !deletedState && (
+        <input
+          type="checkbox"
+          checked={isSelected}
+          // 選択の切り替えは onClick で行う（Shift+クリックの範囲選択を判定するため）
+          onChange={() => undefined}
+          onClick={(e) => {
+            e.stopPropagation();
+            onToggleSelect(segment.segmentId, e.shiftKey);
+          }}
+          // 行の Enter/Space（編集開始）と競合しないようキー操作は行へ伝えない
+          onKeyDown={(e) => e.stopPropagation()}
+          aria-label={t('segmentEditor.selectAriaLabel')}
+          className="mt-1 w-4 h-4 text-blue-600 border-gray-300 rounded focus:ring-2 focus:ring-blue-400"
+        />
+      )}
+
       {/* タイムスタンプ */}
       <span
         className="text-xs text-gray-500 font-mono whitespace-nowrap pt-0.5 min-w-[60px]"
@@ -275,7 +346,43 @@ export function SegmentEditor({
         ))}
 
       {/* テキスト表示 / 編集エリア */}
-      {isEditing ? (
+      {deletedState ? (
+        // 削除済み: 取り消し線で薄く表示し、取り消し（確定待ち）または復元（確定済み）だけを出す。
+        <div
+          className="flex-1 flex items-baseline gap-2 flex-wrap"
+          role="group"
+          aria-label={t('segmentEditor.deletedAriaLabel')}
+        >
+          <span className="text-xs font-medium text-gray-700 bg-gray-200 px-2 py-0.5 rounded whitespace-nowrap">
+            {deletedState === 'pending'
+              ? t('segmentEditor.deletedPendingLabel')
+              : t('segmentEditor.deletedConfirmedLabel')}
+          </span>
+          <span className="text-sm text-gray-600 line-through leading-relaxed">
+            {highlightText(segment.originalText, searchQuery ?? '')}
+          </span>
+          {deletedState === 'pending' && onUndoDelete && (
+            <button
+              type="button"
+              onClick={handleUndoDeleteClick}
+              aria-label={t('segmentEditor.undoDeleteAriaLabel')}
+              className="text-xs font-medium text-amber-700 bg-amber-50 px-2 py-0.5 rounded hover:bg-amber-100 focus:outline-none focus:ring-2 focus:ring-amber-400 transition-colors"
+            >
+              {t('segmentEditor.undoDelete')}
+            </button>
+          )}
+          {deletedState === 'confirmed' && onRestore && (
+            <button
+              type="button"
+              onClick={handleRestoreClick}
+              aria-label={t('segmentEditor.restoreAriaLabel')}
+              className="text-xs font-medium text-blue-700 bg-blue-50 px-2 py-0.5 rounded hover:bg-blue-100 focus:outline-none focus:ring-2 focus:ring-blue-400 transition-colors"
+            >
+              {t('segmentEditor.restore')}
+            </button>
+          )}
+        </div>
+      ) : isEditing ? (
         <div className="flex-1 space-y-2" role="group" aria-label={t('segmentEditor.groupAriaLabel')}>
           {/* Requirement 2.2: 編集前テキストの表示（取り消し線付き） */}
           <div
@@ -398,6 +505,17 @@ export function SegmentEditor({
               segmentId={segment.segmentId}
               onClick={handleSuggestionClick}
             />
+          )}
+          {/* フィラーなど不要なセグメントを削除する（Consensus の多数決で確定） */}
+          {onDelete && (
+            <button
+              type="button"
+              onClick={handleDeleteClick}
+              aria-label={t('segmentEditor.deleteAriaLabel')}
+              className="self-start text-xs font-medium text-red-700 bg-red-50 px-2 py-0.5 rounded hover:bg-red-100 focus:outline-none focus:ring-2 focus:ring-red-400 transition-colors"
+            >
+              {t('segmentEditor.delete')}
+            </button>
           )}
         </>
       )}

@@ -151,7 +151,7 @@ describe('consensus-repository clearSessionConsensus', () => {
     expect(input.TableName).toBe('TestTable');
     expect(input.Key).toEqual({ PK: 'SESSION#s1', SK: 'SEGMENT#0' });
     expect(input.UpdateExpression).toBe(
-      'SET consensusStatus = :undecided, updatedAt = :now REMOVE consensusText'
+      'SET consensusStatus = :undecided, updatedAt = :now REMOVE consensusText, deleted'
     );
     expect(input.ConditionExpression).toBe('consensusStatus = :confirmed');
     expect(input.ExpressionAttributeValues[':undecided']).toBe('UNDECIDED');

@@ -1,6 +1,7 @@
 import { type AuthUser } from '../utils/auth-middleware.js';
 import { validationError, internalError } from '../utils/error-handler.js';
 import { ERROR_CODES } from '../utils/error-codes.js';
+import { DELETED_SENTINEL } from '../utils/deleted-sentinel.js';
 import {
   saveCorrection,
   updateSessionStatusToInProgress,
@@ -12,7 +13,7 @@ import { assertSessionEditable } from '../utils/session-guard.js';
 export interface CreateCorrectionInput {
   correctionId: string;
   segmentId: string;
-  correctionType: 'TEXT' | 'SPEAKER' | 'SPEAKER_RENAME';
+  correctionType: 'TEXT' | 'SPEAKER' | 'SPEAKER_RENAME' | 'DELETE';
   beforeText: string;
   afterText: string;
   beforeSpeaker?: string;
@@ -25,7 +26,7 @@ export interface CreateCorrectionResult {
   isDuplicate: boolean;
 }
 
-const VALID_CORRECTION_TYPES = ['TEXT', 'SPEAKER', 'SPEAKER_RENAME'] as const;
+const VALID_CORRECTION_TYPES = ['TEXT', 'SPEAKER', 'SPEAKER_RENAME', 'DELETE'] as const;
 
 /**
  * Validate the correction request body.
@@ -66,7 +67,7 @@ export function validateCorrectionInput(body: unknown): CreateCorrectionInput {
     !VALID_CORRECTION_TYPES.includes(input.correctionType as typeof VALID_CORRECTION_TYPES[number])
   ) {
     throw validationError(
-      'correctionType must be one of TEXT, SPEAKER, or SPEAKER_RENAME.',
+      'correctionType must be one of TEXT, SPEAKER, SPEAKER_RENAME, or DELETE.',
       undefined,
       ERROR_CODES.CORRECTION_TYPE_INVALID
     );
@@ -86,6 +87,25 @@ export function validateCorrectionInput(body: unknown): CreateCorrectionInput {
       undefined,
       ERROR_CODES.AFTER_TEXT_REQUIRED
     );
+  }
+
+  // A DELETE targets exactly one segment and must carry the deletion marker so
+  // it can take part in the consensus vote (an empty afterText is not usable).
+  if (input.correctionType === 'DELETE') {
+    if (input.segmentId === '') {
+      throw validationError(
+        'segmentId is required for DELETE corrections.',
+        undefined,
+        ERROR_CODES.DELETE_SEGMENT_ID_REQUIRED
+      );
+    }
+    if (input.afterText !== DELETED_SENTINEL) {
+      throw validationError(
+        'afterText must be the deletion marker for DELETE corrections.',
+        undefined,
+        ERROR_CODES.DELETE_AFTER_TEXT_INVALID
+      );
+    }
   }
 
   return {

@@ -20,6 +20,7 @@ import { APP_LAMBDA_RUNTIME } from '../constructs/lambda-runtime';
 import { resolveStalledThresholdDays } from '../constructs/stalled-threshold';
 import { resolveScreenTextSettings, grantStopScreenTextExecutions } from '../constructs/screen-text-pipeline';
 import { ScreenTextNestedStack } from '../constructs/screen-text-nested-stack';
+import { SegmentDeletionNestedStack } from '../constructs/segment-deletion-nested-stack';
 
 export interface ApiStackProps extends cdk.StackProps {
   /** DynamoDB table */
@@ -135,6 +136,15 @@ export class ApiStack extends cdk.Stack {
       commonEnv,
       settings: screenTextSettings,
       ffmpegLayerPath,
+    });
+
+    // Segment deletion (restore, filler detection) also lives in a nested stack for the same reason.
+    const segmentDeletion = new SegmentDeletionNestedStack(this, 'SegmentDeletionStack', {
+      table: props.table,
+      kmsKey: props.kmsKey,
+      bedrockComprehend,
+      bedrockModelId,
+      commonEnv,
     });
 
     // --- WAF IP Set for dynamic IP allowlist management ---
@@ -1451,6 +1461,8 @@ exports.handler = async (event, context) => {
     // On-screen text routes are registered by the nested stack (ApiStack has no room left
     // for more route resources).
     screenText.addRoutes(this.httpApi, jwtAuthorizer);
+    // Segment deletion routes are registered by its nested stack for the same reason.
+    segmentDeletion.addRoutes(this.httpApi, jwtAuthorizer);
 
     // Transcription Jobs
     this.addRoute('POST', '/transcription-jobs', startTranscriptionFn, jwtAuthorizer);

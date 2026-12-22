@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
 import type { ConsensusStatus } from '../types/segment';
+import { isDeletedText } from '../utils/deleted-sentinel';
 
 /**
  * Reviewer answer with aggregated count for a conflict segment.
@@ -222,10 +223,17 @@ function ConflictSegmentCard({
                     checked={selectedText === answer.text}
                     onChange={() => onSelectAnswer(answer.text)}
                     className="text-blue-600 focus:ring-blue-500"
-                    aria-label={t('conflictPanel.answerOptionAriaLabel', { text: answer.text, count: answer.count })}
+                    aria-label={t('conflictPanel.answerOptionAriaLabel', {
+                      text: isDeletedText(answer.text) ? t('conflictPanel.deletedAnswer') : answer.text,
+                      count: answer.count,
+                    })}
                   />
                   <span className="flex-1 text-sm text-gray-900">
-                    {answer.text || <em className="text-gray-400">{t('conflictPanel.emptyText')}</em>}
+                    {isDeletedText(answer.text) ? (
+                      <strong className="text-red-700">{t('conflictPanel.deletedAnswer')}</strong>
+                    ) : (
+                      answer.text || <em className="text-gray-400">{t('conflictPanel.emptyText')}</em>
+                    )}
                   </span>
                   <span className="text-xs text-gray-500 bg-gray-100 px-2 py-0.5 rounded-full">
                     {t('conflictPanel.voteCount', { count: answer.count })}

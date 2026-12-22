@@ -6,6 +6,7 @@ import { ReviewPage } from './ReviewPage';
 
 const t = (key: string) => i18n.t(`review:${key}`);
 import type { DeletionApi } from '../services/deletion-api';
+import type { FillerDetectionApi } from '../services/filler-detection-api';
 import type { Segment } from '../types/segment';
 
 // ReviewPage は useAuth を参照するためモックする。
@@ -908,6 +909,540 @@ describe('ReviewPage - 初回メディアURL取得失敗・メディア削除済
     });
     expect(screen.getByText(t('page.mediaDeletedNotice'))).toBeInTheDocument();
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(await axe(container)).toHaveNoViolations();
+  });
+});
+
+describe('ReviewPage - セグメント削除', () => {
+  const makeSegments = (): Segment[] => [
+    createCorrectedSegment({ segmentId: 'seg-1', startTime: 1, originalText: 'えーと' }),
+    createCorrectedSegment({ segmentId: 'seg-2', startTime: 2, originalText: '本文です' }),
+    createCorrectedSegment({ segmentId: 'seg-3', startTime: 3, originalText: 'あのー' }),
+  ];
+  const deleteLabel = 'このセグメントを削除';
+  const progressText = (done: number, total: number, percent: number) =>
+    i18n.t('review:progress.label', { done, total, percent });
+
+  it('削除ボタンで onDeleteSegments がそのセグメントIDで呼ばれる', async () => {
+    const onDeleteSegments = vi.fn().mockResolvedValue({ failedIds: [] });
+    renderReviewPage({
+      segments: makeSegments(),
+      onSaveCorrection: vi.fn().mockResolvedValue(true),
+      onDeleteSegments,
+    });
+
+    fireEvent.click(screen.getAllByRole('button', { name: deleteLabel })[0]);
+
+    await waitFor(() => expect(onDeleteSegments).toHaveBeenCalledWith(['seg-1']));
+  });
+
+  it('onDeleteSegments が無いときは削除ボタンを表示しない', () => {
+    renderReviewPage({
+      segments: makeSegments(),
+      onSaveCorrection: vi.fn().mockResolvedValue(true),
+    });
+
+    expect(screen.queryByRole('button', { name: deleteLabel })).not.toBeInTheDocument();
+  });
+
+  it('削除に失敗したらエラーを表示する', async () => {
+    const onDeleteSegments = vi.fn().mockResolvedValue({ failedIds: ['seg-1'] });
+    renderReviewPage({
+      segments: makeSegments(),
+      onSaveCorrection: vi.fn().mockResolvedValue(true),
+      onDeleteSegments,
+    });
+
+    fireEvent.click(screen.getAllByRole('button', { name: deleteLabel })[0]);
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(t('page.deleteSegmentError'));
+  });
+
+  it('自分が削除したセグメントは既定で非表示になり、トグルで確定待ちとして再表示される', async () => {
+    const onUndoDeleteSegment = vi.fn().mockResolvedValue(true);
+    renderReviewPage({
+      segments: makeSegments(),
+      pendingDeletedSegmentIds: new Set(['seg-1']),
+      onSaveCorrection: vi.fn().mockResolvedValue(true),
+      onDeleteSegments: vi.fn().mockResolvedValue({ failedIds: [] }),
+      onUndoDeleteSegment,
+    });
+
+    // 既定: 削除したセグメントは出ない
+    expect(screen.queryByText('えーと')).not.toBeInTheDocument();
+    expect(screen.getByText('本文です')).toBeInTheDocument();
+
+    // トグル: 削除済みの件数つきで表示され、オンにすると薄く表示される
+    fireEvent.click(screen.getByRole('checkbox', { name: t('page.showDeletedAriaLabel') }));
+    expect(screen.getByText('えーと')).toBeInTheDocument();
+    expect(screen.getByText(t('segmentEditor.deletedPendingLabel'))).toBeInTheDocument();
+
+    // 削除の取り消し
+    fireEvent.click(screen.getByRole('button', { name: t('segmentEditor.undoDeleteAriaLabel') }));
+    await waitFor(() => expect(onUndoDeleteSegment).toHaveBeenCalledWith('seg-1'));
+  });
+
+  it('取り消しに失敗したらエラーを表示する', async () => {
+    renderReviewPage({
+      segments: makeSegments(),
+      pendingDeletedSegmentIds: new Set(['seg-1']),
+      onSaveCorrection: vi.fn().mockResolvedValue(true),
+      onDeleteSegments: vi.fn(),
+      onUndoDeleteSegment: vi.fn().mockResolvedValue(false),
+    });
+
+    fireEvent.click(screen.getByRole('checkbox', { name: t('page.showDeletedAriaLabel') }));
+    fireEvent.click(screen.getByRole('button', { name: t('segmentEditor.undoDeleteAriaLabel') }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(t('page.undoDeleteError'));
+  });
+
+  it('Consensus で削除が確定したセグメントは既定で非表示、トグルで確定済みとして表示される', () => {
+    renderReviewPage({
+      segments: [
+        ...makeSegments().slice(1),
+        createCorrectedSegment({
+          segmentId: 'seg-del',
+          startTime: 0,
+          originalText: '確定削除',
+          consensusStatus: 'CONFIRMED',
+          deleted: true,
+        }),
+      ],
+    });
+
+    expect(screen.queryByText('確定削除')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('checkbox', { name: t('page.showDeletedAriaLabel') }));
+    expect(screen.getByText('確定削除')).toBeInTheDocument();
+    expect(screen.getByText(t('segmentEditor.deletedConfirmedLabel'))).toBeInTheDocument();
+  });
+
+  it('削除済みが無いときはトグルを表示しない', () => {
+    renderReviewPage({ segments: makeSegments() });
+
+    expect(
+      screen.queryByRole('checkbox', { name: t('page.showDeletedAriaLabel') })
+    ).not.toBeInTheDocument();
+  });
+
+  it('進捗: 確定削除は対象外、自分の削除は校閲済みに数える', () => {
+    renderReviewPage({
+      segments: [
+        ...makeSegments(),
+        createCorrectedSegment({
+          segmentId: 'seg-del',
+          startTime: 9,
+          originalText: '確定削除',
+          consensusStatus: 'CONFIRMED',
+          deleted: true,
+        }),
+      ],
+      pendingDeletedSegmentIds: new Set(['seg-1']),
+    });
+
+    // 対象は seg-1〜3 の3件（確定削除は除外）。seg-1 は自分の削除で校閲済み。
+    expect(screen.getByText(progressText(1, 3, 33))).toBeInTheDocument();
+  });
+
+  it('削除済みの行を含めても a11y 違反がない', async () => {
+    const { container } = renderReviewPage({
+      segments: makeSegments(),
+      pendingDeletedSegmentIds: new Set(['seg-1']),
+      onSaveCorrection: vi.fn().mockResolvedValue(true),
+      onDeleteSegments: vi.fn(),
+      onUndoDeleteSegment: vi.fn(),
+    });
+
+    fireEvent.click(screen.getByRole('checkbox', { name: t('page.showDeletedAriaLabel') }));
+
+    expect(await axe(container)).toHaveNoViolations();
+  });
+});
+
+describe('ReviewPage - 複数選択と一括削除', () => {
+  const makeSegments = (): Segment[] => [
+    createCorrectedSegment({ segmentId: 'seg-1', startTime: 1, originalText: 'えーと' }),
+    createCorrectedSegment({ segmentId: 'seg-2', startTime: 2, originalText: '本文です' }),
+    createCorrectedSegment({ segmentId: 'seg-3', startTime: 3, originalText: 'あのー' }),
+    createCorrectedSegment({
+      segmentId: 'seg-4',
+      startTime: 4,
+      originalText: '確定済み',
+      consensusStatus: 'CONFIRMED',
+    }),
+  ];
+  const selectLabel = 'このセグメントを選択';
+  const bulkDeleteLabel = '選択したセグメントを削除';
+
+  it('選択したセグメントを表示順でまとめて onDeleteSegments に渡す', async () => {
+    const onDeleteSegments = vi.fn().mockResolvedValue({ failedIds: [] });
+    renderReviewPage({
+      segments: makeSegments(),
+      onSaveCorrection: vi.fn().mockResolvedValue(true),
+      onDeleteSegments,
+    });
+
+    const boxes = screen.getAllByRole('checkbox', { name: selectLabel });
+    // 確定済み（seg-4）は選択できない
+    expect(boxes).toHaveLength(3);
+
+    fireEvent.click(boxes[2]);
+    fireEvent.click(boxes[0]);
+    expect(screen.getByText('2 件選択中')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: bulkDeleteLabel }));
+
+    await waitFor(() => expect(onDeleteSegments).toHaveBeenCalledWith(['seg-1', 'seg-3']));
+  });
+
+  it('Shift+クリックで範囲選択できる', () => {
+    renderReviewPage({
+      segments: makeSegments(),
+      onSaveCorrection: vi.fn().mockResolvedValue(true),
+      onDeleteSegments: vi.fn(),
+    });
+
+    const boxes = screen.getAllByRole('checkbox', { name: selectLabel });
+    fireEvent.click(boxes[0]);
+    fireEvent.click(boxes[2], { shiftKey: true });
+
+    expect(screen.getByText('3 件選択中')).toBeInTheDocument();
+  });
+
+  it('一部失敗したら失敗件数を表示し、失敗した行だけ選択に残す', async () => {
+    const onDeleteSegments = vi.fn().mockResolvedValue({ failedIds: ['seg-3'] });
+    renderReviewPage({
+      segments: makeSegments(),
+      onSaveCorrection: vi.fn().mockResolvedValue(true),
+      onDeleteSegments,
+    });
+
+    const boxes = screen.getAllByRole('checkbox', { name: selectLabel });
+    fireEvent.click(boxes[0]);
+    fireEvent.click(boxes[2]);
+    fireEvent.click(screen.getByRole('button', { name: bulkDeleteLabel }));
+
+    expect(await screen.findByText('1 件選択中')).toBeInTheDocument();
+    expect(screen.getByRole('alert')).toHaveTextContent('1 件の削除に失敗しました');
+
+    // 失敗分だけ再試行できる
+    onDeleteSegments.mockResolvedValueOnce({ failedIds: [] });
+    fireEvent.click(screen.getByRole('button', { name: bulkDeleteLabel }));
+    await waitFor(() => expect(onDeleteSegments).toHaveBeenLastCalledWith(['seg-3']));
+  });
+
+  it('選択を解除できる', () => {
+    renderReviewPage({
+      segments: makeSegments(),
+      onSaveCorrection: vi.fn().mockResolvedValue(true),
+      onDeleteSegments: vi.fn(),
+    });
+
+    fireEvent.click(screen.getAllByRole('checkbox', { name: selectLabel })[0]);
+    fireEvent.click(screen.getByRole('button', { name: '選択を解除' }));
+
+    expect(screen.queryByText(/件選択中/)).not.toBeInTheDocument();
+  });
+
+  it('onDeleteSegments が無い、または読み取り専用のときはチェックボックスを出さない', () => {
+    const { unmount } = renderReviewPage({
+      segments: makeSegments(),
+      onSaveCorrection: vi.fn().mockResolvedValue(true),
+    });
+    expect(screen.queryByRole('checkbox', { name: selectLabel })).not.toBeInTheDocument();
+    unmount();
+
+    renderReviewPage({
+      segments: makeSegments(),
+      sessionStatus: 'COMPLETED',
+      onSaveCorrection: vi.fn().mockResolvedValue(true),
+      onDeleteSegments: vi.fn(),
+    });
+    expect(screen.queryByRole('checkbox', { name: selectLabel })).not.toBeInTheDocument();
+  });
+
+  it('一括操作バーを含めても a11y 違反がない', async () => {
+    const { container } = renderReviewPage({
+      segments: makeSegments(),
+      onSaveCorrection: vi.fn().mockResolvedValue(true),
+      onDeleteSegments: vi.fn(),
+    });
+
+    fireEvent.click(screen.getAllByRole('checkbox', { name: selectLabel })[0]);
+
+    expect(await axe(container)).toHaveNoViolations();
+  });
+});
+
+describe('ReviewPage - 確定した削除の復元', () => {
+  const confirmedDeleted = createCorrectedSegment({
+    segmentId: 'seg-del',
+    startTime: 1,
+    originalText: 'えーと',
+    consensusStatus: 'CONFIRMED',
+    deleted: true,
+  });
+  const normal = createCorrectedSegment({ segmentId: 'seg-2', startTime: 2, originalText: '本文' });
+  const restoreLabel = '削除を復元';
+
+  const showDeleted = () =>
+    fireEvent.click(screen.getByRole('checkbox', { name: t('page.showDeletedAriaLabel') }));
+
+  it('ADMIN には復元ボタンが表示され、押すと onRestoreSegment が呼ばれる', async () => {
+    const onRestoreSegment = vi.fn().mockResolvedValue(true);
+    renderReviewPage({
+      segments: [confirmedDeleted, normal],
+      userRole: 'ADMIN',
+      onRestoreSegment,
+    });
+
+    showDeleted();
+    fireEvent.click(screen.getByRole('button', { name: restoreLabel }));
+
+    await waitFor(() => expect(onRestoreSegment).toHaveBeenCalledWith('seg-del'));
+  });
+
+  it('TEAM_LEADER にも復元ボタンが表示される', () => {
+    renderReviewPage({
+      segments: [confirmedDeleted, normal],
+      userRole: 'TEAM_LEADER',
+      onRestoreSegment: vi.fn(),
+    });
+
+    showDeleted();
+    expect(screen.getByRole('button', { name: restoreLabel })).toBeInTheDocument();
+  });
+
+  it('REVIEWER には復元ボタンを表示しない（確定済みの削除として見えるだけ）', () => {
+    renderReviewPage({
+      segments: [confirmedDeleted, normal],
+      userRole: 'REVIEWER',
+      onRestoreSegment: vi.fn(),
+    });
+
+    showDeleted();
+    expect(screen.getByText(t('segmentEditor.deletedConfirmedLabel'))).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: restoreLabel })).not.toBeInTheDocument();
+  });
+
+  it('完了セッション（読み取り専用）では復元できない', () => {
+    renderReviewPage({
+      segments: [confirmedDeleted, normal],
+      userRole: 'ADMIN',
+      sessionStatus: 'COMPLETED',
+      onRestoreSegment: vi.fn(),
+    });
+
+    showDeleted();
+    expect(screen.queryByRole('button', { name: restoreLabel })).not.toBeInTheDocument();
+  });
+
+  it('復元に失敗したらエラーを表示する', async () => {
+    renderReviewPage({
+      segments: [confirmedDeleted, normal],
+      userRole: 'ADMIN',
+      onRestoreSegment: vi.fn().mockResolvedValue(false),
+    });
+
+    showDeleted();
+    fireEvent.click(screen.getByRole('button', { name: restoreLabel }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(t('page.restoreSegmentError'));
+  });
+});
+
+describe('ReviewPage - フィラー検出', () => {
+  const makeSegments = (): Segment[] => [
+    createCorrectedSegment({ segmentId: 'seg-1', startTime: 1, originalText: 'えーと' }),
+    createCorrectedSegment({ segmentId: 'seg-2', startTime: 2, originalText: '本文です' }),
+    createCorrectedSegment({ segmentId: 'seg-3', startTime: 3, originalText: 'あのー' }),
+  ];
+  const detectLabel = 'フィラー（えーと等）だけのセグメントを検出する';
+
+  const fillerApi = (...data: Array<Partial<{
+    candidates: string[];
+    complete: boolean;
+    totalChunks: number;
+    resolvedChunks: number;
+  }>>) => {
+    const detectFillers = vi.fn();
+    data.forEach((d) =>
+      detectFillers.mockResolvedValueOnce({
+        ok: true,
+        value: {
+          data: { candidates: [], complete: true, totalChunks: 1, resolvedChunks: 1, ...d },
+        },
+      })
+    );
+    return { detectFillers } as unknown as FillerDetectionApi;
+  };
+
+  const baseProps = () => ({
+    segments: makeSegments(),
+    onSaveCorrection: vi.fn().mockResolvedValue(true),
+  });
+
+  it('API が無い、または削除が使えないときは検出ボタンを表示しない', () => {
+    const { unmount } = renderReviewPage({
+      ...baseProps(),
+      onDeleteSegments: vi.fn(),
+    });
+    expect(screen.queryByRole('button', { name: detectLabel })).not.toBeInTheDocument();
+    unmount();
+
+    renderReviewPage({ ...baseProps(), fillerDetectionApi: fillerApi({}) });
+    expect(screen.queryByRole('button', { name: detectLabel })).not.toBeInTheDocument();
+  });
+
+  it('完了セッション（読み取り専用）では検出ボタンを表示しない', () => {
+    renderReviewPage({
+      ...baseProps(),
+      sessionStatus: 'COMPLETED',
+      onDeleteSegments: vi.fn(),
+      fillerDetectionApi: fillerApi({}),
+    });
+
+    expect(screen.queryByRole('button', { name: detectLabel })).not.toBeInTheDocument();
+  });
+
+  it('検出すると候補がチェック済みで並ぶ', async () => {
+    renderReviewPage({
+      ...baseProps(),
+      onDeleteSegments: vi.fn(),
+      fillerDetectionApi: fillerApi({ candidates: ['seg-1', 'seg-3'] }),
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: detectLabel }));
+
+    const panel = await screen.findByRole('region', { name: t('filler.panelAriaLabel') });
+    const boxes = within(panel).getAllByRole('checkbox', { name: t('filler.selectCandidateAriaLabel') });
+    expect(boxes).toHaveLength(2);
+    boxes.forEach((box) => expect(box).toBeChecked());
+    expect(within(panel).getByText('えーと')).toBeInTheDocument();
+    expect(within(panel).getByText('あのー')).toBeInTheDocument();
+    expect(within(panel).queryByText('本文です')).not.toBeInTheDocument();
+  });
+
+  it('チェックを外した候補を除いて、選択分だけ削除する', async () => {
+    const onDeleteSegments = vi.fn().mockResolvedValue({ failedIds: [] });
+    renderReviewPage({
+      ...baseProps(),
+      onDeleteSegments,
+      fillerDetectionApi: fillerApi({ candidates: ['seg-1', 'seg-3'] }),
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: detectLabel }));
+    const panel = await screen.findByRole('region', { name: t('filler.panelAriaLabel') });
+
+    // seg-1 のチェックを外す
+    fireEvent.click(
+      within(panel).getAllByRole('checkbox', { name: t('filler.selectCandidateAriaLabel') })[0]
+    );
+    expect(within(panel).getByText('1 件を選択中')).toBeInTheDocument();
+
+    fireEvent.click(within(panel).getByRole('button', { name: t('filler.deleteCheckedAriaLabel') }));
+
+    await waitFor(() => expect(onDeleteSegments).toHaveBeenCalledWith(['seg-3']));
+  });
+
+  it('削除に失敗した件数を表示する', async () => {
+    renderReviewPage({
+      ...baseProps(),
+      onDeleteSegments: vi.fn().mockResolvedValue({ failedIds: ['seg-1'] }),
+      fillerDetectionApi: fillerApi({ candidates: ['seg-1'] }),
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: detectLabel }));
+    const panel = await screen.findByRole('region', { name: t('filler.panelAriaLabel') });
+    fireEvent.click(within(panel).getByRole('button', { name: t('filler.deleteCheckedAriaLabel') }));
+
+    expect(await within(panel).findByRole('alert')).toHaveTextContent('1 件の削除に失敗しました');
+  });
+
+  it('すでに自分が削除した・確定済みのセグメントは候補に出さない', async () => {
+    renderReviewPage({
+      ...baseProps(),
+      segments: [
+        ...makeSegments().slice(0, 1),
+        createCorrectedSegment({
+          segmentId: 'seg-3',
+          startTime: 3,
+          originalText: 'あのー',
+          consensusStatus: 'CONFIRMED',
+        }),
+      ],
+      pendingDeletedSegmentIds: new Set(['seg-1']),
+      onDeleteSegments: vi.fn(),
+      fillerDetectionApi: fillerApi({ candidates: ['seg-1', 'seg-3'] }),
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: detectLabel }));
+
+    const panel = await screen.findByRole('region', { name: t('filler.panelAriaLabel') });
+    expect(within(panel).getByText(t('filler.noCandidates'))).toBeInTheDocument();
+  });
+
+  it('途中結果なら続けて検出し、最終結果を表示する', async () => {
+    const api = fillerApi(
+      { candidates: ['seg-1'], complete: false, totalChunks: 2, resolvedChunks: 1 },
+      { candidates: ['seg-1', 'seg-3'], complete: true, totalChunks: 2, resolvedChunks: 2 }
+    );
+    renderReviewPage({ ...baseProps(), onDeleteSegments: vi.fn(), fillerDetectionApi: api });
+
+    fireEvent.click(screen.getByRole('button', { name: detectLabel }));
+
+    await waitFor(() =>
+      expect(
+        within(screen.getByRole('region', { name: t('filler.panelAriaLabel') })).getByText('あのー')
+      ).toBeInTheDocument()
+    );
+    expect((api as unknown as { detectFillers: ReturnType<typeof vi.fn> }).detectFillers).toHaveBeenCalledTimes(2);
+  });
+
+  it('検出に失敗したらエラーを表示する', async () => {
+    const detectFillers = vi.fn().mockResolvedValue({
+      ok: false,
+      error: { code: 'INTERNAL_ERROR', message: 'x', errorCode: 'FILLER_DETECTION_FAILED' },
+    });
+    renderReviewPage({
+      ...baseProps(),
+      onDeleteSegments: vi.fn(),
+      fillerDetectionApi: { detectFillers } as unknown as FillerDetectionApi,
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: detectLabel }));
+
+    const panel = await screen.findByRole('region', { name: t('filler.panelAriaLabel') });
+    expect(await within(panel).findByRole('alert')).toHaveTextContent(
+      i18n.t('errors:FILLER_DETECTION_FAILED')
+    );
+  });
+
+  it('閉じるとパネルが消える', async () => {
+    renderReviewPage({
+      ...baseProps(),
+      onDeleteSegments: vi.fn(),
+      fillerDetectionApi: fillerApi({ candidates: ['seg-1'] }),
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: detectLabel }));
+    const panel = await screen.findByRole('region', { name: t('filler.panelAriaLabel') });
+    fireEvent.click(within(panel).getByRole('button', { name: t('filler.closeAriaLabel') }));
+
+    expect(screen.queryByRole('region', { name: t('filler.panelAriaLabel') })).not.toBeInTheDocument();
+  });
+
+  it('候補パネルを含めても a11y 違反がない', async () => {
+    const { container } = renderReviewPage({
+      ...baseProps(),
+      onDeleteSegments: vi.fn(),
+      fillerDetectionApi: fillerApi({ candidates: ['seg-1', 'seg-3'] }),
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: detectLabel }));
+    await screen.findByRole('region', { name: t('filler.panelAriaLabel') });
+
     expect(await axe(container)).toHaveNoViolations();
   });
 });

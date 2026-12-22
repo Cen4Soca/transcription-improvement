@@ -57,6 +57,8 @@ export interface Segment {
   speakerLabel?: string;
   consensusStatus: ConsensusStatus;
   consensusText?: string;
+  /** True when a consensus confirmed the deletion of this segment. */
+  deleted?: boolean;
 }
 
 export type ConsensusStatus = 'UNDECIDED' | 'CONFIRMED' | 'CONFLICT';
@@ -93,7 +95,7 @@ export interface Correction {
   createdAt: string;
 }
 
-export type CorrectionType = 'TEXT' | 'SPEAKER' | 'SPEAKER_RENAME';
+export type CorrectionType = 'TEXT' | 'SPEAKER' | 'SPEAKER_RENAME' | 'DELETE';
 
 /**
  * User - Appに登録されたReviewerまたは管理者アカウント
@@ -197,6 +199,7 @@ export type AuditOperationType =
   | 'GLOSSARY_TERM_DELETED'
   | 'GLOSSARY_CSV_IMPORTED'
   | 'GLOSSARY_CSV_EXPORTED'
+  | 'FILLER_DETECTION_EXECUTED'
   | 'AUDIT_LOG_DELETED';
 
 /**

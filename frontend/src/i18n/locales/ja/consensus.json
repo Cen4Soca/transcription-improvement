@@ -12,6 +12,7 @@
     "conflict": "競合解決待ち"
   },
   "confirmedText": "確定テキスト",
+  "deletedAnswer": "（セグメントを削除）",
   "reviewerAnswers": "Reviewer の回答",
   "answerCandidatesAriaLabel": "セグメント {{segmentId}} の回答候補",
   "answerCount": "{{count}}名",
@@ -46,6 +47,7 @@
     "answerSelectAriaLabel": "回答選択",
     "answerOptionAriaLabel": "「{{text}}」({{count}}票)",
     "emptyText": "(空文字)",
+    "deletedAnswer": "（セグメントを削除）",
     "voteCount": "{{count}}票",
     "noAnswerData": "回答データがありません。",
     "resolving": "確定中...",

@@ -59,7 +59,8 @@ describe('ScreenTextNestedStack', () => {
   });
 
   it('is a nested stack of ApiStack (ApiStack is close to the 500 resource limit)', () => {
-    apiTemplate.resourceCountIs('AWS::CloudFormation::Stack', 1);
+    // ScreenTextStack and SegmentDeletionStack
+    apiTemplate.resourceCountIs('AWS::CloudFormation::Stack', 2);
   });
 
   describe('state machine', () => {

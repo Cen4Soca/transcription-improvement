@@ -19,7 +19,7 @@ import {
   type AuditOperationType,
 } from '../services/audit-service.js';
 
-const VALID_OPERATION_TYPES: AuditOperationType[] = [
+const VALID_OPERATION_TYPES = [
   'IP_ALLOWLIST_CHANGE',
   'USER_MANAGEMENT',
   'TEAM_MANAGEMENT',
@@ -41,8 +41,25 @@ const VALID_OPERATION_TYPES: AuditOperationType[] = [
   'LANGUAGE_MODEL_TEAM_CHANGED',
   'LANGUAGE_MODEL_NAME_CHANGED',
   'TRANSCRIPTION_JOB_STARTED',
+  'USER_AUTO_PROVISIONED',
+  'SCREEN_TEXT_EXTRACTION_STARTED',
+  'SCREEN_TERM_APPROVED',
+  'SCREEN_TERM_REJECTED',
+  'SCREEN_TERM_EDITED',
+  'GLOSSARY_TERM_CREATED',
+  'GLOSSARY_TERM_UPDATED',
+  'GLOSSARY_TERM_DELETED',
+  'GLOSSARY_CSV_IMPORTED',
+  'GLOSSARY_CSV_EXPORTED',
+  'FILLER_DETECTION_EXECUTED',
   'AUDIT_LOG_DELETED',
-];
+] as const satisfies readonly AuditOperationType[];
+
+// Compile-time guard: adding a value to AuditOperationType without listing it above
+// makes this assignment fail, so the filter allow-list can no longer drift.
+type MissingOperationTypes = Exclude<AuditOperationType, (typeof VALID_OPERATION_TYPES)[number]>;
+const ALL_OPERATION_TYPES_LISTED: MissingOperationTypes extends never ? true : never = true;
+void ALL_OPERATION_TYPES_LISTED;
 
 /**
  * GET /admin/audit-logs

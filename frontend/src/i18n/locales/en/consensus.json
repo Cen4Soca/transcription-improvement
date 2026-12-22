@@ -12,6 +12,7 @@
     "conflict": "Awaiting conflict resolution"
   },
   "confirmedText": "Confirmed text",
+  "deletedAnswer": "(Delete the segment)",
   "reviewerAnswers": "Reviewer answers",
   "answerCandidatesAriaLabel": "Answer candidates for segment {{segmentId}}",
   "answerCount": "{{count}} reviewer(s)",
@@ -46,6 +47,7 @@
     "answerSelectAriaLabel": "Answer selection",
     "answerOptionAriaLabel": "\"{{text}}\" ({{count}} votes)",
     "emptyText": "(empty)",
+    "deletedAnswer": "(Delete the segment)",
     "voteCount": "{{count}} votes",
     "noAnswerData": "No answer data.",
     "resolving": "Confirming...",

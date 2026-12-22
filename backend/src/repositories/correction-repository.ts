@@ -6,7 +6,7 @@ export interface CorrectionRecord {
   sessionId: string;
   segmentId: string;
   userId: string;
-  correctionType: 'TEXT' | 'SPEAKER' | 'SPEAKER_RENAME';
+  correctionType: 'TEXT' | 'SPEAKER' | 'SPEAKER_RENAME' | 'DELETE';
   beforeText: string;
   afterText: string;
   beforeSpeaker?: string;

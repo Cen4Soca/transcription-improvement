@@ -13,6 +13,7 @@
 import { PutCommand, QueryCommand, UpdateCommand } from '@aws-sdk/lib-dynamodb';
 import { EventBridgeClient, PutEventsCommand } from '@aws-sdk/client-eventbridge';
 import { docClient, TABLE_NAME } from '../utils/dynamodb-client.js';
+import { latestVotesByUser, isDeletionConsensus } from '../utils/consensus-votes.js';
 import {
   computeConsensus,
   shouldTriggerPartialAggregation,
@@ -167,15 +168,8 @@ async function getSegmentCorrections(segmentId: string): Promise<SegmentCorrecti
     })
   );
 
-  // Deduplicate by userId — keep the latest correction per reviewer
-  const latestByUser = new Map<string, SegmentCorrection>();
-  for (const item of result.Items ?? []) {
-    const userId = item['userId'] as string;
-    const afterText = item['afterText'] as string;
-    latestByUser.set(userId, { userId, afterText });
-  }
-
-  return Array.from(latestByUser.values());
+  // One vote per reviewer: latest TEXT/DELETE correction (speaker changes never vote)
+  return latestVotesByUser(result.Items ?? []);
 }
 
 /**
@@ -203,6 +197,8 @@ async function saveConsensusResult(
         sessionId,
         segmentId,
         consensusText,
+        // Explicit flag so consumers need not compare against the marker text.
+        ...(isDeletionConsensus(consensusText) ? { deleted: true } : {}),
         status: 'CONFIRMED',
         confirmedAt: now,
         confirmedBy: 'SYSTEM',
@@ -223,8 +219,11 @@ async function updateSegmentConsensusStatus(
   status: 'CONFIRMED' | 'CONFLICT',
   consensusText?: string
 ): Promise<void> {
+  const deleted = isDeletionConsensus(consensusText);
   const updateExpression = consensusText
-    ? 'SET consensusStatus = :status, consensusText = :text, updatedAt = :now'
+    ? `SET consensusStatus = :status, consensusText = :text, updatedAt = :now${
+        deleted ? ', deleted = :deleted' : ''
+      }`
     : 'SET consensusStatus = :status, updatedAt = :now';
 
   const expressionAttributeValues: Record<string, unknown> = {
@@ -234,6 +233,9 @@ async function updateSegmentConsensusStatus(
 
   if (consensusText) {
     expressionAttributeValues[':text'] = consensusText;
+    if (deleted) {
+      expressionAttributeValues[':deleted'] = true;
+    }
   }
 
   // Find the segment's SK (we need to query for it since SK includes startTime)

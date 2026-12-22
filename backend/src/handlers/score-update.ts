@@ -289,9 +289,14 @@ async function getUserSessionCorrections(
     })
   );
 
-  // Deduplicate by segmentId — keep the latest correction per segment
+  // Deduplicate by segmentId — keep the latest voting correction per segment.
+  // Speaker corrections (afterText '') are not answers and must not be scored.
   const latestBySegment = new Map<string, { segmentId: string; afterText: string }>();
   for (const item of result.Items ?? []) {
+    const correctionType = (item['correctionType'] as string | undefined) ?? 'TEXT';
+    if (correctionType !== 'TEXT' && correctionType !== 'DELETE') {
+      continue;
+    }
     const segmentId = item['segmentId'] as string;
     if (!latestBySegment.has(segmentId)) {
       latestBySegment.set(segmentId, {

@@ -15959,6 +15959,36 @@ exports.handler = async (event, context) => {
       "Type": "AWS::CloudFormation::Stack",
       "UpdateReplacePolicy": "Delete",
     },
+    "SegmentDeletionStackNestedStackSegmentDeletionStackNestedStackResource86895BC0": {
+      "DeletionPolicy": "Delete",
+      "Properties": {
+        "Parameters": {
+          "referencetoTestApiStackAppEventBus9358B1A0Ref": {
+            "Ref": "AppEventBusAEEA9E1B",
+          },
+          "referencetoTestApiStackHttpApi3D719828Ref": {
+            "Ref": "HttpApiF5A9A8A7",
+          },
+          "referencetoTestApiStackHttpApiCognitoAuthorizerC6537165Ref": {
+            "Ref": "HttpApiCognitoAuthorizer935FA0F6",
+          },
+        },
+        "TemplateURL": {
+          "Fn::Join": [
+            "",
+            [
+              "https://s3.ap-northeast-1.",
+              {
+                "Ref": "AWS::URLSuffix",
+              },
+              "/cdk-hnb659fds-assets-123456789012-ap-northeast-1/41a3a02223cf8728a36cc6900c3b91a3d7cda4acd12e9f39c86400bd7eeb91e8.json",
+            ],
+          ],
+        },
+      },
+      "Type": "AWS::CloudFormation::Stack",
+      "UpdateReplacePolicy": "Delete",
+    },
     "StartTranscriptionLambdaFunction33587D59": {
       "DependsOn": [
         "StartTranscriptionLambdaRoleDefaultPolicyE7191A99",

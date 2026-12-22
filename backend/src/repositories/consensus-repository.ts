@@ -1,6 +1,7 @@
 import {
   BatchWriteCommand,
   QueryCommand,
+  TransactWriteCommand,
   UpdateCommand,
 } from '@aws-sdk/lib-dynamodb';
 import { docClient, TABLE_NAME } from '../utils/dynamodb-client.js';
@@ -107,7 +108,7 @@ export async function clearSessionConsensus(
             TableName: TABLE_NAME,
             Key: { PK: item.PK, SK: item.SK },
             UpdateExpression:
-              'SET consensusStatus = :undecided, updatedAt = :now REMOVE consensusText',
+              'SET consensusStatus = :undecided, updatedAt = :now REMOVE consensusText, deleted',
             ConditionExpression: 'consensusStatus = :confirmed',
             ExpressionAttributeValues: {
               ':undecided': 'UNDECIDED',
@@ -131,4 +132,87 @@ export async function clearSessionConsensus(
   } while (segmentStartKey);
 
   return { deletedConsensusCount, resetSegmentCount };
+}
+
+export interface RestoreDeletedSegmentParams {
+  sessionId: string;
+  segmentId: string;
+  /** Table keys of the SEGMENT item. */
+  segmentPk: string;
+  segmentSk: string;
+  /** Text the segment is restored to (its original transcription text). */
+  restoredText: string;
+  /** User who performed the restore (recorded as confirmedBy). */
+  actorUserId: string;
+}
+
+/**
+ * Restore a segment whose deletion was confirmed by consensus.
+ *
+ * Atomically (single transaction):
+ *  - overwrites the CONSENSUS item with the restored text, confirmedBy = actor
+ *    (overriding a SYSTEM-confirmed result is intended here), and
+ *  - sets the SEGMENT's consensusText and removes its `deleted` flag.
+ *
+ * Both writes are conditional on the segment still being deleted, so a
+ * concurrent restore cannot be applied twice.
+ *
+ * @returns true when restored, false when the segment was no longer deleted.
+ */
+export async function restoreDeletedSegment(
+  params: RestoreDeletedSegmentParams
+): Promise<boolean> {
+  const now = new Date().toISOString();
+
+  try {
+    await docClient.send(
+      new TransactWriteCommand({
+        TransactItems: [
+          {
+            Put: {
+              TableName: TABLE_NAME,
+              Item: {
+                PK: `SESSION#${params.sessionId}`,
+                SK: `CONSENSUS#${params.segmentId}`,
+                entityType: 'ConsensusResult',
+                sessionId: params.sessionId,
+                segmentId: params.segmentId,
+                consensusText: params.restoredText,
+                status: 'CONFIRMED',
+                confirmedAt: now,
+                confirmedBy: params.actorUserId,
+                createdAt: now,
+                updatedAt: now,
+              },
+              ConditionExpression: 'attribute_exists(PK) AND deleted = :true',
+              ExpressionAttributeValues: { ':true': true },
+            },
+          },
+          {
+            Update: {
+              TableName: TABLE_NAME,
+              Key: { PK: params.segmentPk, SK: params.segmentSk },
+              UpdateExpression:
+                'SET consensusText = :text, updatedAt = :now REMOVE deleted',
+              ConditionExpression: 'deleted = :true',
+              ExpressionAttributeValues: {
+                ':text': params.restoredText,
+                ':now': now,
+                ':true': true,
+              },
+            },
+          },
+        ],
+      })
+    );
+    return true;
+  } catch (error: unknown) {
+    if (
+      error instanceof Error &&
+      error.name === 'TransactionCanceledException'
+    ) {
+      return false;
+    }
+    throw error;
+  }
 }

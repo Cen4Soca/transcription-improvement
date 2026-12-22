@@ -14,6 +14,8 @@ export interface DownloadSegment {
   text: string;
   speakerLabel?: string;
   consensusStatus: 'UNDECIDED' | 'CONFIRMED' | 'CONFLICT';
+  /** True when a consensus confirmed the deletion of this segment. */
+  deleted?: boolean;
 }
 
 export interface TranscriptionJsonSegment {
@@ -37,6 +39,15 @@ export interface TranscriptionJson {
  */
 export function filterConfirmedSegments(segments: DownloadSegment[]): DownloadSegment[] {
   return segments.filter((segment) => segment.consensusStatus === 'CONFIRMED');
+}
+
+/**
+ * Exclude segments whose deletion was confirmed by consensus.
+ * Pure function — no side effects. Apply before numbering SRT cues so the
+ * cue indices stay contiguous.
+ */
+export function excludeDeletedSegments(segments: DownloadSegment[]): DownloadSegment[] {
+  return segments.filter((segment) => segment.deleted !== true);
 }
 
 /**
@@ -238,6 +249,7 @@ async function getSessionSegments(sessionId: string): Promise<DownloadSegment[]>
     speakerLabel: item['speakerLabel'] as string | undefined,
     consensusStatus:
       (item['consensusStatus'] as 'UNDECIDED' | 'CONFIRMED' | 'CONFLICT') ?? 'UNDECIDED',
+    ...(item['deleted'] === true ? { deleted: true } : {}),
   }));
 }
 
@@ -290,7 +302,7 @@ export async function generateJson(
   // Include ALL segments, not just CONFIRMED ones. getSessionSegments already
   // resolves each segment's text as consensusText ?? originalText, so unedited
   // (UNDECIDED) and conflicting (CONFLICT) segments export their original text.
-  let outputSegments = await getSessionSegments(sessionId);
+  let outputSegments = excludeDeletedSegments(await getSessionSegments(sessionId));
 
   if (userId) {
     const speakerCorrections = await getUserSpeakerCorrections(sessionId, userId);
@@ -324,8 +336,9 @@ export async function generateSrt(
     );
   }
 
-  // Include ALL segments, not just CONFIRMED ones (see generateJson).
-  let outputSegments = await getSessionSegments(sessionId);
+  // Include ALL segments, not just CONFIRMED ones (see generateJson), except
+  // those whose deletion was confirmed.
+  let outputSegments = excludeDeletedSegments(await getSessionSegments(sessionId));
 
   if (userId) {
     const speakerCorrections = await getUserSpeakerCorrections(sessionId, userId);

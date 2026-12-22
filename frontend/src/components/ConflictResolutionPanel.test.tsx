@@ -161,3 +161,37 @@ describe('ConflictResolutionPanel', () => {
     });
   });
 });
+
+describe('ConflictResolutionPanel - deletion answer', () => {
+  const conflictWithDeletion: ConsensusSegment[] = [
+    {
+      segmentId: 'seg-del',
+      sessionId: 'session-1',
+      startTime: 1,
+      endTime: 2,
+      originalText: 'えーと',
+      consensusStatus: 'CONFLICT',
+      reviewerAnswers: [
+        { text: '__DELETED__', count: 1, userIds: ['u1'] },
+        { text: 'えーっと', count: 1, userIds: ['u2'] },
+      ],
+    },
+  ];
+
+  it('shows a label instead of the raw deletion marker', () => {
+    render(<ConflictResolutionPanel segments={conflictWithDeletion} />);
+
+    expect(screen.queryByText('__DELETED__')).not.toBeInTheDocument();
+    expect(screen.getByText(t('conflictPanel.deletedAnswer'))).toBeInTheDocument();
+  });
+
+  it('resolves with the deletion marker (not the label) when the deletion answer is chosen', () => {
+    const onResolve = vi.fn();
+    render(<ConflictResolutionPanel segments={conflictWithDeletion} onResolve={onResolve} />);
+
+    fireEvent.click(screen.getAllByRole('radio')[0]);
+    fireEvent.click(screen.getByRole('button', { name: t('conflictPanel.resolve') }));
+
+    expect(onResolve).toHaveBeenCalledWith('seg-del', '__DELETED__');
+  });
+});

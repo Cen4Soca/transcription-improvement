@@ -26,6 +26,13 @@ import {
   getPreviousSegmentId,
 } from '../utils/segment-navigation';
 import { computeReviewProgress } from '../utils/review-progress';
+import { filterActiveSegments, getDeletedState } from '../utils/deleted-segments';
+import { useSegmentSelection } from '../hooks/useSegmentSelection';
+import { SegmentBulkActionBar } from '../components/SegmentBulkActionBar';
+import { FillerCandidatesPanel } from '../components/FillerCandidatesPanel';
+import { useFillerDetection } from '../hooks/useFillerDetection';
+import type { FillerDetectionApi } from '../services/filler-detection-api';
+import { translateError } from '../utils/translateError';
 import type { Segment } from '../types/segment';
 import type { TranscriptionApi } from '../services/transcription-api';
 import type { DeletionApi } from '../services/deletion-api';
@@ -102,6 +109,19 @@ export interface ReviewPageProps {
   onAddSpeakerLabel?: (label: string) => Promise<string | null>;
   /** 話者ラベルを削除するコールバック（成功で null, 失敗で日本語エラーメッセージ） */
   onDeleteSpeakerLabel?: (label: string) => Promise<string | null>;
+  /** 自分の削除（Consensus 確定待ち）の segmentId 集合。画面では削除済みとして扱う */
+  pendingDeletedSegmentIds?: Set<string>;
+  /**
+   * セグメントを削除する（Consensus の多数決に乗る DELETE Correction を送る）。
+   * 失敗した segmentId を返す。指定時のみ削除ボタンを表示する。
+   */
+  onDeleteSegments?: (segmentIds: string[]) => Promise<{ failedIds: string[] }>;
+  /** 自分の削除（確定待ち）を取り消すコールバック（成功で true） */
+  onUndoDeleteSegment?: (segmentId: string) => Promise<boolean>;
+  /** Consensus で確定した削除を復元するコールバック（成功で true）。TeamLeader 以上にのみ「復元」を表示する */
+  onRestoreSegment?: (segmentId: string) => Promise<boolean>;
+  /** フィラー検出 API。指定時のみ「フィラーを検出」ボタンを表示する（onDeleteSegments も必要） */
+  fillerDetectionApi?: FillerDetectionApi;
 }
 
 function canDelete(role: UserRole | undefined): boolean {
@@ -130,7 +150,7 @@ function generateCorrectionId(): string {
  *   6.1-6.6, 7.3, 7.5, 7.10, 8.1-8.10, 11.1
  */
 export function ReviewPage({
-  segments,
+  segments: allSegments,
   mediaUrl,
   mediaUrlExpiresAt,
   mediaType,
@@ -161,8 +181,22 @@ export function ReviewPage({
   masterSpeakerLabels,
   onAddSpeakerLabel,
   onDeleteSpeakerLabel,
+  pendingDeletedSegmentIds,
+  onDeleteSegments,
+  onUndoDeleteSegment,
+  onRestoreSegment,
+  fillerDetectionApi,
 }: ReviewPageProps) {
   const { t } = useTranslation('review');
+  // 「削除済みを表示」トグル。既定は非表示（確定削除・自分の削除ともに）。
+  const [showDeleted, setShowDeleted] = useState(false);
+  // 検索・Tab 移動・再生同期・修正など、校閲操作の対象は削除されていないセグメントだけにする。
+  // 削除済みの行は表示用（showDeleted）にだけ allSegments から描画する。
+  const segments = useMemo(
+    () => filterActiveSegments(allSegments, pendingDeletedSegmentIds),
+    [allSegments, pendingDeletedSegmentIds]
+  );
+  const deletedCount = allSegments.length - segments.length;
   const [layout, setLayout] = useState<LayoutMode>('horizontal');
   const [mediaError, setMediaError] = useState<string | null>(null);
   // ローカル削除の一方向ラッチ。isMediaDeleted prop は詳細取得後に非同期で true に
@@ -539,10 +573,62 @@ export function ReviewPage({
     enabled: true,
   });
 
-  // 校閲進捗（全セグメント中の校閲済み件数）
-  const reviewProgress = useMemo(
-    () => computeReviewProgress(segments, correctedIds),
-    [segments, correctedIds]
+  // 校閲進捗（全セグメント中の校閲済み件数）。
+  // 削除が確定したセグメントは校閲対象から外す。自分が削除したセグメントは「校閲済み」に数える。
+  const reviewProgress = useMemo(() => {
+    const inScope = allSegments.filter((s) => s.deleted !== true);
+    const reviewedIds = new Set(correctedIds);
+    pendingDeletedSegmentIds?.forEach((id) => reviewedIds.add(id));
+    return computeReviewProgress(inScope, reviewedIds);
+  }, [allSegments, correctedIds, pendingDeletedSegmentIds]);
+
+  // --- セグメント削除 / 削除の取り消し ---
+  const handleDeleteSegment = useCallback(
+    async (segmentId: string) => {
+      if (!onDeleteSegments) return;
+      setSaveError(null);
+      try {
+        const { failedIds } = await onDeleteSegments([segmentId]);
+        if (failedIds.length > 0) {
+          setSaveError(t('page.deleteSegmentError'));
+        }
+      } catch {
+        setSaveError(t('page.deleteSegmentError'));
+      }
+    },
+    [onDeleteSegments, t]
+  );
+
+  const handleUndoDelete = useCallback(
+    async (segmentId: string) => {
+      if (!onUndoDeleteSegment) return;
+      setSaveError(null);
+      try {
+        const ok = await onUndoDeleteSegment(segmentId);
+        if (!ok) {
+          setSaveError(t('page.undoDeleteError'));
+        }
+      } catch {
+        setSaveError(t('page.undoDeleteError'));
+      }
+    },
+    [onUndoDeleteSegment, t]
+  );
+
+  const handleRestore = useCallback(
+    async (segmentId: string) => {
+      if (!onRestoreSegment) return;
+      setSaveError(null);
+      try {
+        const ok = await onRestoreSegment(segmentId);
+        if (!ok) {
+          setSaveError(t('page.restoreSegmentError'));
+        }
+      } catch {
+        setSaveError(t('page.restoreSegmentError'));
+      }
+    },
+    [onRestoreSegment, t]
   );
 
   const toggleLayout = useCallback(() => {
@@ -591,8 +677,135 @@ export function ReviewPage({
   );
 
   // 検索・フィルタ適用後に表示する Segment。キーワードもフィルタも無ければ全件。
+  // 「削除済みを表示」がオンのときは、削除済みの行（薄く表示）も一覧に含める。
   const displayedSegments =
-    search.keyword || search.showUncorrectedOnly ? search.results : segments;
+    search.keyword || search.showUncorrectedOnly
+      ? search.results
+      : showDeleted
+        ? allSegments
+        : segments;
+
+  // --- 複数選択と一括削除 ---
+  // 選択できるのは、削除可能（編集可・確定前・未削除）で、いま一覧に表示されている行だけ。
+  const bulkDeleteEnabled = editingEnabled && Boolean(onDeleteSegments);
+  const selectableIds = useMemo(
+    () =>
+      bulkDeleteEnabled
+        ? sortSegmentsByTimestamp(displayedSegments)
+            .filter(
+              (s) =>
+                s.consensusStatus !== 'CONFIRMED' &&
+                getDeletedState(s, pendingDeletedSegmentIds) === null
+            )
+            .map((s) => s.segmentId)
+        : [],
+    [bulkDeleteEnabled, displayedSegments, pendingDeletedSegmentIds]
+  );
+  const selection = useSegmentSelection(selectableIds);
+  const [isBulkDeleting, setIsBulkDeleting] = useState(false);
+  const [bulkFailedCount, setBulkFailedCount] = useState(0);
+
+  const handleBulkDelete = useCallback(async () => {
+    if (!onDeleteSegments) return;
+    // 表示順で送る（同時 5 本の並列送信でも、先に表示されている行から処理される）
+    const ids = selectableIds.filter((id) => selection.selectedIds.has(id));
+    if (ids.length === 0) return;
+    setIsBulkDeleting(true);
+    setBulkFailedCount(0);
+    setSaveError(null);
+    try {
+      const { failedIds } = await onDeleteSegments(ids);
+      // 失敗した行だけ選択に残す。「選択を削除」を押せば失敗分だけ再試行できる。
+      selection.setSelection(failedIds);
+      setBulkFailedCount(failedIds.length);
+    } catch {
+      setBulkFailedCount(ids.length);
+    } finally {
+      setIsBulkDeleting(false);
+    }
+  }, [onDeleteSegments, selectableIds, selection]);
+
+  const handleClearSelection = useCallback(() => {
+    selection.clear();
+    setBulkFailedCount(0);
+  }, [selection]);
+
+  // --- フィラー検出（候補を提示し、確認してから一括削除） ---
+  const fillerEnabled =
+    bulkDeleteEnabled && Boolean(fillerDetectionApi) && Boolean(sessionId);
+  const filler = useFillerDetection(fillerDetectionApi, sessionId);
+  const [fillerPanelOpen, setFillerPanelOpen] = useState(false);
+  // 候補は既定でチェック済み。外したものだけを持つので、新しい候補は自動でチェックされる。
+  const [uncheckedFillerIds, setUncheckedFillerIds] = useState<Set<string>>(new Set());
+  const [isFillerDeleting, setIsFillerDeleting] = useState(false);
+  const [fillerFailedCount, setFillerFailedCount] = useState(0);
+
+  // 候補のうち、まだ削除対象として表示できるもの（自分が削除済み・確定済みは除く）
+  const fillerSegments = useMemo(() => {
+    const byId = new Map(segments.map((s) => [s.segmentId, s]));
+    return filler.candidates
+      .map((id) => byId.get(id))
+      .filter((s): s is Segment => s !== undefined && s.consensusStatus !== 'CONFIRMED');
+  }, [filler.candidates, segments]);
+
+  const checkedFillerIds = useMemo(
+    () =>
+      new Set(
+        fillerSegments.filter((s) => !uncheckedFillerIds.has(s.segmentId)).map((s) => s.segmentId)
+      ),
+    [fillerSegments, uncheckedFillerIds]
+  );
+
+  const handleStartFillerDetection = useCallback(() => {
+    setFillerPanelOpen(true);
+    setUncheckedFillerIds(new Set());
+    setFillerFailedCount(0);
+    filler.start();
+  }, [filler]);
+
+  const handleCloseFillerPanel = useCallback(() => {
+    setFillerPanelOpen(false);
+    filler.reset();
+  }, [filler]);
+
+  const handleToggleFillerCandidate = useCallback((segmentId: string) => {
+    setUncheckedFillerIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(segmentId)) {
+        next.delete(segmentId);
+      } else {
+        next.add(segmentId);
+      }
+      return next;
+    });
+  }, []);
+
+  const handleDeleteCheckedFillers = useCallback(async () => {
+    if (!onDeleteSegments) return;
+    const ids = fillerSegments
+      .filter((s) => checkedFillerIds.has(s.segmentId))
+      .map((s) => s.segmentId);
+    if (ids.length === 0) return;
+    setIsFillerDeleting(true);
+    setFillerFailedCount(0);
+    try {
+      const { failedIds } = await onDeleteSegments(ids);
+      setFillerFailedCount(failedIds.length);
+    } catch {
+      setFillerFailedCount(ids.length);
+    } finally {
+      setIsFillerDeleting(false);
+    }
+  }, [onDeleteSegments, fillerSegments, checkedFillerIds]);
+
+  // 候補の位置へ移動して確認できるようにする（再生位置のシーク + 行へスクロール）
+  const handleJumpToFiller = useCallback(
+    (segmentId: string) => {
+      handleSegmentClickWithFocus(segmentId);
+      scrollToSegment(segmentId);
+    },
+    [handleSegmentClickWithFocus, scrollToSegment]
+  );
 
   return (
     <div className="flex flex-col h-full" role="main" aria-label={t('page.ariaLabel')}>
@@ -653,6 +866,35 @@ export function ReviewPage({
               {t('page.uncorrectedNavOnly')}
             </span>
           </label>
+
+          {/* フィラー検出: えーと等だけのセグメントを候補として提示する */}
+          {fillerEnabled && (
+            <button
+              type="button"
+              onClick={handleStartFillerDetection}
+              disabled={filler.status === 'running'}
+              aria-label={t('filler.detectButtonAriaLabel')}
+              className="inline-flex items-center px-3 py-1.5 text-sm font-medium text-amber-800 bg-amber-50 rounded-md hover:bg-amber-100 focus:outline-none focus:ring-2 focus:ring-amber-500 disabled:opacity-60 transition-colors whitespace-nowrap"
+            >
+              {t('filler.detectButton')}
+            </button>
+          )}
+
+          {/* 削除済みを表示トグル: 削除されたセグメントがあるときだけ表示する */}
+          {deletedCount > 0 && (
+            <label className="flex items-center gap-1.5 cursor-pointer select-none mr-1">
+              <input
+                type="checkbox"
+                checked={showDeleted}
+                onChange={(e) => setShowDeleted(e.target.checked)}
+                aria-label={t('page.showDeletedAriaLabel')}
+                className="w-4 h-4 text-blue-600 border-gray-300 rounded focus:ring-2 focus:ring-blue-400"
+              />
+              <span className="text-xs text-gray-600 whitespace-nowrap">
+                {t('page.showDeleted')} ({deletedCount})
+              </span>
+            </label>
+          )}
 
           {/* 話者ラベル管理 (Req 2.13) */}
           {editingEnabled && hasSpeakerLabels && (
@@ -777,6 +1019,40 @@ export function ReviewPage({
           ref={searchBarRef}
         />
       </div>
+
+      {/* 選択したセグメントの一括操作 */}
+      {bulkDeleteEnabled && (
+        <SegmentBulkActionBar
+          selectedCount={selection.selectedIds.size}
+          selectableCount={selectableIds.length}
+          isDeleting={isBulkDeleting}
+          failedCount={bulkFailedCount}
+          onDeleteSelected={() => void handleBulkDelete()}
+          onSelectAll={selection.selectAll}
+          onClear={handleClearSelection}
+        />
+      )}
+
+      {/* フィラー候補（検出結果を確認してから削除する） */}
+      {fillerEnabled && fillerPanelOpen && filler.status !== 'idle' && (
+        <FillerCandidatesPanel
+          status={filler.status}
+          candidates={fillerSegments}
+          checkedIds={checkedFillerIds}
+          progress={filler.progress}
+          incomplete={filler.incomplete}
+          errorMessage={filler.error ? translateError(filler.error) : null}
+          isDeleting={isFillerDeleting}
+          failedCount={fillerFailedCount}
+          onToggle={handleToggleFillerCandidate}
+          onSelectAll={() => setUncheckedFillerIds(new Set())}
+          onClearAll={() => setUncheckedFillerIds(new Set(fillerSegments.map((s) => s.segmentId)))}
+          onDeleteChecked={() => void handleDeleteCheckedFillers()}
+          onJump={handleJumpToFiller}
+          onRerun={handleStartFillerDetection}
+          onClose={handleCloseFillerPanel}
+        />
+      )}
 
       {/* 完了セッションの読み取り専用通知 (Req 2.18, 2.19) */}
       {isReadOnly && (
@@ -949,6 +1225,16 @@ export function ReviewPage({
               }
               onRevert={!isReadOnly && onRevertCorrection ? handleRevert : undefined}
               onSpeakerChange={editingEnabled ? handleSpeakerChange : undefined}
+              pendingDeletedSegmentIds={pendingDeletedSegmentIds}
+              selectedSegmentIds={selection.selectedIds}
+              onToggleSelect={bulkDeleteEnabled ? selection.toggle : undefined}
+              onDelete={editingEnabled && onDeleteSegments ? handleDeleteSegment : undefined}
+              onUndoDelete={editingEnabled && onUndoDeleteSegment ? handleUndoDelete : undefined}
+              onRestore={
+                !isReadOnly && canDelete(resolvedRole) && onRestoreSegment
+                  ? handleRestore
+                  : undefined
+              }
               onSegmentHoverStart={
                 suggestionEnabled
                   ? (segmentId) => suggestionPopup.handleSegmentHoverStart(segmentId)

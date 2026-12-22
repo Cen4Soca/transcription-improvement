@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import type { Segment } from '../types/segment';
 import { sortSegmentsByTimestamp } from '../utils/segments';
 import { mergeSpeakerLabels } from '../utils/speaker-labels';
+import { getDeletedState } from '../utils/deleted-segments';
 import { SegmentEditor } from './SegmentEditor';
 import { SuggestionPopup } from './SuggestionPopup';
 import type { SuggestionCandidate, SuggestionEvidence } from '../hooks/useSuggestionPopup';
@@ -49,6 +50,18 @@ export interface TranscriptionEditorProps {
   onSegmentHoverStart?: (segmentId: string, originalText: string) => void;
   /** Segmentホバー終了 */
   onSegmentHoverEnd?: () => void;
+  /** 自分の削除（Consensus 確定待ち）の segmentId 集合。削除済みとして薄く表示する */
+  pendingDeletedSegmentIds?: Set<string>;
+  /** セグメント削除（未指定なら削除ボタンを表示しない） */
+  onDelete?: (segmentId: string) => void;
+  /** 自分の削除（確定待ち）を取り消す */
+  onUndoDelete?: (segmentId: string) => void;
+  /** 確定した削除を復元する（TeamLeader 以上のみ渡す） */
+  onRestore?: (segmentId: string) => void;
+  /** 一括操作のために選択されている segmentId 集合 */
+  selectedSegmentIds?: Set<string>;
+  /** 選択のトグル（指定時のみ各行にチェックボックスを表示）。extendRange は Shift+クリック */
+  onToggleSelect?: (segmentId: string, extendRange: boolean) => void;
   /** 修正候補ポップアップの表示状態（対象セグメント直下に表示, Req 8.x） */
   suggestion?: {
     isVisible: boolean;
@@ -93,6 +106,12 @@ export function TranscriptionEditor({
   onSegmentHoverEnd,
   suggestion,
   masterSpeakerLabels,
+  pendingDeletedSegmentIds,
+  onDelete,
+  onUndoDelete,
+  onRestore,
+  selectedSegmentIds,
+  onToggleSelect,
 }: TranscriptionEditorProps) {
   const { t } = useTranslation('review');
 
@@ -166,6 +185,9 @@ export function TranscriptionEditor({
         // (force-confirm-consensus-display-fix, Req 2.3)。再生同期用の
         // onSegmentClick は維持する。
         const isConfirmed = segment.consensusStatus === 'CONFIRMED';
+        // 削除済み（確定・確定待ち）の行は編集系操作を出さない。
+        const deletedState = getDeletedState(segment, pendingDeletedSegmentIds);
+        const isDeleted = deletedState !== null;
         return (
           <Fragment key={segment.segmentId}>
             <SegmentEditor
@@ -178,16 +200,22 @@ export function TranscriptionEditor({
               displayCorrection={displayCorrection}
               isCorrected={isCorrected}
               availableSpeakerLabels={availableSpeakerLabels}
-              onStartEdit={isConfirmed ? undefined : onStartEdit}
-              onUpdateText={isConfirmed ? undefined : onUpdateText}
-              onConfirm={isConfirmed ? undefined : onConfirmEdit}
-              onCancel={isConfirmed ? undefined : onCancelEdit}
+              onStartEdit={isConfirmed || isDeleted ? undefined : onStartEdit}
+              onUpdateText={isConfirmed || isDeleted ? undefined : onUpdateText}
+              onConfirm={isConfirmed || isDeleted ? undefined : onConfirmEdit}
+              onCancel={isConfirmed || isDeleted ? undefined : onCancelEdit}
               onClick={onSegmentClick}
-              onSuggestionRequest={isConfirmed ? undefined : onSuggestionRequest}
-              onRevert={isConfirmed ? undefined : onRevert}
-              onSpeakerChange={isConfirmed ? undefined : onSpeakerChange}
-              onHoverStart={isConfirmed ? undefined : onSegmentHoverStart}
-              onHoverEnd={isConfirmed ? undefined : onSegmentHoverEnd}
+              onSuggestionRequest={isConfirmed || isDeleted ? undefined : onSuggestionRequest}
+              onRevert={isConfirmed || isDeleted ? undefined : onRevert}
+              onSpeakerChange={isConfirmed || isDeleted ? undefined : onSpeakerChange}
+              onHoverStart={isConfirmed || isDeleted ? undefined : onSegmentHoverStart}
+              onHoverEnd={isConfirmed || isDeleted ? undefined : onSegmentHoverEnd}
+              deletedState={deletedState}
+              onDelete={isConfirmed || isDeleted ? undefined : onDelete}
+              onUndoDelete={onUndoDelete}
+              onRestore={onRestore}
+              isSelected={selectedSegmentIds?.has(segment.segmentId) ?? false}
+              onToggleSelect={isConfirmed || isDeleted ? undefined : onToggleSelect}
             />
             {/* 修正候補は対象セグメントの直下に表示する (Req 8.x) */}
             {/* list の直接の子は listitem である必要があるため、wrapper に role="listitem" を付与 */}

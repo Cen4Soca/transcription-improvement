@@ -1,4 +1,6 @@
 import type { Correction, CorrectionType } from '../types/correction';
+import type { CreateCorrectionInput } from '../services/correction-api';
+import { DELETED_SENTINEL } from './deleted-sentinel';
 
 export interface TextCorrectionParams {
   sessionId: string;
@@ -68,6 +70,27 @@ export function createSpeakerRenameCorrection(params: SpeakerRenameCorrectionPar
     ...params,
     correctionType: 'SPEAKER_RENAME',
   });
+}
+
+export interface DeleteCorrectionParams {
+  segmentId: string;
+  /** Text the segment shows at the moment it is deleted. */
+  beforeText: string;
+}
+
+/**
+ * Build the request body for a DELETE correction (a vote to delete one segment).
+ * The deletion marker travels as `afterText` so the vote takes part in the
+ * consensus majority like any other answer.
+ */
+export function buildDeleteCorrectionInput(params: DeleteCorrectionParams): CreateCorrectionInput {
+  return {
+    correctionId: crypto.randomUUID(),
+    segmentId: params.segmentId,
+    correctionType: 'DELETE',
+    beforeText: params.beforeText,
+    afterText: DELETED_SENTINEL,
+  };
 }
 
 interface BuildCorrectionParams {

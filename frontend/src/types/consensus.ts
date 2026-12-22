@@ -22,5 +22,7 @@ export interface ConsensusSegment {
   speakerLabel?: string;
   consensusStatus: ConsensusStatus;
   consensusText?: string;
+  /** True when the confirmed consensus deletes this segment. */
+  deleted?: boolean;
   reviewerAnswers?: ReviewerAnswer[];
 }

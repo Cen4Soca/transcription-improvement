@@ -15,4 +15,4 @@ export interface Correction {
   createdAt: string;
 }
 
-export type CorrectionType = 'TEXT' | 'SPEAKER' | 'SPEAKER_RENAME';
+export type CorrectionType = 'TEXT' | 'SPEAKER' | 'SPEAKER_RENAME' | 'DELETE';

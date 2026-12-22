@@ -206,6 +206,7 @@
       "GLOSSARY_TERM_DELETED": "用語の削除",
       "GLOSSARY_CSV_IMPORTED": "用語集CSVの取り込み",
       "GLOSSARY_CSV_EXPORTED": "用語集CSVのエクスポート",
+      "FILLER_DETECTION_EXECUTED": "フィラー検出の実行",
       "AUDIT_LOG_DELETED": "監査ログ削除"
     },
     "role": {

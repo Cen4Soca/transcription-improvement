@@ -19,6 +19,7 @@ import { successResponse, errorResponse } from '../utils/response-builder.js';
 import { validationError, internalError } from '../utils/error-handler.js';
 import { ERROR_CODES } from '../utils/error-codes.js';
 import { docClient, TABLE_NAME } from '../utils/dynamodb-client.js';
+import { latestVotesByUser } from '../utils/consensus-votes.js';
 
 export interface ConsensusSegment {
   segmentId: string;
@@ -29,6 +30,8 @@ export interface ConsensusSegment {
   speakerLabel?: string;
   consensusStatus: 'UNDECIDED' | 'CONFIRMED' | 'CONFLICT';
   consensusText?: string;
+  /** True when the confirmed consensus deletes this segment. */
+  deleted?: boolean;
   reviewerAnswers?: ReviewerAnswer[];
 }
 
@@ -107,6 +110,7 @@ async function getSessionSegments(sessionId: string): Promise<ConsensusSegment[]
     speakerLabel: item['speakerLabel'] as string | undefined,
     consensusStatus: (item['consensusStatus'] as 'UNDECIDED' | 'CONFIRMED' | 'CONFLICT') ?? 'UNDECIDED',
     consensusText: item['consensusText'] as string | undefined,
+    deleted: item['deleted'] === true ? true : undefined,
   }));
 }
 
@@ -128,17 +132,12 @@ async function getReviewerAnswers(segmentId: string): Promise<ReviewerAnswer[]> 
     })
   );
 
-  // Deduplicate by userId (keep latest correction per reviewer)
-  const latestByUser = new Map<string, { userId: string; afterText: string }>();
-  for (const item of result.Items ?? []) {
-    const userId = item['userId'] as string;
-    const afterText = item['afterText'] as string;
-    latestByUser.set(userId, { userId, afterText });
-  }
+  // One vote per reviewer: latest TEXT/DELETE correction (speaker changes never vote)
+  const votes = latestVotesByUser(result.Items ?? []);
 
   // Aggregate by answer text
   const answerMap = new Map<string, { count: number; userIds: string[] }>();
-  for (const { userId, afterText } of latestByUser.values()) {
+  for (const { userId, afterText } of votes) {
     const existing = answerMap.get(afterText);
     if (existing) {
       existing.count += 1;

@@ -316,3 +316,132 @@ describe('consensus-aggregation handler', () => {
     });
   });
 });
+
+describe('consensus-aggregation handler - DELETE corrections', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  const sessionItem = {
+    Items: [{
+      sessionId: 'session-123',
+      assignedReviewerCount: 3,
+      consensusThreshold: 66,
+      partialAggregationEnabled: false,
+    }],
+  };
+
+  it('marks the segment as deleted when 2 of 3 reviewers vote DELETE', async () => {
+    mockSend.mockResolvedValueOnce(sessionItem);
+    mockSend.mockResolvedValueOnce({
+      Items: [
+        { userId: 'user-1', correctionType: 'DELETE', afterText: '__DELETED__' },
+        { userId: 'user-2', correctionType: 'DELETE', afterText: '__DELETED__' },
+        { userId: 'user-3', correctionType: 'TEXT', afterText: 'keep this' },
+      ],
+    });
+    mockSend.mockResolvedValueOnce({}); // saveConsensusResult
+    mockSend.mockResolvedValueOnce({
+      Items: [{ PK: 'SESSION#session-123', SK: 'SEGMENT#00001.000#seg-001' }],
+    });
+    mockSend.mockResolvedValueOnce({}); // update segment
+
+    await handler(createEvent());
+
+    const putCall = mockSend.mock.calls[2]?.[0] as { Item: Record<string, unknown> };
+    expect(putCall.Item['consensusText']).toBe('__DELETED__');
+    expect(putCall.Item['deleted']).toBe(true);
+
+    const updateCall = mockSend.mock.calls[4]?.[0] as {
+      UpdateExpression: string;
+      ExpressionAttributeValues: Record<string, unknown>;
+    };
+    expect(updateCall.UpdateExpression).toContain('deleted = :deleted');
+    expect(updateCall.ExpressionAttributeValues[':deleted']).toBe(true);
+  });
+
+  it('does not set deleted for a regular TEXT consensus', async () => {
+    mockSend.mockResolvedValueOnce(sessionItem);
+    mockSend.mockResolvedValueOnce({
+      Items: [
+        { userId: 'user-1', correctionType: 'TEXT', afterText: 'same' },
+        { userId: 'user-2', correctionType: 'TEXT', afterText: 'same' },
+        { userId: 'user-3', correctionType: 'TEXT', afterText: 'same' },
+      ],
+    });
+    mockSend.mockResolvedValueOnce({});
+    mockSend.mockResolvedValueOnce({
+      Items: [{ PK: 'SESSION#session-123', SK: 'SEGMENT#00001.000#seg-001' }],
+    });
+    mockSend.mockResolvedValueOnce({});
+
+    await handler(createEvent());
+
+    const putCall = mockSend.mock.calls[2]?.[0] as { Item: Record<string, unknown> };
+    expect(putCall.Item['deleted']).toBeUndefined();
+    const updateCall = mockSend.mock.calls[4]?.[0] as { UpdateExpression: string };
+    expect(updateCall.UpdateExpression).not.toContain('deleted');
+  });
+
+  it('marks CONFLICT when DELETE and TEXT votes are split below the threshold', async () => {
+    mockSend.mockResolvedValueOnce(sessionItem);
+    mockSend.mockResolvedValueOnce({
+      Items: [
+        { userId: 'user-1', correctionType: 'DELETE', afterText: '__DELETED__' },
+        { userId: 'user-2', correctionType: 'TEXT', afterText: 'text A' },
+        { userId: 'user-3', correctionType: 'TEXT', afterText: 'text B' },
+      ],
+    });
+    mockSend.mockResolvedValueOnce({
+      Items: [{ PK: 'SESSION#session-123', SK: 'SEGMENT#00001.000#seg-001' }],
+    });
+    mockSend.mockResolvedValueOnce({});
+
+    await handler(createEvent());
+
+    const updateCall = mockSend.mock.calls[3]?.[0] as {
+      ExpressionAttributeValues: Record<string, unknown>;
+    };
+    expect(updateCall.ExpressionAttributeValues[':status']).toBe('CONFLICT');
+  });
+
+  it('does not count SPEAKER corrections as votes', async () => {
+    mockSend.mockResolvedValueOnce(sessionItem);
+    // Only 2 voting corrections; the SPEAKER one (afterText: '') must be ignored,
+    // so quorum (3 reviewers) is not reached and nothing is aggregated.
+    mockSend.mockResolvedValueOnce({
+      Items: [
+        { userId: 'user-1', correctionType: 'TEXT', afterText: 'same' },
+        { userId: 'user-2', correctionType: 'TEXT', afterText: 'same' },
+        { userId: 'user-3', correctionType: 'SPEAKER', afterText: '' },
+      ],
+    });
+
+    await handler(createEvent());
+
+    expect(mockSend).toHaveBeenCalledTimes(2);
+  });
+
+  it('lets a later TEXT correction supersede an earlier DELETE from the same reviewer', async () => {
+    mockSend.mockResolvedValueOnce(sessionItem);
+    mockSend.mockResolvedValueOnce({
+      Items: [
+        { userId: 'user-1', correctionType: 'DELETE', afterText: '__DELETED__' },
+        { userId: 'user-1', correctionType: 'TEXT', afterText: 'same' },
+        { userId: 'user-2', correctionType: 'TEXT', afterText: 'same' },
+        { userId: 'user-3', correctionType: 'TEXT', afterText: 'same' },
+      ],
+    });
+    mockSend.mockResolvedValueOnce({});
+    mockSend.mockResolvedValueOnce({
+      Items: [{ PK: 'SESSION#session-123', SK: 'SEGMENT#00001.000#seg-001' }],
+    });
+    mockSend.mockResolvedValueOnce({});
+
+    await handler(createEvent());
+
+    const putCall = mockSend.mock.calls[2]?.[0] as { Item: Record<string, unknown> };
+    expect(putCall.Item['consensusText']).toBe('same');
+    expect(putCall.Item['deleted']).toBeUndefined();
+  });
+});

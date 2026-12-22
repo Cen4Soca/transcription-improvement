@@ -36,6 +36,7 @@ import {
 } from '../utils/error-handler.js';
 import { ERROR_CODES } from '../utils/error-codes.js';
 import { docClient, TABLE_NAME } from '../utils/dynamodb-client.js';
+import { latestVotesByUser, isDeletionConsensus } from '../utils/consensus-votes.js';
 import {
   getSessionById,
   updateSessionStatus,
@@ -256,15 +257,8 @@ async function getSegmentCorrections(
     })
   );
 
-  // Deduplicate by userId — keep the latest correction per reviewer.
-  const latestByUser = new Map<string, { userId: string; afterText: string }>();
-  for (const item of result.Items ?? []) {
-    const userId = item['userId'] as string;
-    const afterText = item['afterText'] as string;
-    latestByUser.set(userId, { userId, afterText });
-  }
-
-  return Array.from(latestByUser.values());
+  // One vote per reviewer: latest TEXT/DELETE correction (speaker changes never vote).
+  return latestVotesByUser(result.Items ?? []);
 }
 
 /**
@@ -289,6 +283,7 @@ async function saveManualConsensusResult(
           sessionId,
           segmentId,
           consensusText,
+          ...(isDeletionConsensus(consensusText) ? { deleted: true } : {}),
           status: 'CONFIRMED',
           confirmedAt: now,
           confirmedBy: actorUserId,
@@ -324,8 +319,11 @@ async function updateSegmentStatus(
   now: string,
   consensusText?: string
 ): Promise<void> {
+  const deleted = isDeletionConsensus(consensusText);
   const updateExpression = consensusText
-    ? 'SET consensusStatus = :status, consensusText = :text, updatedAt = :now'
+    ? `SET consensusStatus = :status, consensusText = :text, updatedAt = :now${
+        deleted ? ', deleted = :deleted' : ''
+      }`
     : 'SET consensusStatus = :status, updatedAt = :now';
 
   const values: Record<string, unknown> = {
@@ -334,6 +332,9 @@ async function updateSegmentStatus(
   };
   if (consensusText) {
     values[':text'] = consensusText;
+    if (deleted) {
+      values[':deleted'] = true;
+    }
   }
 
   await docClient.send(

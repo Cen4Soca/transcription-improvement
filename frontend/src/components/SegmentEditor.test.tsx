@@ -536,3 +536,157 @@ describe('SegmentEditor', () => {
     });
   });
 });
+
+describe('SegmentEditor - セグメント削除', () => {
+  it('shows a delete button that calls onDelete without starting an edit', async () => {
+    const user = userEvent.setup();
+    const onDelete = vi.fn();
+    const onStartEdit = vi.fn();
+    render(
+      <SegmentEditor segment={createSegment()} onDelete={onDelete} onStartEdit={onStartEdit} />
+    );
+
+    await user.click(screen.getByRole('button', { name: 'このセグメントを削除' }));
+
+    expect(onDelete).toHaveBeenCalledWith('seg-1');
+    expect(onStartEdit).not.toHaveBeenCalled();
+  });
+
+  it('does not show a delete button when onDelete is not provided', () => {
+    render(<SegmentEditor segment={createSegment()} />);
+
+    expect(screen.queryByRole('button', { name: 'このセグメントを削除' })).not.toBeInTheDocument();
+  });
+
+  it('shows a pending deletion with an undo button and no delete/edit actions', async () => {
+    const user = userEvent.setup();
+    const onUndoDelete = vi.fn();
+    const onStartEdit = vi.fn();
+    render(
+      <SegmentEditor
+        segment={createSegment()}
+        deletedState="pending"
+        onUndoDelete={onUndoDelete}
+        onDelete={vi.fn()}
+        onStartEdit={onStartEdit}
+      />
+    );
+
+    expect(screen.getByText('削除（確定待ち）')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'このセグメントを削除' })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: '削除を取り消す' }));
+    expect(onUndoDelete).toHaveBeenCalledWith('seg-1');
+
+    // Clicking the row of a deleted segment never starts an edit
+    await user.click(screen.getByRole('listitem'));
+    expect(onStartEdit).not.toHaveBeenCalled();
+  });
+
+  it('shows a confirmed deletion with a restore button only when onRestore is provided', async () => {
+    const user = userEvent.setup();
+    const onRestore = vi.fn();
+    const { rerender } = render(
+      <SegmentEditor segment={createSegment()} deletedState="confirmed" />
+    );
+
+    expect(screen.getByText('削除（確定）')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '削除を復元' })).not.toBeInTheDocument();
+
+    rerender(
+      <SegmentEditor segment={createSegment()} deletedState="confirmed" onRestore={onRestore} />
+    );
+    await user.click(screen.getByRole('button', { name: '削除を復元' }));
+    expect(onRestore).toHaveBeenCalledWith('seg-1');
+  });
+
+  it('still seeks on click of a deleted row', async () => {
+    const user = userEvent.setup();
+    const onClick = vi.fn();
+    render(<SegmentEditor segment={createSegment()} deletedState="pending" onClick={onClick} />);
+
+    await user.click(screen.getByRole('listitem'));
+
+    expect(onClick).toHaveBeenCalledWith('seg-1');
+  });
+
+  it('has no accessibility violations for deleted rows', async () => {
+    const { container } = render(
+      <div role="list">
+        <SegmentEditor
+          segment={createSegment()}
+          deletedState="pending"
+          onUndoDelete={vi.fn()}
+        />
+        <SegmentEditor
+          segment={createSegment({ segmentId: 'seg-2' })}
+          deletedState="confirmed"
+          onRestore={vi.fn()}
+        />
+        <SegmentEditor segment={createSegment({ segmentId: 'seg-3' })} onDelete={vi.fn()} />
+      </div>
+    );
+
+    const results = await axe(container);
+    expect(results).toHaveNoViolations();
+  });
+});
+
+describe('SegmentEditor - 一括操作の選択チェックボックス', () => {
+  it('toggles the selection without starting an edit and reports Shift+click', async () => {
+    const user = userEvent.setup();
+    const onToggleSelect = vi.fn();
+    const onStartEdit = vi.fn();
+    render(
+      <SegmentEditor
+        segment={createSegment()}
+        onToggleSelect={onToggleSelect}
+        onStartEdit={onStartEdit}
+      />
+    );
+
+    const checkbox = screen.getByRole('checkbox', { name: 'このセグメントを選択' });
+    await user.click(checkbox);
+    expect(onToggleSelect).toHaveBeenLastCalledWith('seg-1', false);
+
+    await user.keyboard('{Shift>}');
+    await user.click(checkbox);
+    await user.keyboard('{/Shift}');
+    expect(onToggleSelect).toHaveBeenLastCalledWith('seg-1', true);
+
+    expect(onStartEdit).not.toHaveBeenCalled();
+  });
+
+  it('does not start an edit when Space is pressed on the checkbox', async () => {
+    const user = userEvent.setup();
+    const onStartEdit = vi.fn();
+    render(
+      <SegmentEditor
+        segment={createSegment()}
+        onToggleSelect={vi.fn()}
+        onStartEdit={onStartEdit}
+      />
+    );
+
+    screen.getByRole('checkbox', { name: 'このセグメントを選択' }).focus();
+    await user.keyboard(' ');
+
+    expect(onStartEdit).not.toHaveBeenCalled();
+  });
+
+  it('reflects the selected state', () => {
+    render(<SegmentEditor segment={createSegment()} isSelected onToggleSelect={vi.fn()} />);
+
+    expect(screen.getByRole('checkbox', { name: 'このセグメントを選択' })).toBeChecked();
+  });
+
+  it('shows no checkbox without onToggleSelect or on deleted rows', () => {
+    const { rerender } = render(<SegmentEditor segment={createSegment()} />);
+    expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
+
+    rerender(
+      <SegmentEditor segment={createSegment()} deletedState="pending" onToggleSelect={vi.fn()} />
+    );
+    expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
+  });
+});

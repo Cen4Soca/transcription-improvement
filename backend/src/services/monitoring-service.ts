@@ -135,8 +135,9 @@ export function calcProgressPercent(corrected: number, total: number): number {
 }
 
 /**
- * Count unique segments with a TEXT correction. Only segments that exist in
- * the session are counted, so the result never exceeds `segmentIds.size`.
+ * Count unique segments with a TEXT or DELETE correction (deleting a segment
+ * counts as reviewing it). Only segments that exist in the session are
+ * counted, so the result never exceeds `segmentIds.size`.
  */
 export function countCorrectedSegments(
   corrections: readonly Pick<CorrectionRecord, 'segmentId' | 'correctionType'>[],
@@ -144,7 +145,10 @@ export function countCorrectedSegments(
 ): number {
   const corrected = new Set<string>();
   for (const correction of corrections) {
-    if (correction.correctionType === 'TEXT' && segmentIds.has(correction.segmentId)) {
+    if (
+      (correction.correctionType === 'TEXT' || correction.correctionType === 'DELETE') &&
+      segmentIds.has(correction.segmentId)
+    ) {
       corrected.add(correction.segmentId);
     }
   }
@@ -417,7 +421,9 @@ export async function getSessionProgress(
     getSessionSegments(sessionId),
     getParticipants(sessionId),
   ]);
-  const segmentIds = new Set(segments.map((s) => s.segmentId));
+  // Confirmed-deleted segments leave the review scope, so they are excluded
+  // from both the total and the corrected count.
+  const segmentIds = new Set(segments.filter((s) => !s.deleted).map((s) => s.segmentId));
   const names = createNameResolvers();
 
   const reviewers = await mapWithConcurrency(participants, async (participant) => {
@@ -536,7 +542,7 @@ export async function listUserSessions(
       evaluateStalled(session, cache, now, thresholdDays),
       session.assignedTeamId ? names.teamName(session.assignedTeamId) : undefined,
     ]);
-    const segmentIds = new Set(segments.map((s) => s.segmentId));
+    const segmentIds = new Set(segments.filter((s) => !s.deleted).map((s) => s.segmentId));
     const correctedSegments = countCorrectedSegments(corrections, segmentIds);
 
     const item: UserSessionItem = {

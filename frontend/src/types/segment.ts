@@ -11,6 +11,8 @@ export interface Segment {
   speakerLabel?: string;
   consensusStatus: ConsensusStatus;
   consensusText?: string;
+  /** True when a consensus confirmed the deletion of this segment. */
+  deleted?: boolean;
 }
 
 export type ConsensusStatus = 'UNDECIDED' | 'CONFIRMED' | 'CONFLICT';

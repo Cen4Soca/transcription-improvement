@@ -275,3 +275,56 @@ describe('GET /consensus/{sessionId}/segments handler', () => {
     expect(answers[0].count).toBe(2);
   });
 });
+
+describe('GET /consensus/{sessionId}/segments handler - DELETE corrections', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it('exposes the deleted flag and lists the deletion marker as a reviewer answer', async () => {
+    mockSend.mockResolvedValueOnce({
+      Items: [
+        {
+          PK: 'SESSION#session-123',
+          SK: 'SEGMENT#00001.000#seg-1',
+          segmentId: 'seg-1',
+          sessionId: 'session-123',
+          startTime: 1.0,
+          endTime: 2.0,
+          originalText: 'えーと',
+          consensusStatus: 'CONFIRMED',
+          consensusText: '__DELETED__',
+          deleted: true,
+        },
+        {
+          PK: 'SESSION#session-123',
+          SK: 'SEGMENT#00005.000#seg-2',
+          segmentId: 'seg-2',
+          sessionId: 'session-123',
+          startTime: 5.0,
+          endTime: 6.0,
+          originalText: 'あの',
+          consensusStatus: 'CONFLICT',
+        },
+      ],
+    });
+    // reviewer answers for the CONFLICT segment: speaker changes must be ignored
+    mockSend.mockResolvedValueOnce({
+      Items: [
+        { userId: 'user-1', correctionType: 'DELETE', afterText: '__DELETED__' },
+        { userId: 'user-2', correctionType: 'TEXT', afterText: 'あの、' },
+        { userId: 'user-3', correctionType: 'SPEAKER', afterText: '' },
+      ],
+    });
+
+    const response = (await handler(createEvent())) as { statusCode: number; body: string };
+    const body = JSON.parse(response.body);
+
+    expect(response.statusCode).toBe(200);
+    expect(body.data[0].deleted).toBe(true);
+    expect(body.data[1].reviewerAnswers).toEqual([
+      { text: '__DELETED__', count: 1, userIds: ['user-1'] },
+      { text: 'あの、', count: 1, userIds: ['user-2'] },
+    ]);
+  });
+});

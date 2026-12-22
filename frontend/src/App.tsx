@@ -40,6 +40,8 @@ import { GlossaryApi } from './services/glossary-api';
 import { GlossaryPage } from './pages/GlossaryPage';
 import { CorrectionApi, type CreateCorrectionInput } from './services/correction-api';
 import { SuggestionApi } from './services/suggestion-api';
+import { SegmentRestoreApi } from './services/segment-restore-api';
+import { FillerDetectionApi } from './services/filler-detection-api';
 import { LanguageModelApi } from './services/language-model-api';
 import { MediaApi } from './services/media-api';
 import type { MediaFile } from './services/media-api';
@@ -54,6 +56,8 @@ import type { Team, TeamMembership } from './types/team';
 import type { Segment } from './types/segment';
 import type { RankingPeriod } from './types/ranking';
 import type { ConsensusSegment } from './types/consensus';
+import { buildDeleteCorrectionInput } from './utils/corrections';
+import { mapWithConcurrency, BULK_REQUEST_CONCURRENCY } from './utils/concurrency';
 import { describeAggregateError } from './utils/aggregate-error';
 import { describeReopenError } from './utils/reopen-error';
 
@@ -457,6 +461,8 @@ function ReviewPageWrapper({ getToken, userRole }: { getToken: () => Promise<str
   const [speakerRenames, setSpeakerRenames] = useState<Array<{ oldLabel: string; newLabel: string }>>([]);
   // 話者ラベルのマスタ一覧（セッション詳細から取得、追加/削除で更新）
   const [masterSpeakerLabels, setMasterSpeakerLabels] = useState<string[]>([]);
+  // 自分が削除に投票したセグメント（Consensus 確定前）。TEXT で上書きされると外れる。
+  const [deletedSegmentIds, setDeletedSegmentIds] = useState<Set<string>>(new Set());
 
   const apis = useMemo(() => {
     const client = new ApiClient({ baseUrl: getApiBaseUrl(), getToken });
@@ -468,6 +474,8 @@ function ReviewPageWrapper({ getToken, userRole }: { getToken: () => Promise<str
       glossary: new GlossaryApi(client),
       correction: new CorrectionApi(client),
       suggestion: new SuggestionApi(client),
+      segmentRestore: new SegmentRestoreApi(client),
+      fillerDetection: new FillerDetectionApi(client),
     };
   }, [getToken]);
 
@@ -517,10 +525,15 @@ function ReviewPageWrapper({ getToken, userRole }: { getToken: () => Promise<str
           const latestText = new Map<string, string>();
           const latestSpeaker = new Map<string, string>();
           const renames: Array<{ oldLabel: string; newLabel: string }> = [];
+          const deletedIds = new Set<string>();
           // API は作成時刻の昇順で返すため、後勝ちで最新の状態が残る
           for (const c of correctionsResult.value.data) {
             if (c.correctionType === 'TEXT') {
               latestText.set(c.segmentId, c.afterText);
+              // 後のテキスト修正は、先の削除の投票を取り消す
+              deletedIds.delete(c.segmentId);
+            } else if (c.correctionType === 'DELETE') {
+              deletedIds.add(c.segmentId);
             } else if (c.correctionType === 'SPEAKER' && c.afterSpeaker !== undefined) {
               latestSpeaker.set(c.segmentId, c.afterSpeaker);
             } else if (
@@ -534,6 +547,7 @@ function ReviewPageWrapper({ getToken, userRole }: { getToken: () => Promise<str
           setAppliedText(latestText);
           setAppliedSpeaker(latestSpeaker);
           setSpeakerRenames(renames);
+          setDeletedSegmentIds(deletedIds);
         }
 
         // Fetch media URL
@@ -702,6 +716,87 @@ function ReviewPageWrapper({ getToken, userRole }: { getToken: () => Promise<str
     [apis, sessionId, baseSegments, appliedText]
   );
 
+  // セグメント削除（Consensus の多数決に乗る DELETE Correction）。
+  // 複数件は同時 BULK_REQUEST_CONCURRENCY 本で並列に送り、成功した分だけ画面に反映する。
+  // 失敗した segmentId は呼び出し側へ返し、再試行できるようにする。
+  const handleDeleteSegments = useCallback(
+    async (segmentIds: string[]): Promise<{ failedIds: string[] }> => {
+      if (!sessionId) return { failedIds: segmentIds };
+      const baseById = new Map(baseSegments.map((s) => [s.segmentId, s]));
+      const outcomes = await mapWithConcurrency(
+        segmentIds,
+        async (segmentId) => {
+          // 削除時点で画面に出ていたテキスト（修正済みならその内容）を beforeText に記録する
+          const beforeText = appliedText.get(segmentId) ?? baseById.get(segmentId)?.originalText ?? '';
+          try {
+            const result = await apis.correction.createCorrection(
+              sessionId,
+              buildDeleteCorrectionInput({ segmentId, beforeText })
+            );
+            return { segmentId, ok: result.ok };
+          } catch {
+            return { segmentId, ok: false };
+          }
+        },
+        BULK_REQUEST_CONCURRENCY
+      );
+      const succeeded = outcomes.filter((o) => o.ok).map((o) => o.segmentId);
+      if (succeeded.length > 0) {
+        setDeletedSegmentIds((prev) => {
+          const next = new Set(prev);
+          succeeded.forEach((id) => next.add(id));
+          return next;
+        });
+      }
+      return { failedIds: outcomes.filter((o) => !o.ok).map((o) => o.segmentId) };
+    },
+    [apis, sessionId, baseSegments, appliedText]
+  );
+
+  // 自分の削除（確定待ち）を取り消す。TEXT Correction で「削除前のテキスト」に投票し直す。
+  // 削除前にテキスト修正していた場合はその内容、無ければ元のテキストに戻す。
+  const handleUndoDeleteSegment = useCallback(
+    async (segmentId: string): Promise<boolean> => {
+      if (!sessionId) return false;
+      const base = baseSegments.find((s) => s.segmentId === segmentId);
+      if (!base) return false;
+      const restoredText = appliedText.get(segmentId) ?? base.originalText;
+      const result = await apis.correction.createCorrection(sessionId, {
+        correctionId: generateCorrectionId(),
+        segmentId,
+        correctionType: 'TEXT',
+        beforeText: restoredText,
+        afterText: restoredText,
+      });
+      if (!result.ok) return false;
+      setDeletedSegmentIds((prev) => {
+        const next = new Set(prev);
+        next.delete(segmentId);
+        return next;
+      });
+      return true;
+    },
+    [apis, sessionId, baseSegments, appliedText]
+  );
+
+  // Consensus で確定した削除を復元する（TeamLeader 以上）。
+  // サーバーは本文を元の文字起こしテキストに戻して確定するため、同じ状態をローカルにも反映する。
+  const handleRestoreSegment = useCallback(
+    async (segmentId: string): Promise<boolean> => {
+      if (!sessionId) return false;
+      const result = await apis.segmentRestore.restoreSegment(sessionId, segmentId);
+      if (!result.ok) return false;
+      const { consensusText } = result.value.data;
+      setBaseSegments((prev) =>
+        prev.map((s) =>
+          s.segmentId === segmentId ? { ...s, deleted: undefined, consensusText } : s
+        )
+      );
+      return true;
+    },
+    [apis, sessionId]
+  );
+
   // 修正候補取得 (Req 8.x)
   const handleFetchSuggestions = useCallback(
     async (segmentId: string, originalText: string) => {
@@ -802,6 +897,11 @@ function ReviewPageWrapper({ getToken, userRole }: { getToken: () => Promise<str
       onRevertCorrection={handleRevertCorrection}
       correctedSegmentIds={correctedSegmentIds}
       displayCorrections={displayCorrections}
+      pendingDeletedSegmentIds={deletedSegmentIds}
+      onDeleteSegments={handleDeleteSegments}
+      onUndoDeleteSegment={handleUndoDeleteSegment}
+      onRestoreSegment={handleRestoreSegment}
+      fillerDetectionApi={apis.fillerDetection}
       isMediaDeleted={isMediaDeleted}
       mediaUnavailableReason={mediaUnavailableReason}
       onMediaDeleted={() => setIsMediaDeleted(true)}

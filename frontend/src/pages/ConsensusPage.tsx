@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
 import type { ConsensusSegment, ConsensusStatus } from '../types/consensus.js';
+import { isDeletedText } from '../utils/deleted-sentinel';
 
 export interface ConsensusPageProps {
   sessionId?: string;
@@ -146,7 +147,9 @@ function ConsensusSegmentRow({ segment, onResolve, t }: ConsensusSegmentRowProps
       {segment.consensusStatus === 'CONFIRMED' && segment.consensusText && (
         <div className="mt-3 rounded-md bg-green-50 px-3 py-2">
           <p className="text-xs font-medium text-green-700">{t('confirmedText')}</p>
-          <p className="mt-1 text-sm text-gray-900">{segment.consensusText}</p>
+          <p className="mt-1 text-sm text-gray-900">
+            {isDeletedText(segment.consensusText) ? t('deletedAnswer') : segment.consensusText}
+          </p>
         </div>
       )}
 
@@ -179,7 +182,9 @@ function ConsensusSegmentRow({ segment, onResolve, t }: ConsensusSegmentRowProps
                       onChange={() => setSelectedText(answer.text)}
                       className="h-4 w-4 text-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-500"
                     />
-                    <span className="flex-1 text-sm text-gray-900">{answer.text}</span>
+                    <span className="flex-1 text-sm text-gray-900">
+                      {isDeletedText(answer.text) ? t('deletedAnswer') : answer.text}
+                    </span>
                     <span className="text-xs text-gray-500 whitespace-nowrap">
                       {t('answerCount', { count: answer.count })}
                     </span>

@@ -193,6 +193,10 @@ async function fetchConfirmedSegments(sessionIds: string[]): Promise<ConfirmedSe
     );
 
     for (const item of result.Items ?? []) {
+      // Deleted segments (e.g. fillers) must not leak into training data.
+      if (item['deleted'] === true) {
+        continue;
+      }
       const text = (item['consensusText'] as string) || (item['originalText'] as string);
       if (text) {
         allSegments.push({ text, confirmed: true });

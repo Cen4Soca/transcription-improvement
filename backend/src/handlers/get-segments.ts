@@ -19,6 +19,8 @@ export interface SegmentResponse {
   speakerLabel?: string;
   consensusStatus: 'UNDECIDED' | 'CONFIRMED' | 'CONFLICT';
   consensusText?: string;
+  /** True when a consensus confirmed the deletion of this segment. */
+  deleted?: boolean;
 }
 
 /**
@@ -60,17 +62,22 @@ export async function handler(
         })
       );
 
-      const segments: SegmentResponse[] = (result.Items ?? []).map((item) => ({
-        segmentId: item['segmentId'] as string,
-        sessionId: item['sessionId'] as string,
-        startTime: item['startTime'] as number,
-        endTime: item['endTime'] as number,
-        originalText: item['originalText'] as string,
-        speakerLabel: item['speakerLabel'] as string | undefined,
-        consensusStatus:
-          (item['consensusStatus'] as 'UNDECIDED' | 'CONFIRMED' | 'CONFLICT') ?? 'UNDECIDED',
-        consensusText: item['consensusText'] as string | undefined,
-      }));
+      const segments: SegmentResponse[] = (result.Items ?? []).map((item) => {
+        const deleted = item['deleted'] === true;
+        return {
+          segmentId: item['segmentId'] as string,
+          sessionId: item['sessionId'] as string,
+          startTime: item['startTime'] as number,
+          endTime: item['endTime'] as number,
+          originalText: item['originalText'] as string,
+          speakerLabel: item['speakerLabel'] as string | undefined,
+          consensusStatus:
+            (item['consensusStatus'] as 'UNDECIDED' | 'CONFIRMED' | 'CONFLICT') ?? 'UNDECIDED',
+          // The deletion marker is internal: expose the flag, not the marker text.
+          consensusText: deleted ? undefined : (item['consensusText'] as string | undefined),
+          ...(deleted ? { deleted: true } : {}),
+        };
+      });
 
       return successResponse({ data: { segments } });
     } catch (queryError: unknown) {
