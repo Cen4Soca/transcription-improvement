@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { axe } from 'vitest-axe';
 import { TranscriptionEditor } from './TranscriptionEditor';
 import type { Segment } from '../types/segment';
 
@@ -295,5 +296,129 @@ describe('TranscriptionEditor', () => {
       // dialog は1つだけ
       expect(screen.getAllByRole('dialog', { name: '修正候補' })).toHaveLength(1);
     });
+  });
+});
+
+describe('Feature: speaker-dropdown-master-labels-fix, Property 1: Bug Condition', () => {
+  /**
+   * **Validates: Requirements 1.1, 1.2, 1.3**
+   * A master label not assigned to any segment must appear in the speaker dropdown.
+   * Expected to FAIL on unfixed code (TranscriptionEditor ignores master labels).
+   */
+  it('shows an unassigned master speaker label in the speaker dropdown', async () => {
+    const user = userEvent.setup();
+    const segments = [createSegment({ segmentId: 'seg-1', speakerLabel: 'A' })];
+    // masterSpeakerLabels prop does not exist yet; cast keeps the test compiling.
+    const props = {
+      segments,
+      masterSpeakerLabels: ['A', 'B'],
+      onSpeakerChange: vi.fn(),
+    } as unknown as React.ComponentProps<typeof TranscriptionEditor>;
+
+    render(<TranscriptionEditor {...props} />);
+
+    await user.click(screen.getByRole('button', { name: '話者ラベル A' }));
+    await user.click(screen.getByRole('button', { name: /話者ラベル: A。クリックして変更/ }));
+
+    const listbox = screen.getByRole('listbox', { name: '話者ラベル選択' });
+    expect(within(listbox).getByRole('option', { name: 'A' })).toBeInTheDocument();
+    expect(within(listbox).getByRole('option', { name: 'B' })).toBeInTheDocument();
+  });
+});
+
+describe('Feature: speaker-dropdown-master-labels-fix, Property 2: Preservation', () => {
+  /**
+   * **Validates: Requirements 3.1**
+   * Without a master prop, the dropdown lists only segment-derived labels in first-appearance order.
+   */
+  it('lists only segment-derived labels when no master is given', async () => {
+    const user = userEvent.setup();
+    const segments = [
+      createSegment({ segmentId: 'seg-1', speakerLabel: 'A' }),
+      createSegment({ segmentId: 'seg-2', speakerLabel: 'B' }),
+      createSegment({ segmentId: 'seg-3', speakerLabel: 'A' }),
+    ];
+    render(<TranscriptionEditor segments={segments} onSpeakerChange={vi.fn()} />);
+
+    await user.click(screen.getAllByRole('button', { name: '話者ラベル A' })[0]);
+    await user.click(screen.getByRole('button', { name: /話者ラベル: A。クリックして変更/ }));
+
+    const listbox = screen.getByRole('listbox', { name: '話者ラベル選択' });
+    const options = within(listbox).getAllByRole('option').map((o) => o.textContent);
+    expect(options).toEqual(['A', 'B']);
+  });
+
+  /**
+   * **Validates: Requirements 3.2**
+   * A segment without speakerLabel shows no speaker edit UI.
+   */
+  it('shows no speaker edit UI for a segment without speakerLabel', () => {
+    const segments = [createSegment({ segmentId: 'seg-1' })];
+    render(<TranscriptionEditor segments={segments} onSpeakerChange={vi.fn()} />);
+
+    expect(screen.queryByRole('button', { name: /話者ラベル/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
+  });
+
+  /**
+   * **Validates: Requirements 3.3**
+   * Reselecting the current label does not call onSpeakerChange.
+   */
+  it('does not call onSpeakerChange when the same label is reselected', async () => {
+    const user = userEvent.setup();
+    const onSpeakerChange = vi.fn();
+    const segments = [
+      createSegment({ segmentId: 'seg-1', speakerLabel: 'A' }),
+      createSegment({ segmentId: 'seg-2', speakerLabel: 'B' }),
+    ];
+    render(<TranscriptionEditor segments={segments} onSpeakerChange={onSpeakerChange} />);
+
+    await user.click(screen.getByRole('button', { name: '話者ラベル A' }));
+    await user.click(screen.getByRole('button', { name: /話者ラベル: A。クリックして変更/ }));
+    const listbox = screen.getByRole('listbox', { name: '話者ラベル選択' });
+    await user.click(within(listbox).getByRole('option', { name: 'A' }));
+
+    expect(onSpeakerChange).not.toHaveBeenCalled();
+  });
+});
+
+describe('Feature: speaker-dropdown-master-labels-fix, Task 4.1: selection and accessibility', () => {
+  /**
+   * **Validates: Requirements 2.3**
+   * Selecting a master-only label calls onSpeakerChange(segmentId, current, selected).
+   */
+  it('calls onSpeakerChange when a master-only label is selected', async () => {
+    const user = userEvent.setup();
+    const onSpeakerChange = vi.fn();
+    const segments = [createSegment({ segmentId: 'seg-1', speakerLabel: 'A' })];
+    render(
+      <TranscriptionEditor
+        segments={segments}
+        masterSpeakerLabels={['A', 'B']}
+        onSpeakerChange={onSpeakerChange}
+      />,
+    );
+    await user.click(screen.getByRole('button', { name: '話者ラベル A' }));
+    await user.click(screen.getByRole('button', { name: /話者ラベル: A。クリックして変更/ }));
+    const listbox = screen.getByRole('listbox', { name: '話者ラベル選択' });
+    await user.click(within(listbox).getByRole('option', { name: 'B' }));
+    expect(onSpeakerChange).toHaveBeenCalledTimes(1);
+    expect(onSpeakerChange).toHaveBeenCalledWith('seg-1', 'A', 'B');
+  });
+
+  it('has no accessibility violations with the speaker dropdown open', async () => {
+    const user = userEvent.setup();
+    const segments = [createSegment({ segmentId: 'seg-1', speakerLabel: 'A' })];
+    const { container } = render(
+      <TranscriptionEditor
+        segments={segments}
+        masterSpeakerLabels={['A', 'B']}
+        onSpeakerChange={vi.fn()}
+      />,
+    );
+    await user.click(screen.getByRole('button', { name: '話者ラベル A' }));
+    await user.click(screen.getByRole('button', { name: /話者ラベル: A。クリックして変更/ }));
+    expect(screen.getByRole('listbox', { name: '話者ラベル選択' })).toBeInTheDocument();
+    expect(await axe(container)).toHaveNoViolations();
   });
 });

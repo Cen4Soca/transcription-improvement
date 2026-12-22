@@ -1,6 +1,10 @@
 import { describe, test, expect } from 'vitest';
 import fc from 'fast-check';
-import { renameSpeakerLabel } from './speaker-labels';
+import {
+  renameSpeakerLabel,
+  mergeSpeakerLabels,
+  getUniqueSpeakerLabels,
+} from './speaker-labels';
 import type { Segment } from '../types/segment';
 
 const consensusStatusArb = fc.constantFrom(
@@ -81,6 +85,34 @@ describe('Feature: transcription-review-app, Property 7: 話者ラベル一括�
           }
         }
       ),
+      { numRuns: 100 }
+    );
+  });
+});
+
+describe('Feature: speaker-dropdown-master-labels-fix, Property 2: マスタに未割り当てラベルがない場合の選択肢の保持', () => {
+  /**
+   * **Validates: Requirements 3.1**
+   *
+   * For any segments and any master that is a subset of the segment-derived
+   * labels (including empty), mergeSpeakerLabels(segments, master) equals
+   * getUniqueSpeakerLabels(segments).
+   */
+  test('マスタがセグメント由来ラベルの部分集合なら、結果はセグメント由来ラベルと等しい', () => {
+    const inputArb = fc
+      .array(segmentArb, { minLength: 0, maxLength: 50 })
+      .chain((segments) =>
+        fc.record({
+          segments: fc.constant(segments),
+          master: fc.subarray(getUniqueSpeakerLabels(segments)),
+        })
+      );
+    fc.assert(
+      fc.property(inputArb, ({ segments, master }) => {
+        expect(mergeSpeakerLabels(segments, master)).toEqual(
+          getUniqueSpeakerLabels(segments)
+        );
+      }),
       { numRuns: 100 }
     );
   });

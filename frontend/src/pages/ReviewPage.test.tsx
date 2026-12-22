@@ -1,4 +1,4 @@
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { axe } from 'vitest-axe';
 import { MemoryRouter } from 'react-router-dom';
 import i18n from '../i18n';
@@ -202,6 +202,90 @@ describe('ReviewPage - 完了セッションの読み取り専用化 (Req 2.18, 
 
     const results = await axe(container);
     expect(results).toHaveNoViolations();
+  });
+});
+
+describe('ReviewPage - 話者プルダウンのマスタラベル反映 (speaker-dropdown-master-labels-fix)', () => {
+  const speakerSegment = createCorrectedSegment({ speakerLabel: 'A' });
+  const speakerSegmentButtonName = () =>
+    i18n.t('review:segmentEditor.speakerLabelWithValue', { label: 'A' });
+
+  function renderWithMaster(
+    masterSpeakerLabels: string[],
+    overrides: Partial<React.ComponentProps<typeof ReviewPage>> = {},
+  ) {
+    const props: React.ComponentProps<typeof ReviewPage> = {
+      segments: [speakerSegment],
+      mediaUrl: null,
+      sessionId: 'session-1',
+      sessionName: 'テストセッション',
+      userRole: 'ADMIN',
+      onSaveCorrection: vi.fn().mockResolvedValue(true),
+      onAddSpeakerLabel: vi.fn().mockResolvedValue(null),
+      onDeleteSpeakerLabel: vi.fn().mockResolvedValue(null),
+      masterSpeakerLabels,
+      ...overrides,
+    };
+    const utils = render(
+      <MemoryRouter>
+        <ReviewPage {...props} />
+      </MemoryRouter>,
+    );
+    return {
+      ...utils,
+      rerenderWith: (next: Partial<React.ComponentProps<typeof ReviewPage>>) =>
+        utils.rerender(
+          <MemoryRouter>
+            <ReviewPage {...props} {...next} />
+          </MemoryRouter>,
+        ),
+    };
+  }
+
+  function openSpeakerDropdown() {
+    fireEvent.click(screen.getByRole('button', { name: speakerSegmentButtonName() }));
+    fireEvent.click(
+      screen.getByRole('button', {
+        name: i18n.t('review:speaker.editAriaLabel', { label: 'A' }),
+      }),
+    );
+    return screen.getByRole('listbox', { name: t('speaker.selectAriaLabel') });
+  }
+
+  it('マスタ上の未割り当てラベルがセグメントの話者プルダウンに表示される (Req 2.1, 2.2)', () => {
+    renderWithMaster(['A', 'B']);
+    const listbox = openSpeakerDropdown();
+    const options = within(listbox)
+      .getAllByRole('option')
+      .map((o) => o.textContent);
+    expect(options).toEqual(['A', 'B']);
+  });
+
+  it('マスタから削除したラベルは再描画でプルダウンから消える (Req 2.4)', () => {
+    const { rerenderWith } = renderWithMaster(['A', 'B']);
+    expect(
+      within(openSpeakerDropdown()).getByRole('option', { name: 'B' }),
+    ).toBeInTheDocument();
+
+    rerenderWith({ masterSpeakerLabels: ['A'] });
+    const listbox = screen.getByRole('listbox', { name: t('speaker.selectAriaLabel') });
+    expect(within(listbox).queryByRole('option', { name: 'B' })).not.toBeInTheDocument();
+    expect(within(listbox).getByRole('option', { name: 'A' })).toBeInTheDocument();
+  });
+
+  it('COMPLETED セッションでは話者編集 UI を表示しない (Req 3.4)', () => {
+    renderWithMaster(['A', 'B'], { sessionStatus: 'COMPLETED' });
+    expect(
+      screen.queryByRole('button', { name: speakerSegmentButtonName() }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', {
+        name: i18n.t('review:speaker.editAriaLabel', { label: 'A' }),
+      }),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
+    // 話者ラベルは読み取り専用の表示として残る
+    expect(screen.getByLabelText(speakerSegmentButtonName())).toBeInTheDocument();
   });
 });
 

@@ -1,0 +1,196 @@
+{
+  "pbtResults": {},
+  "executionHistory": {
+    "1. バグ条件探索テストを作成する（修正前に実施）": [
+      {
+        "executionId": "415ce985-9d74-4d63-8e41-d94e1e47c73d",
+        "chatSessionId": "sess_e60464ec-99a8-4a3b-ac03-2c6227db461a",
+        "timestamp": 1797918175095
+      },
+      {
+        "executionId": "415ce985-9d74-4d63-8e41-d94e1e47c73d",
+        "chatSessionId": "sess_e60464ec-99a8-4a3b-ac03-2c6227db461a",
+        "timestamp": 1797918182218
+      },
+      {
+        "executionId": "415ce985-9d74-4d63-8e41-d94e1e47c73d",
+        "chatSessionId": "sess_e60464ec-99a8-4a3b-ac03-2c6227db461a",
+        "timestamp": 1797918243679
+      }
+    ],
+    "2.1 `speaker-labels.property.test.ts` に Property 2 のテストを追加する": [
+      {
+        "executionId": "415ce985-9d74-4d63-8e41-d94e1e47c73d",
+        "chatSessionId": "sess_e60464ec-99a8-4a3b-ac03-2c6227db461a",
+        "timestamp": 1797918175149
+      },
+      {
+        "executionId": "415ce985-9d74-4d63-8e41-d94e1e47c73d",
+        "chatSessionId": "sess_e60464ec-99a8-4a3b-ac03-2c6227db461a",
+        "timestamp": 1797918245616
+      },
+      {
+        "executionId": "415ce985-9d74-4d63-8e41-d94e1e47c73d",
+        "chatSessionId": "sess_e60464ec-99a8-4a3b-ac03-2c6227db461a",
+        "timestamp": 1797918286379
+      }
+    ],
+    "2.2 `TranscriptionEditor.test.tsx` に保持テストを追加する": [
+      {
+        "executionId": "415ce985-9d74-4d63-8e41-d94e1e47c73d",
+        "chatSessionId": "sess_e60464ec-99a8-4a3b-ac03-2c6227db461a",
+        "timestamp": 1797918175168
+      },
+      {
+        "executionId": "415ce985-9d74-4d63-8e41-d94e1e47c73d",
+        "chatSessionId": "sess_e60464ec-99a8-4a3b-ac03-2c6227db461a",
+        "timestamp": 1797918288600
+      },
+      {
+        "executionId": "415ce985-9d74-4d63-8e41-d94e1e47c73d",
+        "chatSessionId": "sess_e60464ec-99a8-4a3b-ac03-2c6227db461a",
+        "timestamp": 1797918329290
+      }
+    ],
+    "3.1 `TranscriptionEditor` を修正する": [
+      {
+        "executionId": "415ce985-9d74-4d63-8e41-d94e1e47c73d",
+        "chatSessionId": "sess_e60464ec-99a8-4a3b-ac03-2c6227db461a",
+        "timestamp": 1797918175185
+      },
+      {
+        "executionId": "415ce985-9d74-4d63-8e41-d94e1e47c73d",
+        "chatSessionId": "sess_e60464ec-99a8-4a3b-ac03-2c6227db461a",
+        "timestamp": 1797918331185
+      },
+      {
+        "executionId": "415ce985-9d74-4d63-8e41-d94e1e47c73d",
+        "chatSessionId": "sess_e60464ec-99a8-4a3b-ac03-2c6227db461a",
+        "timestamp": 1797918370468
+      }
+    ],
+    "3.2 `ReviewPage` からマスタを渡す": [
+      {
+        "executionId": "415ce985-9d74-4d63-8e41-d94e1e47c73d",
+        "chatSessionId": "sess_e60464ec-99a8-4a3b-ac03-2c6227db461a",
+        "timestamp": 1797918175204
+      },
+      {
+        "executionId": "415ce985-9d74-4d63-8e41-d94e1e47c73d",
+        "chatSessionId": "sess_e60464ec-99a8-4a3b-ac03-2c6227db461a",
+        "timestamp": 1797918372167
+      },
+      {
+        "executionId": "415ce985-9d74-4d63-8e41-d94e1e47c73d",
+        "chatSessionId": "sess_e60464ec-99a8-4a3b-ac03-2c6227db461a",
+        "timestamp": 1797918408051
+      }
+    ],
+    "3.3 探索テストが PASS することを確認する": [
+      {
+        "executionId": "415ce985-9d74-4d63-8e41-d94e1e47c73d",
+        "chatSessionId": "sess_e60464ec-99a8-4a3b-ac03-2c6227db461a",
+        "timestamp": 1797918175220
+      },
+      {
+        "executionId": "415ce985-9d74-4d63-8e41-d94e1e47c73d",
+        "chatSessionId": "sess_e60464ec-99a8-4a3b-ac03-2c6227db461a",
+        "timestamp": 1797918409743
+      },
+      {
+        "executionId": "415ce985-9d74-4d63-8e41-d94e1e47c73d",
+        "chatSessionId": "sess_e60464ec-99a8-4a3b-ac03-2c6227db461a",
+        "timestamp": 1797918431790
+      }
+    ],
+    "3.4 保持テストが PASS することを確認する": [
+      {
+        "executionId": "415ce985-9d74-4d63-8e41-d94e1e47c73d",
+        "chatSessionId": "sess_e60464ec-99a8-4a3b-ac03-2c6227db461a",
+        "timestamp": 1797918175270
+      },
+      {
+        "executionId": "415ce985-9d74-4d63-8e41-d94e1e47c73d",
+        "chatSessionId": "sess_e60464ec-99a8-4a3b-ac03-2c6227db461a",
+        "timestamp": 1797918433594
+      },
+      {
+        "executionId": "415ce985-9d74-4d63-8e41-d94e1e47c73d",
+        "chatSessionId": "sess_e60464ec-99a8-4a3b-ac03-2c6227db461a",
+        "timestamp": 1797918464166
+      }
+    ],
+    "4.1 `TranscriptionEditor.test.tsx` に選択動作のテストを追加する": [
+      {
+        "executionId": "415ce985-9d74-4d63-8e41-d94e1e47c73d",
+        "chatSessionId": "sess_e60464ec-99a8-4a3b-ac03-2c6227db461a",
+        "timestamp": 1797918175287
+      },
+      {
+        "executionId": "415ce985-9d74-4d63-8e41-d94e1e47c73d",
+        "chatSessionId": "sess_e60464ec-99a8-4a3b-ac03-2c6227db461a",
+        "timestamp": 1797918465969
+      },
+      {
+        "executionId": "415ce985-9d74-4d63-8e41-d94e1e47c73d",
+        "chatSessionId": "sess_e60464ec-99a8-4a3b-ac03-2c6227db461a",
+        "timestamp": 1797918568127
+      }
+    ],
+    "4.2 `ReviewPage.test.tsx` にテストを追加する": [
+      {
+        "executionId": "415ce985-9d74-4d63-8e41-d94e1e47c73d",
+        "chatSessionId": "sess_e60464ec-99a8-4a3b-ac03-2c6227db461a",
+        "timestamp": 1797918175307
+      },
+      {
+        "executionId": "415ce985-9d74-4d63-8e41-d94e1e47c73d",
+        "chatSessionId": "sess_e60464ec-99a8-4a3b-ac03-2c6227db461a",
+        "timestamp": 1797918512144
+      },
+      {
+        "executionId": "415ce985-9d74-4d63-8e41-d94e1e47c73d",
+        "chatSessionId": "sess_e60464ec-99a8-4a3b-ac03-2c6227db461a",
+        "timestamp": 1797918573075
+      }
+    ],
+    "5. チェックポイント": [
+      {
+        "executionId": "415ce985-9d74-4d63-8e41-d94e1e47c73d",
+        "chatSessionId": "sess_e60464ec-99a8-4a3b-ac03-2c6227db461a",
+        "timestamp": 1797918175325
+      },
+      {
+        "executionId": "415ce985-9d74-4d63-8e41-d94e1e47c73d",
+        "chatSessionId": "sess_e60464ec-99a8-4a3b-ac03-2c6227db461a",
+        "timestamp": 1797918578951
+      },
+      {
+        "executionId": "415ce985-9d74-4d63-8e41-d94e1e47c73d",
+        "chatSessionId": "sess_e60464ec-99a8-4a3b-ac03-2c6227db461a",
+        "timestamp": 1797918630042
+      }
+    ],
+    "2. 保持（Preservation）テストを作成する（修正前に実施）": [
+      {
+        "executionId": "415ce985-9d74-4d63-8e41-d94e1e47c73d",
+        "chatSessionId": "sess_e60464ec-99a8-4a3b-ac03-2c6227db461a",
+        "timestamp": 1797918329310
+      }
+    ],
+    "3. 話者プルダウンの選択肢をマスタとの和集合にする修正": [
+      {
+        "executionId": "415ce985-9d74-4d63-8e41-d94e1e47c73d",
+        "chatSessionId": "sess_e60464ec-99a8-4a3b-ac03-2c6227db461a",
+        "timestamp": 1797918464194
+      }
+    ],
+    "4. 追加テストを作成する": [
+      {
+        "executionId": "415ce985-9d74-4d63-8e41-d94e1e47c73d",
+        "chatSessionId": "sess_e60464ec-99a8-4a3b-ac03-2c6227db461a",
+        "timestamp": 1797918573125
+      }
+    ]
+  }
+}

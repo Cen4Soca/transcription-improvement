@@ -927,6 +927,7 @@ export function ReviewPage({
         >
           <div className="flex-1 overflow-auto relative">
             <TranscriptionEditor
+              masterSpeakerLabels={masterSpeakerLabels}
               segments={displayedSegments}
               error={error}
               isLoading={isLoading}

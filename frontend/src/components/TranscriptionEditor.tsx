@@ -2,13 +2,15 @@ import { Fragment } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { Segment } from '../types/segment';
 import { sortSegmentsByTimestamp } from '../utils/segments';
-import { getUniqueSpeakerLabels } from '../utils/speaker-labels';
+import { mergeSpeakerLabels } from '../utils/speaker-labels';
 import { SegmentEditor } from './SegmentEditor';
 import { SuggestionPopup } from './SuggestionPopup';
 import type { SuggestionCandidate, SuggestionEvidence } from '../hooks/useSuggestionPopup';
 
 export interface TranscriptionEditorProps {
   segments: Segment[];
+  /** 話者ラベルのマスタ一覧。セグメント由来ラベルとの和集合を話者プルダウンの選択肢にする */
+  masterSpeakerLabels?: string[];
   error?: { message: string } | null;
   isLoading?: boolean;
   highlightedSegmentId?: string | null;
@@ -90,6 +92,7 @@ export function TranscriptionEditor({
   onSegmentHoverStart,
   onSegmentHoverEnd,
   suggestion,
+  masterSpeakerLabels,
 }: TranscriptionEditorProps) {
   const { t } = useTranslation('review');
 
@@ -142,7 +145,7 @@ export function TranscriptionEditor({
 
   const sortedSegments = sortSegmentsByTimestamp(segments);
   // Requirement 2.8: 話者ラベル編集用の既存ラベル一覧
-  const availableSpeakerLabels = getUniqueSpeakerLabels(segments);
+  const availableSpeakerLabels = mergeSpeakerLabels(segments, masterSpeakerLabels);
 
   return (
     <div
