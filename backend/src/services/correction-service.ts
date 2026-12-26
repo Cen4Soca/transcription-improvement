@@ -1,5 +1,5 @@
 import { type AuthUser } from '../utils/auth-middleware.js';
-import { validationError, internalError } from '../utils/error-handler.js';
+import { validationError, notFoundError, internalError } from '../utils/error-handler.js';
 import { ERROR_CODES } from '../utils/error-codes.js';
 import { DELETED_SENTINEL } from '../utils/deleted-sentinel.js';
 import {
@@ -8,6 +8,7 @@ import {
   type CorrectionRecord,
 } from '../repositories/correction-repository.js';
 import { addParticipant, getSessionById } from '../repositories/session-repository.js';
+import { getSegmentRecord } from '../repositories/segment-repository.js';
 import { assertSessionEditable } from '../utils/session-guard.js';
 
 export interface CreateCorrectionInput {
@@ -122,6 +123,28 @@ export function validateCorrectionInput(body: unknown): CreateCorrectionInput {
 }
 
 /**
+ * Throw when the segment no longer accepts corrections because it was split
+ * (or removed again by undoing a split).
+ */
+async function assertSegmentAcceptsCorrections(
+  sessionId: string,
+  segmentId: string,
+  options: { consistent?: boolean } = {}
+): Promise<void> {
+  const segment = await getSegmentRecord(sessionId, segmentId, options);
+  if (!segment) {
+    throw notFoundError('Segment not found', undefined, ERROR_CODES.SEGMENT_NOT_FOUND);
+  }
+  if (segment.splitInto) {
+    throw validationError(
+      'This segment was split by another reviewer. Reload the segments.',
+      undefined,
+      ERROR_CODES.SEGMENT_ALREADY_SPLIT
+    );
+  }
+}
+
+/**
  * Create and persist a Correction.
  *
  * Steps:
@@ -144,6 +167,13 @@ export async function createCorrection(
   }
   assertSessionEditable(session);
 
+  // A correction targets one segment (SPEAKER_RENAME is session-wide and has no segmentId).
+  // Reject a segment that was split or removed by an undo: the reviewer's screen is outdated.
+  const targetsSegment = input.segmentId !== '';
+  if (targetsSegment) {
+    await assertSegmentAcceptsCorrections(sessionId, input.segmentId);
+  }
+
   const createdAt = new Date().toISOString();
 
   const record: CorrectionRecord = {
@@ -165,6 +195,12 @@ export async function createCorrection(
 
     if (result.duplicate) {
       return { correction: record, isDuplicate: true };
+    }
+
+    // Close the window between the check above and the write: a split that committed in
+    // between would otherwise leave this correction on a segment nobody can see.
+    if (targetsSegment) {
+      await assertSegmentAcceptsCorrections(sessionId, input.segmentId, { consistent: true });
     }
 
     // Ensure the submitting reviewer is registered as a session participant so

@@ -10,6 +10,7 @@
  * - Marks segment as CONFLICT and notifies Admin (if threshold not met)
  */
 
+import { getSegmentRecord } from '../repositories/segment-repository.js';
 import { PutCommand, QueryCommand, UpdateCommand } from '@aws-sdk/lib-dynamodb';
 import { EventBridgeClient, PutEventsCommand } from '@aws-sdk/client-eventbridge';
 import { docClient, TABLE_NAME } from '../utils/dynamodb-client.js';
@@ -61,6 +62,12 @@ export async function handler(event: CorrectionConfirmedEvent): Promise<void> {
     return;
   }
 
+  // A segment replaced by a split (or removed by undoing one) no longer takes part in
+  // consensus. A correction that reached it from a reviewer's outdated screen stays inert.
+  const segment = await getSegmentRecord(sessionId, segmentId, { consistent: true });
+  if (!segment || segment.splitInto) {
+    return;
+  }
   // 2. Get all corrections for this segment across all reviewers
   const corrections = await getSegmentCorrections(segmentId);
 

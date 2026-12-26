@@ -21,6 +21,8 @@ export interface SegmentResponse {
   consensusText?: string;
   /** True when a consensus confirmed the deletion of this segment. */
   deleted?: boolean;
+  /** Set on a segment created by a split: the segmentId it was split from. */
+  splitFrom?: string;
 }
 
 /**
@@ -62,7 +64,9 @@ export async function handler(
         })
       );
 
-      const segments: SegmentResponse[] = (result.Items ?? []).map((item) => {
+      // A segment replaced by a split is kept for history only; hide it.
+      const visibleItems = (result.Items ?? []).filter((item) => !item['splitInto']);
+      const segments: SegmentResponse[] = visibleItems.map((item) => {
         const deleted = item['deleted'] === true;
         return {
           segmentId: item['segmentId'] as string,
@@ -76,6 +80,7 @@ export async function handler(
           // The deletion marker is internal: expose the flag, not the marker text.
           consensusText: deleted ? undefined : (item['consensusText'] as string | undefined),
           ...(deleted ? { deleted: true } : {}),
+          ...(typeof item['splitFrom'] === 'string' ? { splitFrom: item['splitFrom'] as string } : {}),
         };
       });
 

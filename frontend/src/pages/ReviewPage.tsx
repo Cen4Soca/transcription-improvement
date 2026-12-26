@@ -1,4 +1,4 @@
-import { useState, useCallback, useMemo, useRef } from 'react';
+import { useState, useCallback, useMemo, useRef, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { MediaPlayer } from '../components/MediaPlayer';
@@ -120,6 +120,18 @@ export interface ReviewPageProps {
   onUndoDeleteSegment?: (segmentId: string) => Promise<boolean>;
   /** Consensus で確定した削除を復元するコールバック（成功で true）。TeamLeader 以上にのみ「復元」を表示する */
   onRestoreSegment?: (segmentId: string) => Promise<boolean>;
+  /**
+   * セグメントを 2 つに分割するコールバック（複数話者の混在に気づいたとき）。
+   * 成功で null、失敗で表示用エラーメッセージを返す。指定時のみ「分割」ボタンを表示する。
+   */
+  onSplitSegment?: (
+    segmentId: string,
+    params: { splitIndex: number; splitTime?: number; secondSpeakerLabel: string }
+  ) => Promise<string | null>;
+  /** 分割を取り消すコールバック（成功で null、失敗で表示用エラーメッセージ） */
+  onUnsplitSegment?: (segmentId: string) => Promise<string | null>;
+  /** 画面上部に表示するお知らせ（例: 他の Reviewer の分割でセグメントが更新された） */
+  notice?: string | null;
   /** フィラー検出 API。指定時のみ「フィラーを検出」ボタンを表示する（onDeleteSegments も必要） */
   fillerDetectionApi?: FillerDetectionApi;
 }
@@ -185,6 +197,9 @@ export function ReviewPage({
   onDeleteSegments,
   onUndoDeleteSegment,
   onRestoreSegment,
+  onSplitSegment,
+  onUnsplitSegment,
+  notice,
   fillerDetectionApi,
 }: ReviewPageProps) {
   const { t } = useTranslation('review');
@@ -258,6 +273,19 @@ export function ReviewPage({
     handleSegmentClick,
     seekTo,
   } = useMediaSync(segments, { isEditing: editingActive });
+  // 分割ダイアログが開いた時点の再生位置を読むための ref（再生中の再描画を増やさない）
+  const currentTimeRef = useRef(currentTime);
+  currentTimeRef.current = currentTime;
+  const getPlaybackTime = useCallback(() => currentTimeRef.current, []);
+  // 一覧の更新（他の Reviewer による分割など）で消えたセグメントの編集中状態を捨てる
+  const { editingEntries, cancelEdit } = inlineEdit;
+  useEffect(() => {
+    if (allSegments.length === 0) return;
+    const ids = new Set(allSegments.map((s) => s.segmentId));
+    for (const segmentId of editingEntries.keys()) {
+      if (!ids.has(segmentId)) cancelEdit(segmentId);
+    }
+  }, [allSegments, editingEntries, cancelEdit]);
 
   // --- 画面内テキスト（動画のみ） ---
   const screenText = useScreenText(
@@ -1079,6 +1107,15 @@ export function ReviewPage({
         </div>
       )}
 
+      {/* セグメント一覧が更新されたことのお知らせ（他の Reviewer による分割など） */}
+      {notice && (
+        <div
+          role="status"
+          className="px-4 py-2 bg-amber-50 border-b border-amber-200 text-sm text-amber-800"
+        >
+          {notice}
+        </div>
+      )}
       {/* 保存エラー (Req 3.7) */}
       {saveError && (
         <div
@@ -1235,6 +1272,9 @@ export function ReviewPage({
                   ? handleRestore
                   : undefined
               }
+              onSplit={editingEnabled ? onSplitSegment : undefined}
+              onUnsplit={editingEnabled ? onUnsplitSegment : undefined}
+              getPlaybackTime={getPlaybackTime}
               onSegmentHoverStart={
                 suggestionEnabled
                   ? (segmentId) => suggestionPopup.handleSegmentHoverStart(segmentId)

@@ -92,7 +92,9 @@ export async function clearSessionConsensus(
       new QueryCommand({
         TableName: TABLE_NAME,
         KeyConditionExpression: 'PK = :pk AND begins_with(SK, :prefix)',
-        FilterExpression: 'consensusStatus = :confirmed',
+        // A segment replaced by a split stays marked as deleted: resetting it would
+        // bring the split original back next to its two halves.
+        FilterExpression: 'consensusStatus = :confirmed AND attribute_not_exists(splitInto)',
         ExpressionAttributeValues: {
           ':pk': pk,
           ':prefix': 'SEGMENT#',
@@ -109,7 +111,7 @@ export async function clearSessionConsensus(
             Key: { PK: item.PK, SK: item.SK },
             UpdateExpression:
               'SET consensusStatus = :undecided, updatedAt = :now REMOVE consensusText, deleted',
-            ConditionExpression: 'consensusStatus = :confirmed',
+            ConditionExpression: 'consensusStatus = :confirmed AND attribute_not_exists(splitInto)',
             ExpressionAttributeValues: {
               ':undecided': 'UNDECIDED',
               ':confirmed': 'CONFIRMED',

@@ -74,8 +74,11 @@ function matchesFilter(
   values: Record<string, unknown>
 ): boolean {
   if (!filter) return true;
-  const m = /^(\w+) = (:\w+)$/.exec(filter.trim());
+  const m = /^(\w+) = (:\w+)(?: AND attribute_not_exists\(splitInto\))?$/.exec(filter.trim());
   if (!m) throw new Error(`Unsupported FilterExpression: ${filter}`);
+  if (filter.includes('attribute_not_exists(splitInto)') && item['splitInto'] !== undefined) {
+    return false;
+  }
   return item[m[1]] === values[m[2]];
 }
 
@@ -131,9 +134,14 @@ function handleUpdate(input: any): Item {
     const existing = fake.items.get(k);
 
     if (input.ConditionExpression) {
-      const m = /^(\w+) = (:\w+)$/.exec(input.ConditionExpression.trim());
+      const m = /^(\w+) = (:\w+)(?: AND attribute_not_exists\(splitInto\))?$/.exec(
+        input.ConditionExpression.trim()
+      );
       if (!m) throw new Error(`Unsupported ConditionExpression: ${input.ConditionExpression}`);
-      if (!existing || existing[m[1]] !== values[m[2]]) {
+      const splitBlocks =
+        input.ConditionExpression.includes('attribute_not_exists(splitInto)') &&
+        existing?.['splitInto'] !== undefined;
+      if (!existing || splitBlocks || existing[m[1]] !== values[m[2]]) {
         throw conditionalCheckFailed();
       }
     }

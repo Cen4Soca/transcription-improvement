@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { getSessionSegments, getSegmentRecord } from './segment-repository.js';
+import { getSessionSegments, getSegmentRecord, splitSegmentRecord, unsplitSegmentRecord } from './segment-repository.js';
 
 vi.mock('../utils/dynamodb-client.js', () => ({
   docClient: {
@@ -157,6 +157,8 @@ describe('getSegmentRecord', () => {
       originalText: 'えーと',
       consensusStatus: 'CONFIRMED',
       deleted: true,
+      startTime: 0,
+      endTime: 0,
     });
     const sent = vi.mocked(docClient.send).mock.calls[0][0] as unknown as {
       input: { ExpressionAttributeValues: Record<string, unknown> };
@@ -178,5 +180,143 @@ describe('getSegmentRecord', () => {
       originalText: '',
     });
     await expect(getSegmentRecord('s1', 'missing')).resolves.toBeNull();
+  });
+});
+
+describe('splitSegmentRecord', () => {
+  const original = {
+    pk: 'SESSION#s1',
+    sk: 'SEGMENT#00010.000#seg-1',
+    segmentId: 'seg-1',
+    originalText: 'ab',
+    consensusStatus: 'UNDECIDED' as const,
+    deleted: false,
+    startTime: 10,
+    endTime: 20,
+  };
+  const first = { segmentId: 'a', startTime: 10, endTime: 15, originalText: 'a', speakerLabel: 'spk_0' };
+  const second = { segmentId: 'b', startTime: 15, endTime: 20, originalText: 'b', speakerLabel: 'spk_1' };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it('writes the original update and both new segments in one transaction', async () => {
+    const { docClient } = await import('../utils/dynamodb-client.js');
+    vi.mocked(docClient.send).mockResolvedValueOnce({} as never);
+    await expect(splitSegmentRecord({ sessionId: 's1', original, first, second })).resolves.toBe(true);
+    const sent = vi.mocked(docClient.send).mock.calls[0]![0] as unknown as {
+      input: { TransactItems: Array<Record<string, { Item?: Record<string, unknown>; ExpressionAttributeValues?: Record<string, unknown> }>> };
+    };
+    const items = sent.input.TransactItems;
+    expect(items).toHaveLength(3);
+    expect(items[0]!['Update']!.ExpressionAttributeValues![':splitInto']).toEqual(['a', 'b']);
+    expect(items[1]!['Put']!.Item).toMatchObject({
+      SK: 'SEGMENT#00010.000#a',
+      splitFrom: 'seg-1',
+      consensusStatus: 'UNDECIDED',
+    });
+    expect(items[2]!['Put']!.Item).toMatchObject({ SK: 'SEGMENT#00015.000#b', speakerLabel: 'spk_1' });
+  });
+
+  it('returns false when the transaction is cancelled by a failed condition', async () => {
+    const { docClient } = await import('../utils/dynamodb-client.js');
+    const err = new Error('cancelled');
+    err.name = 'TransactionCanceledException';
+    vi.mocked(docClient.send).mockRejectedValueOnce(err);
+    await expect(splitSegmentRecord({ sessionId: 's1', original, first, second })).resolves.toBe(false);
+  });
+});
+
+describe('unsplitSegmentRecord', () => {
+  const rec = (segmentId: string, sk: string) => ({
+    pk: 'SESSION#s1',
+    sk,
+    segmentId,
+    originalText: 't',
+    consensusStatus: 'UNDECIDED' as const,
+    deleted: false,
+    startTime: 0,
+    endTime: 1,
+  });
+  const original = { ...rec('orig', 'SEGMENT#00000.000#orig'), splitInto: ['a', 'b'] as [string, string] };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it('restores the original and deletes both halves only while they are untouched', async () => {
+    const { docClient } = await import('../utils/dynamodb-client.js');
+    vi.mocked(docClient.send).mockResolvedValueOnce({} as never);
+    await expect(
+      unsplitSegmentRecord({
+        original,
+        firstHalf: rec('a', 'SEGMENT#00000.000#a'),
+        secondHalf: rec('b', 'SEGMENT#00000.500#b'),
+      })
+    ).resolves.toBe(true);
+    const sent = vi.mocked(docClient.send).mock.calls[0]![0] as unknown as {
+      input: { TransactItems: Array<Record<string, Record<string, unknown>>> };
+    };
+    const [update, del1, del2] = sent.input.TransactItems;
+    expect(update!['Update']!['UpdateExpression']).toContain('REMOVE deleted, consensusText, splitInto');
+    expect(update!['Update']!['ConditionExpression']).toBe('splitInto = :halves');
+    expect(del1!['Delete']!['Key']).toEqual({ PK: 'SESSION#s1', SK: 'SEGMENT#00000.000#a' });
+    expect(del2!['Delete']!['ConditionExpression']).toContain('consensusStatus = :undecided');
+  });
+
+  it('returns false when a condition fails', async () => {
+    const { docClient } = await import('../utils/dynamodb-client.js');
+    const err = new Error('cancelled');
+    err.name = 'TransactionCanceledException';
+    vi.mocked(docClient.send).mockRejectedValueOnce(err);
+    await expect(
+      unsplitSegmentRecord({ original, firstHalf: rec('a', 'k1'), secondHalf: rec('b', 'k2') })
+    ).resolves.toBe(false);
+  });
+});
+
+describe('segments replaced by a split', () => {
+  it('are left out of getSessionSegments', async () => {
+    const { docClient } = await import('../utils/dynamodb-client.js');
+    vi.mocked(docClient.send).mockResolvedValueOnce({
+      Items: [
+        { segmentId: 'orig', startTime: 0, originalText: 'ab', splitInto: ['a', 'b'] },
+        { segmentId: 'a', startTime: 0, originalText: 'a' },
+      ],
+    } as never);
+    const result = await getSessionSegments('s1');
+    expect(result.map((s) => s.segmentId)).toEqual(['a']);
+  });
+});
+
+describe('splitSegmentRecord on a segment that came from a split', () => {
+  it('links the new halves to the segment being split, not to the first original', async () => {
+    const { docClient } = await import('../utils/dynamodb-client.js');
+    vi.mocked(docClient.send).mockResolvedValueOnce({} as never);
+    const half = {
+      pk: 'SESSION#s1',
+      sk: 'SEGMENT#00010.000#h1',
+      segmentId: 'h1',
+      originalText: 'ab',
+      consensusStatus: 'UNDECIDED' as const,
+      deleted: false,
+      startTime: 10,
+      endTime: 16,
+      splitFrom: 'orig',
+    };
+    await splitSegmentRecord({
+      sessionId: 's1',
+      original: half,
+      first: { segmentId: 'x', startTime: 10, endTime: 13, originalText: 'a' },
+      second: { segmentId: 'y', startTime: 13, endTime: 16, originalText: 'b' },
+    });
+    const sent = vi.mocked(docClient.send).mock.calls[0]![0] as unknown as {
+      input: { TransactItems: Array<Record<string, { Item?: Record<string, unknown>; Key?: unknown }>> };
+    };
+    const [update, putX, putY] = sent.input.TransactItems;
+    expect(update!['Update']!.Key).toEqual({ PK: 'SESSION#s1', SK: 'SEGMENT#00010.000#h1' });
+    expect(putX!['Put']!.Item!['splitFrom']).toBe('h1');
+    expect(putY!['Put']!.Item!['splitFrom']).toBe('h1');
   });
 });

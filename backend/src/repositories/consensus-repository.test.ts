@@ -136,7 +136,9 @@ describe('consensus-repository clearSessionConsensus', () => {
       (c) => c.input.ExpressionAttributeValues[':prefix'] === 'SEGMENT#'
     );
     expect(queries).toHaveLength(2);
-    expect(queries[0].input.FilterExpression).toBe('consensusStatus = :confirmed');
+    expect(queries[0].input.FilterExpression).toBe(
+      'consensusStatus = :confirmed AND attribute_not_exists(splitInto)'
+    );
     expect(queries[0].input.ExpressionAttributeValues[':confirmed']).toBe('CONFIRMED');
     expect(queries[1].input.ExclusiveStartKey).toEqual(lek);
     expect(result.resetSegmentCount).toBe(3);
@@ -153,7 +155,9 @@ describe('consensus-repository clearSessionConsensus', () => {
     expect(input.UpdateExpression).toBe(
       'SET consensusStatus = :undecided, updatedAt = :now REMOVE consensusText, deleted'
     );
-    expect(input.ConditionExpression).toBe('consensusStatus = :confirmed');
+    expect(input.ConditionExpression).toBe(
+      'consensusStatus = :confirmed AND attribute_not_exists(splitInto)'
+    );
     expect(input.ExpressionAttributeValues[':undecided']).toBe('UNDECIDED');
     expect(input.ExpressionAttributeValues[':confirmed']).toBe('CONFIRMED');
     expect(Number.isNaN(Date.parse(input.ExpressionAttributeValues[':now']))).toBe(false);

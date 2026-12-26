@@ -12,6 +12,10 @@ vi.mock('../repositories/correction-repository.js', () => ({
   updateSessionStatusToInProgress: vi.fn(),
 }));
 
+vi.mock('../repositories/segment-repository.js', () => ({
+  getSegmentRecord: vi.fn(),
+}));
+import { getSegmentRecord } from '../repositories/segment-repository.js';
 import {
   saveCorrection,
   updateSessionStatusToInProgress,
@@ -22,6 +26,8 @@ import type { SessionRecord } from '../repositories/session-repository.js';
 const mockSaveCorrection = vi.mocked(saveCorrection);
 const mockUpdateSessionStatus = vi.mocked(updateSessionStatusToInProgress);
 const mockGetSessionById = vi.mocked(getSessionById);
+const mockGetSegmentRecord = vi.mocked(getSegmentRecord);
+const liveSegment = { segmentId: 'seg-001' } as never;
 
 function makeSession(status: SessionRecord['status']): SessionRecord {
   return {
@@ -201,6 +207,52 @@ describe('correction-service', () => {
       vi.clearAllMocks();
       // Default: an editable (IN_PROGRESS) session exists.
       mockGetSessionById.mockResolvedValue(makeSession('IN_PROGRESS'));
+      // Default: the target segment exists and is not split.
+      mockGetSegmentRecord.mockResolvedValue(liveSegment);
+    });
+
+    it('rejects a correction on a segment that was split', async () => {
+      mockGetSegmentRecord.mockResolvedValue({ splitInto: ['a', 'b'] } as never);
+      await expect(createCorrection('session-001', mockUser, validInput)).rejects.toMatchObject({
+        errorCode: 'SEGMENT_ALREADY_SPLIT',
+      });
+      expect(mockSaveCorrection).not.toHaveBeenCalled();
+    });
+
+    it('rejects a correction on a segment that no longer exists', async () => {
+      mockGetSegmentRecord.mockResolvedValue(null);
+      await expect(createCorrection('session-001', mockUser, validInput)).rejects.toMatchObject({
+        statusCode: 404,
+        errorCode: 'SEGMENT_NOT_FOUND',
+      });
+      expect(mockSaveCorrection).not.toHaveBeenCalled();
+    });
+
+    it('reports a split that committed while the correction was being saved', async () => {
+      mockGetSegmentRecord
+        .mockResolvedValueOnce(liveSegment)
+        .mockResolvedValueOnce({ splitInto: ['a', 'b'] } as never);
+      mockSaveCorrection.mockResolvedValue({ duplicate: false } as never);
+      await expect(createCorrection('session-001', mockUser, validInput)).rejects.toMatchObject({
+        errorCode: 'SEGMENT_ALREADY_SPLIT',
+      });
+      expect(mockGetSegmentRecord).toHaveBeenLastCalledWith('session-001', 'seg-001', {
+        consistent: true,
+      });
+    });
+
+    it('does not look up a segment for a session-wide SPEAKER_RENAME', async () => {
+      mockSaveCorrection.mockResolvedValue({ duplicate: false } as never);
+      await createCorrection('session-001', mockUser, {
+        correctionId: 'corr-002',
+        segmentId: '',
+        correctionType: 'SPEAKER_RENAME',
+        beforeText: '',
+        afterText: '',
+        beforeSpeaker: 'spk_0',
+        afterSpeaker: 'Alice',
+      });
+      expect(mockGetSegmentRecord).not.toHaveBeenCalled();
     });
 
     it('should reject a correction on a COMPLETED session with 400 and not save', async () => {

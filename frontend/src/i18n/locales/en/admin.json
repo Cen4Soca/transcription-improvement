@@ -207,7 +207,8 @@
       "GLOSSARY_CSV_IMPORTED": "Glossary CSV imported",
       "GLOSSARY_CSV_EXPORTED": "Glossary CSV exported",
       "FILLER_DETECTION_EXECUTED": "Filler detection run",
-      "AUDIT_LOG_DELETED": "Audit log deleted"
+      "AUDIT_LOG_DELETED": "Audit log deleted",
+      "SEGMENT_SPLIT": "Segment split / undo"
     },
     "role": {
       "REVIEWER": "Reviewer",

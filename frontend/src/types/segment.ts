@@ -13,6 +13,8 @@ export interface Segment {
   consensusText?: string;
   /** True when a consensus confirmed the deletion of this segment. */
   deleted?: boolean;
+  /** Set on a segment created by a split: the segmentId it was split from. */
+  splitFrom?: string;
 }
 
 export type ConsensusStatus = 'UNDECIDED' | 'CONFIRMED' | 'CONFLICT';

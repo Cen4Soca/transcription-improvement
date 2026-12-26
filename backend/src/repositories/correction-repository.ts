@@ -200,3 +200,23 @@ export async function getCorrections(
     createdAt: item['createdAt'] as string,
   }));
 }
+
+/**
+ * Check whether any reviewer has submitted a correction for a segment.
+ * Queries GSI1 with GSI1PK=SEGMENT#{segmentId}.
+ */
+export async function hasCorrectionsForSegment(segmentId: string): Promise<boolean> {
+  const result = await docClient.send(
+    new QueryCommand({
+      TableName: TABLE_NAME,
+      IndexName: 'GSI1',
+      KeyConditionExpression: 'GSI1PK = :gsi1pk AND begins_with(GSI1SK, :prefix)',
+      ExpressionAttributeValues: {
+        ':gsi1pk': `SEGMENT#${segmentId}`,
+        ':prefix': 'CORRECTION#',
+      },
+      Limit: 1,
+    })
+  );
+  return (result.Items?.length ?? 0) > 0;
+}

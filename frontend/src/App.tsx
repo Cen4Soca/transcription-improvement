@@ -41,6 +41,7 @@ import { GlossaryPage } from './pages/GlossaryPage';
 import { CorrectionApi, type CreateCorrectionInput } from './services/correction-api';
 import { SuggestionApi } from './services/suggestion-api';
 import { SegmentRestoreApi } from './services/segment-restore-api';
+import { SegmentSplitApi } from './services/segment-split-api';
 import { FillerDetectionApi } from './services/filler-detection-api';
 import { LanguageModelApi } from './services/language-model-api';
 import { MediaApi } from './services/media-api';
@@ -49,6 +50,7 @@ import { ProfileApi } from './services/profile-api';
 import type { AuthUser } from './types/auth';
 import type { AppError } from './types/api';
 import { translateError } from './utils/translateError';
+import { isOutdatedSegmentError } from './utils/segment-errors';
 import i18n from './i18n';
 import type { UserRole } from './types/user';
 import type { ReviewSession, ReviewSessionStatus, ForceAggregateResult, ReopenSessionResult } from './types/session';
@@ -463,6 +465,8 @@ function ReviewPageWrapper({ getToken, userRole }: { getToken: () => Promise<str
   const [masterSpeakerLabels, setMasterSpeakerLabels] = useState<string[]>([]);
   // 自分が削除に投票したセグメント（Consensus 確定前）。TEXT で上書きされると外れる。
   const [deletedSegmentIds, setDeletedSegmentIds] = useState<Set<string>>(new Set());
+  // 他の Reviewer の分割などで一覧が古くなったことのお知らせ
+  const [outdatedNotice, setOutdatedNotice] = useState<string | null>(null);
 
   const apis = useMemo(() => {
     const client = new ApiClient({ baseUrl: getApiBaseUrl(), getToken });
@@ -475,9 +479,36 @@ function ReviewPageWrapper({ getToken, userRole }: { getToken: () => Promise<str
       correction: new CorrectionApi(client),
       suggestion: new SuggestionApi(client),
       segmentRestore: new SegmentRestoreApi(client),
+      segmentSplit: new SegmentSplitApi(client),
       fillerDetection: new FillerDetectionApi(client),
     };
   }, [getToken]);
+
+  // セグメント一覧だけを取り直す。校閲中の修正内容（appliedText など）は保持する。
+  const refreshSegments = useCallback(async () => {
+    if (!sessionId) return;
+    const result = await apis.session.getSegments(sessionId);
+    if (result.ok) {
+      setBaseSegments(result.value.data.segments);
+    }
+  }, [apis, sessionId]);
+
+  // サーバーが「一覧が古い」エラーを返したとき、一覧を取り直してお知らせを出す。
+  // 該当エラーなら true を返す。
+  const recoverFromOutdatedSegments = useCallback(
+    (error: { errorCode?: string }): boolean => {
+      if (!isOutdatedSegmentError(error)) return false;
+      setOutdatedNotice(i18n.t('review:page.segmentsOutdated'));
+      void refreshSegments();
+      return true;
+    },
+    [refreshSegments]
+  );
+  useEffect(() => {
+    if (!outdatedNotice) return;
+    const timer = setTimeout(() => setOutdatedNotice(null), 10_000);
+    return () => clearTimeout(timer);
+  }, [outdatedNotice]);
 
   useEffect(() => {
     if (!sessionId) return;
@@ -650,7 +681,10 @@ function ReviewPageWrapper({ getToken, userRole }: { getToken: () => Promise<str
     async (input: CreateCorrectionInput): Promise<boolean> => {
       if (!sessionId) return false;
       const result = await apis.correction.createCorrection(sessionId, input);
-      if (!result.ok) return false;
+      if (!result.ok) {
+        recoverFromOutdatedSegments(result.error);
+        return false;
+      }
       if (input.correctionType === 'TEXT' && input.segmentId) {
         setAppliedText((prev) => {
           const next = new Map(prev);
@@ -681,7 +715,7 @@ function ReviewPageWrapper({ getToken, userRole }: { getToken: () => Promise<str
       }
       return true;
     },
-    [apis, sessionId]
+    [apis, sessionId, recoverFromOutdatedSegments]
   );
 
   // 修正済みセグメントを修正前テキストに戻す（要件A）。
@@ -705,7 +739,10 @@ function ReviewPageWrapper({ getToken, userRole }: { getToken: () => Promise<str
         beforeText: current,
         afterText: base.originalText,
       });
-      if (!result.ok) return false;
+      if (!result.ok) {
+        recoverFromOutdatedSegments(result.error);
+        return false;
+      }
       setAppliedText((prev) => {
         const next = new Map(prev);
         next.delete(segmentId);
@@ -713,7 +750,7 @@ function ReviewPageWrapper({ getToken, userRole }: { getToken: () => Promise<str
       });
       return true;
     },
-    [apis, sessionId, baseSegments, appliedText]
+    [apis, sessionId, baseSegments, appliedText, recoverFromOutdatedSegments]
   );
 
   // セグメント削除（Consensus の多数決に乗る DELETE Correction）。
@@ -733,6 +770,7 @@ function ReviewPageWrapper({ getToken, userRole }: { getToken: () => Promise<str
               sessionId,
               buildDeleteCorrectionInput({ segmentId, beforeText })
             );
+            if (!result.ok) recoverFromOutdatedSegments(result.error);
             return { segmentId, ok: result.ok };
           } catch {
             return { segmentId, ok: false };
@@ -750,7 +788,7 @@ function ReviewPageWrapper({ getToken, userRole }: { getToken: () => Promise<str
       }
       return { failedIds: outcomes.filter((o) => !o.ok).map((o) => o.segmentId) };
     },
-    [apis, sessionId, baseSegments, appliedText]
+    [apis, sessionId, baseSegments, appliedText, recoverFromOutdatedSegments]
   );
 
   // 自分の削除（確定待ち）を取り消す。TEXT Correction で「削除前のテキスト」に投票し直す。
@@ -768,7 +806,10 @@ function ReviewPageWrapper({ getToken, userRole }: { getToken: () => Promise<str
         beforeText: restoredText,
         afterText: restoredText,
       });
-      if (!result.ok) return false;
+      if (!result.ok) {
+        recoverFromOutdatedSegments(result.error);
+        return false;
+      }
       setDeletedSegmentIds((prev) => {
         const next = new Set(prev);
         next.delete(segmentId);
@@ -776,7 +817,7 @@ function ReviewPageWrapper({ getToken, userRole }: { getToken: () => Promise<str
       });
       return true;
     },
-    [apis, sessionId, baseSegments, appliedText]
+    [apis, sessionId, baseSegments, appliedText, recoverFromOutdatedSegments]
   );
 
   // Consensus で確定した削除を復元する（TeamLeader 以上）。
@@ -795,6 +836,68 @@ function ReviewPageWrapper({ getToken, userRole }: { getToken: () => Promise<str
       return true;
     },
     [apis, sessionId]
+  );
+
+  // セグメントを 2 つに分割する（複数話者の混在）。成功で null、失敗で表示用メッセージを返す。
+  // サーバーは元のセグメントを履歴として残し、前半・後半の新しいセグメントを作る。
+  const handleSplitSegment = useCallback(
+    async (
+      segmentId: string,
+      params: { splitIndex: number; splitTime?: number; secondSpeakerLabel: string }
+    ): Promise<string | null> => {
+      if (!sessionId) return translateError({ message: 'Session not found' });
+      const result = await apis.segmentSplit.splitSegment(sessionId, segmentId, params);
+      if (!result.ok) {
+        recoverFromOutdatedSegments(result.error);
+        return translateError(result.error);
+      }
+      const [first, second] = result.value.data.segments;
+      if (!first || !second) return null;
+      setBaseSegments((prev) => {
+        const original = prev.find((s) => s.segmentId === segmentId);
+        if (!original) return prev;
+        const toSegment = (part: typeof first): Segment => ({
+          ...part,
+          sessionId: original.sessionId,
+          consensusStatus: 'UNDECIDED',
+          splitFrom: segmentId,
+        });
+        return prev.flatMap((s) =>
+          s.segmentId === segmentId ? [toSegment(first), toSegment(second)] : [s]
+        );
+      });
+      return null;
+    },
+    [apis, sessionId, recoverFromOutdatedSegments]
+  );
+
+  // 分割を取り消して元のセグメントに戻す。成功で null、失敗で表示用メッセージを返す。
+  const handleUnsplitSegment = useCallback(
+    async (segmentId: string): Promise<string | null> => {
+      if (!sessionId) return translateError({ message: 'Session not found' });
+      const result = await apis.segmentSplit.unsplitSegment(sessionId, segmentId);
+      if (!result.ok) {
+        recoverFromOutdatedSegments(result.error);
+        return translateError(result.error);
+      }
+      const { removedSegmentIds, segment: restored } = result.value.data;
+      setBaseSegments((prev) => {
+        const [firstId, secondId] = removedSegmentIds;
+        const template = prev.find((s) => s.segmentId === firstId || s.segmentId === secondId);
+        if (!template) return prev;
+        const withoutHalves = prev.filter(
+          (s) => s.segmentId !== firstId && s.segmentId !== secondId
+        );
+        const original: Segment = {
+          ...restored,
+          sessionId: template.sessionId,
+          consensusStatus: 'UNDECIDED',
+        };
+        return [...withoutHalves, original].sort((a, b) => a.startTime - b.startTime);
+      });
+      return null;
+    },
+    [apis, sessionId, recoverFromOutdatedSegments]
   );
 
   // 修正候補取得 (Req 8.x)
@@ -901,6 +1004,9 @@ function ReviewPageWrapper({ getToken, userRole }: { getToken: () => Promise<str
       onDeleteSegments={handleDeleteSegments}
       onUndoDeleteSegment={handleUndoDeleteSegment}
       onRestoreSegment={handleRestoreSegment}
+      onSplitSegment={handleSplitSegment}
+      onUnsplitSegment={handleUnsplitSegment}
+      notice={outdatedNotice}
       fillerDetectionApi={apis.fillerDetection}
       isMediaDeleted={isMediaDeleted}
       mediaUnavailableReason={mediaUnavailableReason}

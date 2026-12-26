@@ -66,6 +66,13 @@ export async function restoreSegment(
     throw notFoundError('Segment not found', undefined, ERROR_CODES.SEGMENT_NOT_FOUND);
   }
 
+  if (segment.splitInto) {
+    throw validationError(
+      'A segment that was split cannot be restored.',
+      undefined,
+      ERROR_CODES.SEGMENT_ALREADY_SPLIT
+    );
+  }
   if (!segment.deleted) {
     throw validationError(
       'Only a deleted segment can be restored.',

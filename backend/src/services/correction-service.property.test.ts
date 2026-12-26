@@ -21,6 +21,10 @@ vi.mock('../repositories/correction-repository.js', () => ({
   updateSessionStatusToInProgress: vi.fn().mockResolvedValue(undefined),
 }));
 
+vi.mock('../repositories/segment-repository.js', () => ({
+  getSegmentRecord: vi.fn().mockResolvedValue({ segmentId: 'seg' }),
+}));
+
 describe('Feature: transcription-review-app, Property 8: CorrectionのISO 8601 UTCタイムスタンプ', () => {
   const mockUser: AuthUser = {
     userId: 'user-001',

@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { getSegmentRecord } from '../repositories/segment-repository.js';
 import { handler, type CorrectionConfirmedEvent } from './consensus-aggregation.js';
 
 const mockSend = vi.hoisted(() => vi.fn());
@@ -22,6 +23,10 @@ vi.mock('@aws-sdk/client-eventbridge', () => {
 vi.mock('../utils/dynamodb-client.js', () => ({
   docClient: { send: (...args: unknown[]) => mockSend(...args) },
   TABLE_NAME: 'TestTable',
+}));
+
+vi.mock('../repositories/segment-repository.js', () => ({
+  getSegmentRecord: vi.fn().mockResolvedValue({ segmentId: 'seg-001' }),
 }));
 
 function createEvent(overrides: Partial<{
@@ -443,5 +448,42 @@ describe('consensus-aggregation handler - DELETE corrections', () => {
     const putCall = mockSend.mock.calls[2]?.[0] as { Item: Record<string, unknown> };
     expect(putCall.Item['consensusText']).toBe('same');
     expect(putCall.Item['deleted']).toBeUndefined();
+  });
+});
+
+describe('consensus-aggregation handler - split segments', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it('does nothing for a segment that was replaced by a split', async () => {
+    // getSessionMetadata
+    mockSend.mockResolvedValueOnce({
+      Items: [{
+        sessionId: 'session-123',
+        assignedReviewerCount: 3,
+        consensusThreshold: 66,
+        partialAggregationEnabled: false,
+      }],
+    });
+    vi.mocked(getSegmentRecord).mockResolvedValueOnce({ splitInto: ['a', 'b'] } as never);
+    await handler(createEvent());
+    // Only getSessionMetadata ran: no corrections were loaded and nothing was written.
+    expect(mockSend).toHaveBeenCalledTimes(1);
+    expect(mockEventBridgeSend).not.toHaveBeenCalled();
+  });
+
+  it('does nothing for a segment that no longer exists', async () => {
+    mockSend.mockResolvedValueOnce({
+      Items: [{
+        sessionId: 'session-123',
+        assignedReviewerCount: 3,
+        consensusThreshold: 66,
+        partialAggregationEnabled: false,
+      }],
+    });
+    vi.mocked(getSegmentRecord).mockResolvedValueOnce(null);
+    await handler(createEvent());
+    expect(mockSend).toHaveBeenCalledTimes(1);
   });
 });

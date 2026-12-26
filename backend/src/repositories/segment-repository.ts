@@ -1,4 +1,6 @@
-import { QueryCommand } from '@aws-sdk/lib-dynamodb';
+import { QueryCommand, TransactWriteCommand } from '@aws-sdk/lib-dynamodb';
+import { formatStartTimeForSK } from '../utils/format-start-time.js';
+import { DELETED_SENTINEL } from '../utils/deleted-sentinel.js';
 import { docClient, TABLE_NAME } from '../utils/dynamodb-client.js';
 
 /**
@@ -46,22 +48,25 @@ export async function getSessionSegments(
     })
   );
 
-  return (result.Items ?? []).map((item) => {
-    const speakerLabel = item['speakerLabel'] as string | undefined;
-    const endTime = item['endTime'];
-    return {
-      segmentId: (item['segmentId'] as string) ?? '',
-      startTime: (item['startTime'] as number) ?? 0,
-      ...(typeof endTime === 'number' ? { endTime } : {}),
-      originalText: (item['originalText'] as string) ?? '',
-      // Preserve the optional nature of speakerLabel: omit when absent/empty.
-      ...(speakerLabel ? { speakerLabel } : {}),
-      ...(item['deleted'] === true ? { deleted: true } : {}),
-      ...(typeof item['consensusStatus'] === 'string'
-        ? { consensusStatus: item['consensusStatus'] as 'UNDECIDED' | 'CONFIRMED' | 'CONFLICT' }
-        : {}),
-    };
-  });
+  // A segment replaced by a split is kept for history only; it is not part of the transcript.
+  return (result.Items ?? [])
+    .filter((item) => !item['splitInto'])
+    .map((item) => {
+      const speakerLabel = item['speakerLabel'] as string | undefined;
+      const endTime = item['endTime'];
+      return {
+        segmentId: (item['segmentId'] as string) ?? '',
+        startTime: (item['startTime'] as number) ?? 0,
+        ...(typeof endTime === 'number' ? { endTime } : {}),
+        originalText: (item['originalText'] as string) ?? '',
+        // Preserve the optional nature of speakerLabel: omit when absent/empty.
+        ...(speakerLabel ? { speakerLabel } : {}),
+        ...(item['deleted'] === true ? { deleted: true } : {}),
+        ...(typeof item['consensusStatus'] === 'string'
+          ? { consensusStatus: item['consensusStatus'] as 'UNDECIDED' | 'CONFIRMED' | 'CONFLICT' }
+          : {}),
+      };
+    });
 }
 
 /** A stored segment together with its table keys, for targeted updates. */
@@ -72,6 +77,13 @@ export interface SegmentRecord {
   originalText: string;
   consensusStatus: 'UNDECIDED' | 'CONFIRMED' | 'CONFLICT';
   deleted: boolean;
+  startTime: number;
+  endTime: number;
+  speakerLabel?: string;
+  /** The two segmentIds that replaced this segment when it was split. */
+  splitInto?: [string, string];
+  /** The segmentId this segment was created from by a split. */
+  splitFrom?: string;
 }
 
 /**
@@ -82,11 +94,13 @@ export interface SegmentRecord {
  */
 export async function getSegmentRecord(
   sessionId: string,
-  segmentId: string
+  segmentId: string,
+  options: { consistent?: boolean } = {}
 ): Promise<SegmentRecord | null> {
   const result = await docClient.send(
     new QueryCommand({
       TableName: TABLE_NAME,
+      ...(options.consistent ? { ConsistentRead: true } : {}),
       KeyConditionExpression: 'PK = :pk AND begins_with(SK, :prefix)',
       FilterExpression: 'segmentId = :segmentId',
       ExpressionAttributeValues: {
@@ -110,5 +124,151 @@ export async function getSegmentRecord(
     consensusStatus:
       (item['consensusStatus'] as 'UNDECIDED' | 'CONFIRMED' | 'CONFLICT') ?? 'UNDECIDED',
     deleted: item['deleted'] === true,
+    startTime: (item['startTime'] as number) ?? 0,
+    endTime: (item['endTime'] as number) ?? 0,
+    ...(item['speakerLabel'] ? { speakerLabel: item['speakerLabel'] as string } : {}),
+    ...(Array.isArray(item['splitInto'])
+      ? { splitInto: item['splitInto'] as [string, string] }
+      : {}),
+    ...(typeof item['splitFrom'] === 'string' ? { splitFrom: item['splitFrom'] as string } : {}),
   };
+}
+
+/** One half of a split segment. */
+export interface SplitHalf {
+  segmentId: string;
+  startTime: number;
+  endTime: number;
+  originalText: string;
+  speakerLabel?: string;
+}
+
+/**
+ * Replace a segment with two new segments in one transaction.
+ *
+ * The original segment is kept for history and marked like a consensus-confirmed
+ * deletion (deleted, CONFIRMED, sentinel text) plus `splitInto`, so every
+ * reader that already skips deleted segments ignores it. The write is
+ * conditional on the original still being a live, unconfirmed, unsplit segment.
+ *
+ * @returns true when split, false when the original changed concurrently.
+ */
+export async function splitSegmentRecord(params: {
+  sessionId: string;
+  original: SegmentRecord;
+  first: SplitHalf;
+  second: SplitHalf;
+}): Promise<boolean> {
+  const { sessionId, original, first, second } = params;
+  const now = new Date().toISOString();
+  const buildPut = (half: SplitHalf) => ({
+    Put: {
+      TableName: TABLE_NAME,
+      Item: {
+        PK: `SESSION#${sessionId}`,
+        SK: `SEGMENT#${formatStartTimeForSK(half.startTime)}#${half.segmentId}`,
+        entityType: 'Segment',
+        segmentId: half.segmentId,
+        sessionId,
+        startTime: half.startTime,
+        endTime: half.endTime,
+        originalText: half.originalText,
+        ...(half.speakerLabel ? { speakerLabel: half.speakerLabel } : {}),
+        consensusStatus: 'UNDECIDED',
+        splitFrom: original.segmentId,
+        createdAt: now,
+      },
+      ConditionExpression: 'attribute_not_exists(PK) AND attribute_not_exists(SK)',
+    },
+  });
+  try {
+    await docClient.send(
+      new TransactWriteCommand({
+        TransactItems: [
+          {
+            Update: {
+              TableName: TABLE_NAME,
+              Key: { PK: original.pk, SK: original.sk },
+              UpdateExpression:
+                'SET deleted = :true, consensusStatus = :confirmed, consensusText = :sentinel, splitInto = :splitInto, updatedAt = :now',
+              ConditionExpression:
+                'attribute_exists(PK) AND attribute_not_exists(splitInto) AND attribute_not_exists(deleted) AND consensusStatus <> :confirmed',
+              ExpressionAttributeValues: {
+                ':true': true,
+                ':confirmed': 'CONFIRMED',
+                ':sentinel': DELETED_SENTINEL,
+                ':splitInto': [first.segmentId, second.segmentId],
+                ':now': now,
+              },
+            },
+          },
+          buildPut(first),
+          buildPut(second),
+        ],
+      })
+    );
+    return true;
+  } catch (error: unknown) {
+    if (error instanceof Error && error.name === 'TransactionCanceledException') {
+      return false;
+    }
+    throw error;
+  }
+}
+
+/**
+ * Undo a split: bring the original segment back and remove the two halves, in
+ * one transaction.
+ *
+ * Conditional on the original still being split into exactly these halves and on
+ * each half being untouched (UNDECIDED, not deleted, not split again), so a half
+ * that was confirmed, deleted or split further in the meantime blocks the undo.
+ *
+ * @returns true when undone, false when a condition failed.
+ */
+export async function unsplitSegmentRecord(params: {
+  original: SegmentRecord;
+  firstHalf: SegmentRecord;
+  secondHalf: SegmentRecord;
+}): Promise<boolean> {
+  const { original, firstHalf, secondHalf } = params;
+  const buildDelete = (half: SegmentRecord) => ({
+    Delete: {
+      TableName: TABLE_NAME,
+      Key: { PK: half.pk, SK: half.sk },
+      ConditionExpression:
+        'consensusStatus = :undecided AND attribute_not_exists(deleted) AND attribute_not_exists(splitInto) AND splitFrom = :from',
+      ExpressionAttributeValues: { ':undecided': 'UNDECIDED', ':from': original.segmentId },
+    },
+  });
+  try {
+    await docClient.send(
+      new TransactWriteCommand({
+        TransactItems: [
+          {
+            Update: {
+              TableName: TABLE_NAME,
+              Key: { PK: original.pk, SK: original.sk },
+              UpdateExpression:
+                'SET consensusStatus = :undecided, updatedAt = :now REMOVE deleted, consensusText, splitInto',
+              ConditionExpression: 'splitInto = :halves',
+              ExpressionAttributeValues: {
+                ':undecided': 'UNDECIDED',
+                ':halves': [firstHalf.segmentId, secondHalf.segmentId],
+                ':now': new Date().toISOString(),
+              },
+            },
+          },
+          buildDelete(firstHalf),
+          buildDelete(secondHalf),
+        ],
+      })
+    );
+    return true;
+  } catch (error: unknown) {
+    if (error instanceof Error && error.name === 'TransactionCanceledException') {
+      return false;
+    }
+    throw error;
+  }
 }

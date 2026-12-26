@@ -34,6 +34,10 @@ export interface SegmentDeletionNestedStackProps extends cdk.NestedStackProps {
 export class SegmentDeletionNestedStack extends cdk.NestedStack {
   /** POST /sessions/{sessionId}/segments/{segmentId}/restore */
   public readonly postSegmentRestoreFn: LambdaFunction;
+  /** POST /sessions/{sessionId}/segments/{segmentId}/split */
+  public readonly postSegmentSplitFn: LambdaFunction;
+  /** POST /sessions/{sessionId}/segments/{segmentId}/unsplit */
+  public readonly postSegmentUnsplitFn: LambdaFunction;
   /** POST /sessions/{sessionId}/filler-detection */
   public readonly postFillerDetectionFn: LambdaFunction;
 
@@ -51,6 +55,26 @@ export class SegmentDeletionNestedStack extends cdk.NestedStack {
     });
     this.postSegmentRestoreFn.grantDynamoDbReadWrite(props.table.tableArn);
     this.postSegmentRestoreFn.grantKmsAccess(props.kmsKey.keyArn);
+
+    // Split a segment into two when several speakers are mixed in it (any reviewer with access).
+    this.postSegmentSplitFn = new LambdaFunction(this, 'PostSegmentSplitLambda', {
+      functionName: 'transcription-review-post-segment-split',
+      entry: handler('post-segment-split'),
+      description: 'POST /sessions/{sessionId}/segments/{segmentId}/split - Split a segment',
+      environment: props.commonEnv,
+    });
+    this.postSegmentSplitFn.grantDynamoDbReadWrite(props.table.tableArn);
+    this.postSegmentSplitFn.grantKmsAccess(props.kmsKey.keyArn);
+
+    // Undo a split (any reviewer with access, while neither half has been changed).
+    this.postSegmentUnsplitFn = new LambdaFunction(this, 'PostSegmentUnsplitLambda', {
+      functionName: 'transcription-review-post-segment-unsplit',
+      entry: handler('post-segment-unsplit'),
+      description: 'POST /sessions/{sessionId}/segments/{segmentId}/unsplit - Undo a segment split',
+      environment: props.commonEnv,
+    });
+    this.postSegmentUnsplitFn.grantDynamoDbReadWrite(props.table.tableArn);
+    this.postSegmentUnsplitFn.grantKmsAccess(props.kmsKey.keyArn);
 
     // Detect filler-only segments with Bedrock (any reviewer with access to the session).
     this.postFillerDetectionFn = new LambdaFunction(this, 'PostFillerDetectionLambda', {
@@ -87,6 +111,18 @@ export class SegmentDeletionNestedStack extends cdk.NestedStack {
         method: apigatewayv2.HttpMethod.POST,
         path: '/sessions/{sessionId}/segments/{segmentId}/restore',
         fn: this.postSegmentRestoreFn,
+      },
+      {
+        id: 'PostSegmentSplit',
+        method: apigatewayv2.HttpMethod.POST,
+        path: '/sessions/{sessionId}/segments/{segmentId}/split',
+        fn: this.postSegmentSplitFn,
+      },
+      {
+        id: 'PostSegmentUnsplit',
+        method: apigatewayv2.HttpMethod.POST,
+        path: '/sessions/{sessionId}/segments/{segmentId}/unsplit',
+        fn: this.postSegmentUnsplitFn,
       },
       {
         id: 'PostFillerDetection',

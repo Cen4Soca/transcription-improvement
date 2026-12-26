@@ -191,5 +191,15 @@
   "GLOSSARY_CSV_TOO_LARGE": "CSVファイルのサイズが上限を超えています。",
   "GLOSSARY_CSV_TOO_MANY_ROWS": "CSVの行数が上限を超えています。",
   "GLOSSARY_CSV_INVALID": "CSVの形式が正しくありません。ヘッダー行に term 列が必要です。",
-  "MODEL_TRAINING_DATA_INVALID": "学習データがカスタム言語モデルの要件を満たしていません。"
+  "MODEL_TRAINING_DATA_INVALID": "学習データがカスタム言語モデルの要件を満たしていません。",
+  "SEGMENT_SPLIT_BODY_INVALID": "分割位置の指定が正しくありません。",
+  "SEGMENT_SPLIT_POSITION_INVALID": "前半と後半のどちらにも文字が残る位置で分割してください。",
+  "SEGMENT_SPLIT_SPEAKER_REQUIRED": "後半の話者を指定してください。",
+  "SEGMENT_SPLIT_NOT_ALLOWED": "このセグメントは削除済み・分割済み・確定済みのため分割できません。",
+  "SEGMENT_SPLIT_HAS_CORRECTIONS": "このセグメントには既に修正があるため分割できません。",
+  "SEGMENT_SPLIT_FAILED": "セグメントの分割に失敗しました。",
+  "SEGMENT_ALREADY_SPLIT": "このセグメントは分割されたため操作できません。一覧を更新しました。",
+  "SEGMENT_NOT_SPLIT": "このセグメントは分割されたものではありません。",
+  "SEGMENT_UNSPLIT_NOT_ALLOWED": "分割後のセグメントに修正・確定・削除・再分割があるため、分割を取り消せません。",
+  "SEGMENT_UNSPLIT_FAILED": "分割の取り消しに失敗しました。"
 }

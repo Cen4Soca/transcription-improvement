@@ -142,6 +142,8 @@ export async function getTranscriptTextForSession(sessionId: string): Promise<st
   );
 
   const text = (result.Items ?? [])
+    // A segment replaced by a split would repeat the text of its two halves.
+    .filter((item) => !item['splitInto'])
     .map((item) => (item['originalText'] as string | undefined) ?? '')
     .filter((segment) => segment.trim() !== '')
     .join(' ');

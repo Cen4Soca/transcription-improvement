@@ -191,5 +191,15 @@
   "GLOSSARY_CSV_TOO_LARGE": "The CSV file exceeds the size limit.",
   "GLOSSARY_CSV_TOO_MANY_ROWS": "The CSV file exceeds the row limit.",
   "GLOSSARY_CSV_INVALID": "The CSV format is invalid. The header row needs a \"term\" column.",
-  "MODEL_TRAINING_DATA_INVALID": "The training data does not meet the custom language model requirements."
+  "MODEL_TRAINING_DATA_INVALID": "The training data does not meet the custom language model requirements.",
+  "SEGMENT_SPLIT_BODY_INVALID": "The split position is invalid.",
+  "SEGMENT_SPLIT_POSITION_INVALID": "Split at a position that leaves text in both parts.",
+  "SEGMENT_SPLIT_SPEAKER_REQUIRED": "Specify the speaker of the second part.",
+  "SEGMENT_SPLIT_NOT_ALLOWED": "This segment cannot be split because it is deleted, already split, or confirmed.",
+  "SEGMENT_SPLIT_HAS_CORRECTIONS": "This segment already has corrections and cannot be split.",
+  "SEGMENT_SPLIT_FAILED": "Failed to split the segment.",
+  "SEGMENT_ALREADY_SPLIT": "This segment was split and can no longer be edited. The list was refreshed.",
+  "SEGMENT_NOT_SPLIT": "This segment is not a part of a split.",
+  "SEGMENT_UNSPLIT_NOT_ALLOWED": "The split cannot be undone because a part of it has corrections, is confirmed, deleted or split again.",
+  "SEGMENT_UNSPLIT_FAILED": "Failed to undo the split."
 }

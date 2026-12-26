@@ -62,7 +62,8 @@
     "showDeletedAriaLabel": "Show deleted segments",
     "deleteSegmentError": "Failed to delete the segment.",
     "undoDeleteError": "Failed to undo the deletion.",
-    "restoreSegmentError": "Failed to restore the segment."
+    "restoreSegmentError": "Failed to restore the segment.",
+    "segmentsOutdated": "The segment list was refreshed because another reviewer changed it. Your unsaved edit was not applied, so please check it again."
   },
   "progress": {
     "ariaLabel": "Review progress",
@@ -217,7 +218,11 @@
     "undoDeleteAriaLabel": "Undo the deletion",
     "restore": "Restore",
     "restoreAriaLabel": "Restore the deleted segment",
-    "selectAriaLabel": "Select this segment"
+    "selectAriaLabel": "Select this segment",
+    "split": "Split",
+    "splitAriaLabel": "Split this segment by speaker",
+    "unsplit": "Undo split",
+    "unsplitAriaLabel": "Undo the split and restore the original segment"
   },
   "filler": {
     "detectButton": "Detect fillers",
@@ -325,5 +330,19 @@
     "mergeCancelAriaLabel": "Cancel merge",
     "mergeConfirmAriaLabel": "Merge (merge speaker labels and confirm)",
     "merge": "Merge"
+  },
+  "segmentSplit": {
+    "title": "Split segment",
+    "instruction": "Click the text to place the cursor where the second part starts.",
+    "textAriaLabel": "Text to split (click to choose the split position)",
+    "firstPart": "First part",
+    "secondPart": "Second part",
+    "timeFromPlayback": "The segment will be split at the playback position {{time}}.",
+    "timeEstimated": "The playback position is outside this segment, so the split time is estimated from the text position.",
+    "secondSpeaker": "Speaker of the second part",
+    "newSpeaker": "New speaker label…",
+    "newSpeakerAriaLabel": "New speaker label",
+    "cancel": "Cancel",
+    "submit": "Split"
   }
 }

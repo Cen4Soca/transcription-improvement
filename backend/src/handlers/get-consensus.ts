@@ -101,7 +101,8 @@ async function getSessionSegments(sessionId: string): Promise<ConsensusSegment[]
     })
   );
 
-  return (result.Items ?? []).map((item) => ({
+  // A segment replaced by a split is kept for history only; hide it.
+  return (result.Items ?? []).filter((item) => !item['splitInto']).map((item) => ({
     segmentId: item['segmentId'] as string,
     sessionId: item['sessionId'] as string,
     startTime: item['startTime'] as number,

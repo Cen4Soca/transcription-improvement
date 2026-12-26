@@ -207,7 +207,8 @@
       "GLOSSARY_CSV_IMPORTED": "用語集CSVの取り込み",
       "GLOSSARY_CSV_EXPORTED": "用語集CSVのエクスポート",
       "FILLER_DETECTION_EXECUTED": "フィラー検出の実行",
-      "AUDIT_LOG_DELETED": "監査ログ削除"
+      "AUDIT_LOG_DELETED": "監査ログ削除",
+      "SEGMENT_SPLIT": "セグメント分割・取り消し"
     },
     "role": {
       "REVIEWER": "レビュアー",

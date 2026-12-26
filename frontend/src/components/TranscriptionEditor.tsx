@@ -58,6 +58,15 @@ export interface TranscriptionEditorProps {
   onUndoDelete?: (segmentId: string) => void;
   /** 確定した削除を復元する（TeamLeader 以上のみ渡す） */
   onRestore?: (segmentId: string) => void;
+  /** セグメントを 2 つに分割する（成功で null、失敗で表示用メッセージ）。未指定なら分割ボタンを出さない */
+  onSplit?: (
+    segmentId: string,
+    params: { splitIndex: number; splitTime?: number; secondSpeakerLabel: string }
+  ) => Promise<string | null>;
+  /** 分割を取り消す（成功で null、失敗で表示用メッセージ）。未指定なら取り消しボタンを出さない */
+  onUnsplit?: (segmentId: string) => Promise<string | null>;
+  /** 現在の再生位置（秒）を返す。分割ダイアログが分割時刻に使う */
+  getPlaybackTime?: () => number | undefined;
   /** 一括操作のために選択されている segmentId 集合 */
   selectedSegmentIds?: Set<string>;
   /** 選択のトグル（指定時のみ各行にチェックボックスを表示）。extendRange は Shift+クリック */
@@ -110,6 +119,9 @@ export function TranscriptionEditor({
   onDelete,
   onUndoDelete,
   onRestore,
+  onSplit,
+  onUnsplit,
+  getPlaybackTime,
   selectedSegmentIds,
   onToggleSelect,
 }: TranscriptionEditorProps) {
@@ -214,6 +226,17 @@ export function TranscriptionEditor({
               onDelete={isConfirmed || isDeleted ? undefined : onDelete}
               onUndoDelete={onUndoDelete}
               onRestore={onRestore}
+              onSplit={
+                isConfirmed || isDeleted || isEditing || isCorrected || displayCorrection
+                  ? undefined
+                  : onSplit
+              }
+              onUnsplit={
+                isConfirmed || isDeleted || isEditing || isCorrected || displayCorrection
+                  ? undefined
+                  : onUnsplit
+              }
+              getPlaybackTime={getPlaybackTime}
               isSelected={selectedSegmentIds?.has(segment.segmentId) ?? false}
               onToggleSelect={isConfirmed || isDeleted ? undefined : onToggleSelect}
             />

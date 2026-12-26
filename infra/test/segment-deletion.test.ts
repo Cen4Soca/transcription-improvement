@@ -90,4 +90,24 @@ describe('SegmentDeletionNestedStack', () => {
       });
     });
   });
+  describe('split segment', () => {
+    it('creates the split route', () => {
+      template.hasResourceProperties('AWS::ApiGatewayV2::Route', {
+        RouteKey: 'POST /sessions/{sessionId}/segments/{segmentId}/split',
+      });
+    });
+    it('creates the unsplit route and Lambda function', () => {
+      template.hasResourceProperties('AWS::ApiGatewayV2::Route', {
+        RouteKey: 'POST /sessions/{sessionId}/segments/{segmentId}/unsplit',
+      });
+      template.hasResourceProperties('AWS::Lambda::Function', {
+        FunctionName: 'transcription-review-post-segment-unsplit',
+      });
+    });
+    it('creates the split Lambda function', () => {
+      template.hasResourceProperties('AWS::Lambda::Function', {
+        FunctionName: 'transcription-review-post-segment-split',
+      });
+    });
+  });
 });

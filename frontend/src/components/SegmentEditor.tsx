@@ -6,6 +6,7 @@ import { formatTimestamp } from '../utils/segments';
 import { highlightText } from '../utils/highlight-text';
 import { SpeakerLabelEditor } from './SpeakerLabelEditor';
 import { SuggestionButton } from './SuggestionPopup';
+import { SegmentSplitDialog } from './SegmentSplitDialog';
 
 export interface SegmentEditorProps {
   segment: Segment;
@@ -56,6 +57,21 @@ export interface SegmentEditorProps {
   onUndoDelete?: (segmentId: string) => void;
   /** 確定した削除を復元する（TeamLeader 以上） */
   onRestore?: (segmentId: string) => void;
+  /**
+   * セグメントを 2 つに分割する（複数話者の混在に気づいたとき）。
+   * 成功で null、失敗で表示用エラーメッセージを返す。未指定なら「分割」ボタンを表示しない。
+   */
+  onSplit?: (
+    segmentId: string,
+    params: { splitIndex: number; splitTime?: number; secondSpeakerLabel: string }
+  ) => Promise<string | null>;
+  /**
+   * 分割を取り消して元のセグメントに戻す（分割で作られたセグメントにだけ表示する）。
+   * 成功で null、失敗で表示用エラーメッセージを返す。
+   */
+  onUnsplit?: (segmentId: string) => Promise<string | null>;
+  /** 現在の再生位置（秒）を返す。分割ダイアログを開いた時点の値を分割時刻に使う */
+  getPlaybackTime?: () => number | undefined;
   /** 一括操作のために選択されているか */
   isSelected?: boolean;
   /**
@@ -105,12 +121,16 @@ export function SegmentEditor({
   onDelete,
   onUndoDelete,
   onRestore,
+  onSplit,
+  onUnsplit,
+  getPlaybackTime,
   isSelected = false,
   onToggleSelect,
 }: SegmentEditorProps) {
   const { t } = useTranslation('review');
   const [showEmptyConfirmDialog, setShowEmptyConfirmDialog] = useState(false);
   const [isEditingSpeaker, setIsEditingSpeaker] = useState(false);
+  const [splitDialog, setSplitDialog] = useState<{ playbackTime?: number } | null>(null);
   const isComposingRef = useRef(false);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
@@ -180,6 +200,29 @@ export function SegmentEditor({
     [segment.segmentId, onRestore]
   );
 
+  const handleSplitClick = useCallback(
+    (e: React.MouseEvent) => {
+      e.stopPropagation();
+      setSplitDialog({ playbackTime: getPlaybackTime?.() });
+    },
+    [getPlaybackTime]
+  );
+  const handleSplitSubmit = useCallback(
+    (params: { splitIndex: number; splitTime?: number; secondSpeakerLabel: string }) =>
+      onSplit ? onSplit(segment.segmentId, params) : Promise.resolve(null),
+    [segment.segmentId, onSplit]
+  );
+  const handleSplitClose = useCallback(() => setSplitDialog(null), []);
+  const [unsplitError, setUnsplitError] = useState<string | null>(null);
+  const handleUnsplitClick = useCallback(
+    async (e: React.MouseEvent) => {
+      e.stopPropagation();
+      setUnsplitError(null);
+      const error = await onUnsplit?.(segment.segmentId);
+      if (error) setUnsplitError(error);
+    },
+    [segment.segmentId, onUnsplit]
+  );
   // Requirement 8.1: 500ms ホバーで候補表示のためのホバーイベント
   const handleMouseEnter = useCallback(() => {
     if (!isEditing) {
@@ -506,6 +549,35 @@ export function SegmentEditor({
               onClick={handleSuggestionClick}
             />
           )}
+          {/* 複数話者が混在するセグメントを分割する */}
+          {onSplit && (
+            <button
+              type="button"
+              onClick={handleSplitClick}
+              aria-label={t('segmentEditor.splitAriaLabel')}
+              className="self-start text-xs font-medium text-indigo-700 bg-indigo-50 px-2 py-0.5 rounded hover:bg-indigo-100 focus:outline-none focus:ring-2 focus:ring-indigo-400 transition-colors"
+            >
+              {t('segmentEditor.split')}
+            </button>
+          )}
+          {/* 分割で作られたセグメントを元に戻す */}
+          {onUnsplit && segment.splitFrom && (
+            <span className="self-start flex items-center gap-2">
+              <button
+                type="button"
+                onClick={(e) => void handleUnsplitClick(e)}
+                aria-label={t('segmentEditor.unsplitAriaLabel')}
+                className="text-xs font-medium text-amber-700 bg-amber-50 px-2 py-0.5 rounded hover:bg-amber-100 focus:outline-none focus:ring-2 focus:ring-amber-400 transition-colors"
+              >
+                {t('segmentEditor.unsplit')}
+              </button>
+              {unsplitError && (
+                <span role="alert" className="text-xs text-red-700">
+                  {unsplitError}
+                </span>
+              )}
+            </span>
+          )}
           {/* フィラーなど不要なセグメントを削除する（Consensus の多数決で確定） */}
           {onDelete && (
             <button
@@ -520,6 +592,15 @@ export function SegmentEditor({
         </>
       )}
 
+      {splitDialog && onSplit && (
+        <SegmentSplitDialog
+          segment={segment}
+          availableSpeakerLabels={availableSpeakerLabels ?? []}
+          playbackTime={splitDialog.playbackTime}
+          onSubmit={handleSplitSubmit}
+          onClose={handleSplitClose}
+        />
+      )}
       {/* Requirement 2.7: 空文字列確定時の確認ダイアログ */}
       {showEmptyConfirmDialog && (
         <div

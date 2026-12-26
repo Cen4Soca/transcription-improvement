@@ -146,4 +146,11 @@ describe('restoreSegment', () => {
       errorCode: 'SEGMENT_NOT_DELETED',
     });
   });
+  it('refuses to restore a segment that was replaced by a split', async () => {
+    mockedGetSegment.mockResolvedValue({ ...deletedSegment, splitInto: ['a', 'b'] } as never);
+    await expect(restoreSegment(admin, 's1', 'seg-1')).rejects.toMatchObject({
+      errorCode: 'SEGMENT_ALREADY_SPLIT',
+    });
+    expect(mockedRestore).not.toHaveBeenCalled();
+  });
 });

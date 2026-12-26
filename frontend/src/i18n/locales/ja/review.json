@@ -62,7 +62,8 @@
     "showDeletedAriaLabel": "削除済みのセグメントを表示する",
     "deleteSegmentError": "セグメントを削除できませんでした。",
     "undoDeleteError": "削除を取り消せませんでした。",
-    "restoreSegmentError": "セグメントを復元できませんでした。"
+    "restoreSegmentError": "セグメントを復元できませんでした。",
+    "segmentsOutdated": "他の Reviewer による変更があったため、セグメント一覧を更新しました。編集中の内容は反映されていないので、もう一度確認してください。"
   },
   "progress": {
     "ariaLabel": "校閲進捗",
@@ -217,7 +218,11 @@
     "undoDeleteAriaLabel": "削除を取り消す",
     "restore": "復元",
     "restoreAriaLabel": "削除を復元",
-    "selectAriaLabel": "このセグメントを選択"
+    "selectAriaLabel": "このセグメントを選択",
+    "split": "分割",
+    "splitAriaLabel": "このセグメントを話者ごとに分割",
+    "unsplit": "分割を取り消す",
+    "unsplitAriaLabel": "分割を取り消して元のセグメントに戻す"
   },
   "filler": {
     "detectButton": "フィラーを検出",
@@ -325,5 +330,19 @@
     "mergeCancelAriaLabel": "統合をキャンセル",
     "mergeConfirmAriaLabel": "統合する（話者ラベルを統合して確定）",
     "merge": "統合する"
+  },
+  "segmentSplit": {
+    "title": "セグメントを分割",
+    "instruction": "本文をクリックして、後半が始まる位置にカーソルを置いてください。",
+    "textAriaLabel": "分割するテキスト（クリックで分割位置を指定）",
+    "firstPart": "前半",
+    "secondPart": "後半",
+    "timeFromPlayback": "再生位置 {{time}} で分割します。",
+    "timeEstimated": "再生位置がこのセグメントの範囲外のため、文字位置から分割時刻を推定します。",
+    "secondSpeaker": "後半の話者",
+    "newSpeaker": "新しい話者ラベル…",
+    "newSpeakerAriaLabel": "新しい話者ラベル",
+    "cancel": "キャンセル",
+    "submit": "分割する"
   }
 }
