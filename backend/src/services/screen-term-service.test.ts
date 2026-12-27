@@ -184,9 +184,16 @@ describe('listScreenTermsForSession', () => {
       state.sources = [source('Snowflake', 1, 1, 5)];
       expect(await generalOf()).toEqual({ Snowflake: true });
     });
-    it('誤認識の疑い（優先度 高）の用語は、点数が高くても一般的としない', async () => {
-      state.sources = [source('売上予測', 3, 1, 5)]; // 3 intervals -> HIGH
-      expect(await generalOf()).toEqual({ 売上予測: false });
+    it('文字起こしに似た別表記がある用語（誤認識の疑い）は、点数が高くても一般的としない', async () => {
+      state.segments = [{ segmentId: 's1', startTime: 0, originalText: 'スノーフレイクとスノーフレクの話' }];
+      state.sources = [source('スノーフレーク', 1, 1, 5)];
+      const view = await listScreenTermsForSession(leader, 'sess');
+      expect(view.terms[0]).toMatchObject({ priority: 'HIGH', isGeneral: false });
+    });
+    it('複数のスライドに出るだけで優先度が高い用語は、点数が基準以上なら一般的とする', async () => {
+      state.sources = [source('Snowflake', 3, 1, 5)]; // 3 intervals -> HIGH, no similar spelling
+      const view = await listScreenTermsForSession(leader, 'sess');
+      expect(view.terms[0]).toMatchObject({ priority: 'HIGH', isGeneral: true });
     });
     it('承認済み・却下済み、表記を編集した候補は、一般的としない', async () => {
       state.sources = [source('Snowflake', 1, 1, 5), source('QuickSight', 1, 1, 5), source('Redshift', 1, 1, 5)];

@@ -18,26 +18,26 @@ describe('parseFamiliarity', () => {
 
 describe('isGeneralTerm', () => {
   it('folds a normal-length term at or above the normal threshold', () => {
-    expect(isGeneralTerm({ text: 'Snowflake', familiarity: 3 }, 'LOW', thresholds)).toBe(true);
-    expect(isGeneralTerm({ text: 'Snowflake', familiarity: 2 }, 'LOW', thresholds)).toBe(false);
+    expect(isGeneralTerm({ text: 'Snowflake', familiarity: 3 }, thresholds)).toBe(true);
+    expect(isGeneralTerm({ text: 'Snowflake', familiarity: 2 }, thresholds)).toBe(false);
   });
   it('asks a higher score of a short term (5 characters or fewer)', () => {
-    expect(isGeneralTerm({ text: 'Slack', familiarity: 3 }, 'LOW', thresholds)).toBe(false);
-    expect(isGeneralTerm({ text: 'Slack', familiarity: 4 }, 'LOW', thresholds)).toBe(true);
-    expect(isGeneralTerm({ text: 'Slack5', familiarity: 3 }, 'LOW', thresholds)).toBe(true); // 6 characters
+    expect(isGeneralTerm({ text: 'Slack', familiarity: 3 }, thresholds)).toBe(false);
+    expect(isGeneralTerm({ text: 'Slack', familiarity: 4 }, thresholds)).toBe(true);
+    expect(isGeneralTerm({ text: 'Slack5', familiarity: 3 }, thresholds)).toBe(true); // 6 characters
   });
   it('counts characters, not UTF-16 units', () => {
-    expect(isGeneralTerm({ text: '多要素認証', familiarity: 3 }, 'LOW', thresholds)).toBe(false); // 5 characters
-    expect(isGeneralTerm({ text: '𠮷野家のシステム', familiarity: 3 }, 'LOW', thresholds)).toBe(true); // 8 characters
+    expect(isGeneralTerm({ text: '多要素認証', familiarity: 3 }, thresholds)).toBe(false); // 5 characters
+    expect(isGeneralTerm({ text: '𠮷野家のシステム', familiarity: 3 }, thresholds)).toBe(true); // 8 characters
   });
   it('never folds a term without a score', () => {
-    expect(isGeneralTerm({ text: 'Snowflake' }, 'LOW', thresholds)).toBe(false);
+    expect(isGeneralTerm({ text: 'Snowflake' }, thresholds)).toBe(false);
   });
-  it('never folds a likely misrecognition (HIGH priority), however well known', () => {
-    expect(isGeneralTerm({ text: 'Snowflake', familiarity: 5 }, 'HIGH', thresholds)).toBe(false);
-    expect(isGeneralTerm({ text: 'Snowflake', familiarity: 5 }, 'MEDIUM', thresholds)).toBe(true);
+  it('never folds a likely misrecognition (a similar spelling in the transcript), however well known', () => {
+    expect(isGeneralTerm({ text: 'Snowflake', familiarity: 5, similarSpelling: true }, thresholds)).toBe(false);
+    expect(isGeneralTerm({ text: 'Snowflake', familiarity: 5, similarSpelling: false }, thresholds)).toBe(true);
   });
   it('never folds a term the reviewer has edited', () => {
-    expect(isGeneralTerm({ text: 'Snowflake', familiarity: 5, edited: true }, 'LOW', thresholds)).toBe(false);
+    expect(isGeneralTerm({ text: 'Snowflake', familiarity: 5, edited: true }, thresholds)).toBe(false);
   });
 });

@@ -79,10 +79,16 @@ function maxFuzzyDistance(length: number): number {
 export function rankTerm(term: string, intervalCount: number, transcriptText: string): TermPriority {
   const normTerm = normalizeForMatch(term);
   const normText = normalizeForMatch(transcriptText);
-  return rankNormalizedTerm(normTerm, intervalCount, normText);
+  return rankNormalizedTerm(normTerm, intervalCount, normText).priority;
 }
 
-function rankNormalizedTerm(normTerm: string, intervalCount: number, normText: string): TermPriority {
+interface RankResult {
+  priority: TermPriority;
+  /** A similar but different spelling is in the transcript (a likely misrecognition). */
+  similarSpelling: boolean;
+}
+
+function rankNormalizedTerm(normTerm: string, intervalCount: number, normText: string): RankResult {
   const exact = normTerm.length > 0 && normText.includes(normTerm);
 
   let similar = false;
@@ -91,9 +97,10 @@ function rankNormalizedTerm(normTerm: string, intervalCount: number, normText: s
     similar = distance > 0 && distance <= maxFuzzyDistance(Array.from(normTerm).length);
   }
 
-  if ((similar && !exact) || intervalCount >= 2) return 'HIGH';
-  if (exact) return 'MEDIUM';
-  return 'LOW';
+  const similarSpelling = similar && !exact;
+  if (similarSpelling || intervalCount >= 2) return { priority: 'HIGH', similarSpelling };
+  if (exact) return { priority: 'MEDIUM', similarSpelling };
+  return { priority: 'LOW', similarSpelling };
 }
 
 export interface RankableTerm {
@@ -104,6 +111,11 @@ export interface RankableTerm {
 export interface RankedTerm<T extends RankableTerm> {
   item: T;
   priority: TermPriority;
+  /**
+   * True when HIGH comes from a similar but different spelling in the transcript (a likely
+   * misrecognition), as opposed to the term only appearing in several display intervals.
+   */
+  similarSpelling: boolean;
 }
 
 const PRIORITY_ORDER: Record<TermPriority, number> = { HIGH: 0, MEDIUM: 1, LOW: 2 };
@@ -120,7 +132,7 @@ export function rankTerms<T extends RankableTerm>(
   return terms
     .map((item) => ({
       item,
-      priority: rankNormalizedTerm(normalizeForMatch(item.term), item.intervalCount, normText),
+      ...rankNormalizedTerm(normalizeForMatch(item.term), item.intervalCount, normText),
     }))
     .sort(
       (a, b) =>

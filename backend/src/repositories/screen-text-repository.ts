@@ -80,6 +80,8 @@ function itemToTermSource(item: Record<string, unknown>): ScreenTermSource {
     term: item['term'] as string,
     intervals: (item['intervals'] as ScreenTermSource['intervals'] | undefined) ?? [],
     lineCount: (item['lineCount'] as number | undefined) ?? 0,
+    ...(typeof item['familiarity'] === 'number' ? { familiarity: item['familiarity'] } : {}),
+    ...(typeof item['familiarityReason'] === 'string' ? { familiarityReason: item['familiarityReason'] } : {}),
   };
 }
 

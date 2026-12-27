@@ -8,8 +8,6 @@
  *
  * Pure functions — no I/O.
  */
-import type { TermPriority } from './term-ranking.js';
-
 export interface GeneralTermThresholds {
   /** Score needed for a normal-length term. */
   minFamiliarity: number;
@@ -29,18 +27,18 @@ export function parseFamiliarity(value: unknown): number | undefined {
  * True when the candidate should be folded away as a general term.
  *
  * - No score -> false (nothing is hidden on a guess).
- * - HIGH priority -> false: a similar but different spelling in the transcript is a likely
- *   misrecognition, which is exactly what a glossary entry helps to fix.
+ * - A similar but different spelling in the transcript -> false: a likely misrecognition, which
+ *   is exactly what a glossary entry helps to fix. Appearing on many slides alone does not
+ *   count (well-known terms such as AWS are on many slides).
  * - A term the reviewer has already edited -> false (they have touched it).
  * - Short terms need the higher score (abbreviations can mean something else here).
  */
 export function isGeneralTerm(
-  term: { text: string; familiarity?: number; edited?: boolean },
-  priority: TermPriority,
+  term: { text: string; familiarity?: number; edited?: boolean; similarSpelling?: boolean },
   thresholds: GeneralTermThresholds
 ): boolean {
   if (term.familiarity === undefined || term.edited) return false;
-  if (priority === 'HIGH') return false;
+  if (term.similarSpelling) return false;
   const short = Array.from(term.text).length <= thresholds.shortMaxChars;
   const needed = short ? thresholds.shortMinFamiliarity : thresholds.minFamiliarity;
   return term.familiarity >= needed;

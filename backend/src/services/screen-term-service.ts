@@ -112,7 +112,7 @@ async function toEligibleTeamViews(teamIds: string[]): Promise<EligibleTeamView[
 
 function toView(
   term: ScreenTerm,
-  priority: TermPriority,
+  { priority, similarSpelling }: { priority: TermPriority; similarSpelling: boolean },
   eligibleTeamIds: ReadonlySet<string>,
   familiarity?: number
 ): ScreenTermView {
@@ -130,8 +130,12 @@ function toView(
     isGeneral:
       term.status === 'CANDIDATE' &&
       isGeneralTerm(
-        { text: term.term, familiarity, edited: term.editedTerm !== undefined && term.editedTerm !== term.term },
-        priority,
+        {
+          text: term.term,
+          familiarity,
+          edited: term.editedTerm !== undefined && term.editedTerm !== term.term,
+          similarSpelling,
+        },
         {
           minFamiliarity: config.generalTermMinFamiliarity,
           shortMinFamiliarity: config.generalShortTermMinFamiliarity,
@@ -239,7 +243,7 @@ export async function listScreenTermsForSession(
   );
   const views = ranked
     .map((entry) =>
-      toView(entry.item.screenTerm, entry.priority, eligibleSet, familiarity.get(entry.item.screenTerm.termKey))
+      toView(entry.item.screenTerm, entry, eligibleSet, familiarity.get(entry.item.screenTerm.termKey))
     )
     // rankTerms already orders by priority; keep that order within each status.
     .sort((a, b) => STATUS_ORDER[a.status] - STATUS_ORDER[b.status]);
@@ -304,7 +308,7 @@ export async function updateScreenTerm(
     await loadTranscriptText(sessionId)
   );
   return {
-    term: toView(updated, ranked.priority, eligibleSet, familiarity.get(updated.termKey)),
+    term: toView(updated, ranked, eligibleSet, familiarity.get(updated.termKey)),
     ...(glossaryTermCreated !== undefined ? { glossaryTermCreated } : {}),
   };
 }

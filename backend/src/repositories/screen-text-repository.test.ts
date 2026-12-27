@@ -116,6 +116,24 @@ describe('term sources', () => {
     expect(await listScreenTermSources('media-1', 'job-2')).toEqual([source]);
     expect(mockSend.mock.calls[0][0].input.ExpressionAttributeValues[':prefix']).toBe('TERMSRC#job-2#');
   });
+
+  it('round-trips the familiarity score and reason; omits them when absent', async () => {
+    const scored: ScreenTermSource = { ...source, familiarity: 4, familiarityReason: '広く知られた製品名' };
+    mockSend.mockResolvedValue({});
+    await putScreenTermSources([scored, { ...source, termKey: 'ffff0000ffff0000' }]);
+    const [withScore, withoutScore] = mockSend.mock.calls[0][0].input.RequestItems.TestTable.map(
+      (request: { PutRequest: { Item: Record<string, unknown> } }) => request.PutRequest.Item
+    );
+    expect(withScore).toMatchObject({ familiarity: 4, familiarityReason: '広く知られた製品名' });
+    expect(withoutScore).not.toHaveProperty('familiarity');
+
+    mockSend.mockReset();
+    mockSend.mockResolvedValue({ Items: [withScore, withoutScore] });
+    const [readScored, readPlain] = await listScreenTermSources('media-1', 'job-2');
+    expect(readScored).toEqual(scored);
+    expect(readPlain).not.toHaveProperty('familiarity');
+    expect(readPlain).not.toHaveProperty('familiarityReason');
+  });
 });
 
 describe('deleting generations', () => {

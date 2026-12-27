@@ -206,7 +206,7 @@ export function aggregateScreenLines(frames: OcrFrame[], durationSec: number, op
 一覧の取得時に、ScreenTermSource の既知度（セッションの ScreenTerm ではなく、公開済みの最新の抽出結果から引く）とチームの設定で `isGeneral` を計算する（保存しない）。実装は `utils/term-familiarity.ts` の純粋関数 `isGeneralTerm`。
 | 条件 | `isGeneral` |
 |---|---|
-| 既知度なし、または優先度が高、または表記を編集済み、または状態が未処理でない | false |
+| 既知度なし、または文字起こしに似た別表記がある（`rankTerms` の `similarSpelling`。複数の表示区間に出るだけの「高」は含まない）、または表記を編集済み、または状態が未処理でない | false |
 | 文字数（コードポイント）が `generalShortTermMaxChars`（既定5）以下で、既知度が `generalShortTermMinFamiliarity`（既定4）以上 | true |
 | それより長く、既知度が `generalTermMinFamiliarity`（既定3）以上 | true |
 設定は環境変数 `SCREEN_TERM_GENERAL_MIN_FAMILIARITY`、`SCREEN_TERM_GENERAL_SHORT_MIN_FAMILIARITY`、`SCREEN_TERM_GENERAL_SHORT_MAX_CHARS`（`screen-text-config.ts`）。画面は、`isGeneral` の候補を「一般的な用語（N 件）」の折りたたみに入れ、既知度を併記する。再抽出しない限り、既知度のない動画（この機能の前に抽出したもの）は折りたたまれない。
@@ -381,7 +381,7 @@ export function computeEligibleTeams(
 - `computeEligibleTeams`: 部分集合、Admin の扱い、空の積集合。
 - `glossary-csv`: 書き出し → 読み込みの往復、数式の先頭文字のエスケープ、重複の扱い。
 - `term-ranking`: 優先度の単調性。
-- `term-familiarity`: 既知度が高いほど折りたたまれやすい（単調性）。優先度が高い・編集済み・既知度なしは折りたたまれない。短い用語は、同じ既知度の長い用語より折りたたまれにくい。
+- `term-familiarity`: 既知度が高いほど折りたたまれやすい（単調性）。似た別表記がある・編集済み・既知度なしは折りたたまれない。短い用語は、同じ既知度の長い用語より折りたたまれにくい。
 
 ユニットテスト: 各サービス（認可、チーム分離、重複防止、後からの実行の検証順）、各ハンドラー（AWS SDK は `vi.mock()`）、`suggestion-service` の文脈の組み立て（画面内テキストと用語集の上限、失敗時の継続）、`deletion-service` の連動。フロントは、各コンポーネントとフックのテスト + `vitest-axe`。CDK は、新しい構成要素のスナップショットと主要なアサーション（ルール、ステートマシン、ライフサイクル、IAM）。
 
