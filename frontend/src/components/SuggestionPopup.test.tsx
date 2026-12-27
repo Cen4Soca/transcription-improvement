@@ -375,3 +375,42 @@ describe('SuggestionPopup - 参照した情報（evidence）', () => {
     expect(await axe(container)).toHaveNoViolations();
   });
 });
+
+describe('SuggestionPopup - 指示語の補完候補（demonstrative-resolution）', () => {
+  const referenceSuggestion = {
+    text: 'これ（売上予測モデル）を見てください',
+    source: 'screen-reference',
+    annotations: [{ surface: 'これ', term: '売上予測モデル' }],
+  };
+
+  it('補完候補に「画面上の語」を表示し、source の代わりに翻訳済みのラベルを出す', () => {
+    render(<SuggestionPopup {...createDefaultProps({ suggestions: [referenceSuggestion] })} />);
+
+    expect(screen.getByText(/これ（売上予測モデル）を見てください/)).toBeInTheDocument();
+    expect(screen.getByTestId('suggestion-annotation')).toHaveTextContent(
+      i18n.t('review:suggestion.screenTerm', { term: '売上予測モデル', surface: 'これ' })
+    );
+    expect(screen.getByText(i18n.t('review:suggestion.sources.screenReference'))).toBeInTheDocument();
+    expect(screen.queryByText('screen-reference')).not.toBeInTheDocument();
+  });
+
+  it('補完候補以外には「画面上の語」を表示しない', () => {
+    render(<SuggestionPopup {...createDefaultProps()} />);
+    expect(screen.queryByTestId('suggestion-annotation')).not.toBeInTheDocument();
+  });
+
+  it('補完候補をクリックすると、補完後のテキストで onSelect が呼ばれる', async () => {
+    vi.useRealTimers();
+    const onSelect = vi.fn();
+    render(<SuggestionPopup {...createDefaultProps({ suggestions: [referenceSuggestion], onSelect })} />);
+
+    await userEvent.click(screen.getByRole('option'));
+    expect(onSelect).toHaveBeenCalledWith('これ（売上予測モデル）を見てください');
+  });
+
+  it('補完候補を表示してもアクセシビリティ違反がない', async () => {
+    vi.useRealTimers();
+    const { container } = render(<SuggestionPopup {...createDefaultProps({ suggestions: [referenceSuggestion] })} />);
+    expect(await axe(container)).toHaveNoViolations();
+  });
+});

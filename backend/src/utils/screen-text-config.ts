@@ -56,6 +56,8 @@ export interface ScreenTextConfig {
   suggestionGlossaryMaxTerms: number;
   /** Seconds added before/after a segment when matching screen text. */
   suggestionContextPaddingSeconds: number;
+  /** Demonstrative resolutions below this model confidence (0..1) are dropped. */
+  referenceMinConfidence: number;
 }
 
 export const DEFAULT_SCREEN_TEXT_CONFIG: Readonly<ScreenTextConfig> = Object.freeze({
@@ -85,6 +87,7 @@ export const DEFAULT_SCREEN_TEXT_CONFIG: Readonly<ScreenTextConfig> = Object.fre
   suggestionScreenContextMaxChars: 1500,
   suggestionGlossaryMaxTerms: 50,
   suggestionContextPaddingSeconds: 5,
+  referenceMinConfidence: 0.7,
 });
 
 interface NumberRule {
@@ -148,5 +151,6 @@ export function getScreenTextConfig(
     suggestionScreenContextMaxChars: readNumber(env, 'SUGGESTION_SCREEN_CONTEXT_MAX_CHARS', d.suggestionScreenContextMaxChars, { min: 100, max: 20000, integer: true }),
     suggestionGlossaryMaxTerms: readNumber(env, 'SUGGESTION_GLOSSARY_MAX_TERMS', d.suggestionGlossaryMaxTerms, { min: 1, max: 500, integer: true }),
     suggestionContextPaddingSeconds: readNumber(env, 'SUGGESTION_CONTEXT_PADDING_SECONDS', d.suggestionContextPaddingSeconds, { min: 0, max: 120, integer: false }),
+    referenceMinConfidence: readNumber(env, 'SUGGESTION_REFERENCE_MIN_CONFIDENCE', d.referenceMinConfidence, { min: 0, max: 1, integer: false }),
   };
 }

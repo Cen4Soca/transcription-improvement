@@ -683,6 +683,14 @@ describe('LanguageModelService', () => {
       const result = generateTrainingData([]);
       expect(result).toBe('');
     });
+
+    test('removes demonstrative annotations from confirmed text, keeping other brackets', () => {
+      const result = generateTrainingData([
+        { text: 'これ（売上予測モデル）を共有します', confirmed: true },
+        { text: '売上（税込）を確認', confirmed: true },
+      ]);
+      expect(result).toBe('これを共有します\n売上（税込）を確認');
+    });
   });
 
   // --- API error handling tests (Req 20.9) ---

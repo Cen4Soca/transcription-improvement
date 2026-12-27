@@ -9,8 +9,24 @@
  * Pure functions — no I/O.
  */
 
+import { DEMONSTRATIVE_SURFACE_PATTERN } from './demonstrative-detection.js';
+
 /** Transcribe accepts at most 2 GB of training text. */
 export const MAX_TRAINING_DATA_BYTES = 2_000_000_000;
+
+/** A demonstrative immediately followed by a full-width bracketed note (the demonstrative-resolution form). */
+const REFERENCE_ANNOTATION = new RegExp(`(${DEMONSTRATIVE_SURFACE_PATTERN})（[^（）\\r\\n]{1,60}）`, 'g');
+
+/**
+ * Remove the annotations added by demonstrative resolution ("これ（売上予測モデル）" -> "これ").
+ *
+ * The confirmed text keeps the note for readers, but the custom language model is trained on
+ * what was actually said. Only a full-width bracket right after a demonstrative is removed;
+ * every other bracket is left alone. Idempotent.
+ */
+export function stripReferenceAnnotations(text: string): string {
+  return text.replace(REFERENCE_ANNOTATION, '$1');
+}
 
 /**
  * Turn one OCR line into a single clean training line.

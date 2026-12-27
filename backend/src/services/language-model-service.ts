@@ -44,7 +44,11 @@ import {
 } from '../repositories/language-model-repository.js';
 import type { LanguageModelMetadata } from '../types/index.js';
 import { recordAuditLog } from './audit-service.js';
-import { MAX_TRAINING_DATA_BYTES, uniqueTrainingLines } from '../utils/training-text.js';
+import {
+  MAX_TRAINING_DATA_BYTES,
+  stripReferenceAnnotations,
+  uniqueTrainingLines,
+} from '../utils/training-text.js';
 import { auditDetails, withResourceName } from '../utils/audit-metadata.js';
 
 // --- Constants ---
@@ -187,7 +191,11 @@ export function generateTrainingData(
   segments: ConfirmedSegment[],
   screenLines: readonly string[] = []
 ): string {
-  const confirmed = segments.filter((segment) => segment.confirmed).map((segment) => segment.text);
+  // Confirmed text may carry demonstrative annotations ("これ（売上予測モデル）") added for
+  // readers; the model must learn what was said, so they are removed here.
+  const confirmed = segments
+    .filter((segment) => segment.confirmed)
+    .map((segment) => stripReferenceAnnotations(segment.text));
   // Each distinct on-screen line once; only the lines themselves (no glossary terms).
   return [...confirmed, ...uniqueTrainingLines(screenLines)].join('\n');
 }

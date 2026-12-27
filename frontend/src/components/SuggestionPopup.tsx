@@ -1,9 +1,10 @@
 import { useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
+import type { SuggestionCandidate } from '../hooks/useSuggestionPopup';
 
 export interface SuggestionPopupProps {
   segmentId: string;
-  suggestions: Array<{ text: string; source: string }>;
+  suggestions: SuggestionCandidate[];
   isLoading: boolean;
   hasError: boolean;
   /** 候補の生成で参照した、画面内テキスト・用語集（あるときだけ根拠を表示する） */
@@ -174,9 +175,25 @@ export function SuggestionPopup({
               >
                 <span className="flex-1 min-w-0 text-sm text-gray-800 whitespace-normal break-words">
                   {suggestion.text}
+                  {/* 指示語を補完した候補: 何を何で補ったかを根拠として示す (demonstrative-resolution R6.1) */}
+                  {suggestion.source === 'screen-reference' &&
+                    suggestion.annotations?.map((annotation) => (
+                      <span
+                        key={`${annotation.surface}-${annotation.term}`}
+                        data-testid="suggestion-annotation"
+                        className="block mt-0.5 text-xs text-blue-700"
+                      >
+                        {t('suggestion.screenTerm', {
+                          term: annotation.term,
+                          surface: annotation.surface,
+                        })}
+                      </span>
+                    ))}
                 </span>
                 <span className="shrink-0 text-xs text-gray-400 whitespace-nowrap">
-                  {suggestion.source}
+                  {suggestion.source === 'screen-reference'
+                    ? t('suggestion.sources.screenReference')
+                    : suggestion.source}
                 </span>
               </li>
             ))}

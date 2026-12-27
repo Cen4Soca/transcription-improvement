@@ -170,6 +170,10 @@
     },
     "updateFailed": "Failed to update the session name. Please try again later."
   },
+  "demonstrative": {
+    "badge": "Reference word",
+    "badgeAriaLabel": "Segment with a reference word. Show suggestions that complete it from on-screen text"
+  },
   "suggestion": {
     "title": "Correction suggestions",
     "loadingAriaLabel": "Loading",
@@ -179,6 +183,10 @@
     "noCandidates": "No suggestions",
     "editDirectly": "Edit directly",
     "showButtonAriaLabel": "Show correction suggestions",
+    "screenTerm": "On-screen term: {{term}} (completes \"{{surface}}\")",
+    "sources": {
+      "screenReference": "Completed from screen"
+    },
     "evidence": {
       "both": "Using on-screen text and the glossary",
       "screenText": "Using on-screen text",

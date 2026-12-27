@@ -170,6 +170,10 @@
     },
     "updateFailed": "セッション名の更新に失敗しました。しばらくしてからもう一度お試しください。"
   },
+  "demonstrative": {
+    "badge": "指示語",
+    "badgeAriaLabel": "指示語を含むセグメント。画面上の語で補う候補を表示"
+  },
   "suggestion": {
     "title": "修正候補",
     "loadingAriaLabel": "読み込み中",
@@ -179,6 +183,10 @@
     "noCandidates": "候補がありません",
     "editDirectly": "直接編集する",
     "showButtonAriaLabel": "修正候補を表示",
+    "screenTerm": "画面上の語: {{term}}（「{{surface}}」の補完）",
+    "sources": {
+      "screenReference": "画面の語で補完"
+    },
     "evidence": {
       "both": "画面内テキストと用語集を参照しています",
       "screenText": "画面内テキストを参照しています",

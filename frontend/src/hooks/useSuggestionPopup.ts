@@ -1,8 +1,16 @@
 import { useState, useRef, useCallback } from 'react';
 
+/** 指示語（surface）を、画面上の語（term）で補った内容。 */
+export interface ReferenceAnnotation {
+  surface: string;
+  term: string;
+}
+
 export interface SuggestionCandidate {
   text: string;
   source: string;
+  /** source が 'screen-reference' のときだけ入る。 */
+  annotations?: ReferenceAnnotation[];
 }
 
 /** 候補の生成で、文字起こし以外に参照した情報。 */

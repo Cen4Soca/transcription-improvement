@@ -1283,6 +1283,7 @@ export function ReviewPage({
               onSegmentHoverEnd={
                 suggestionEnabled ? suggestionPopup.handleSegmentHoverEnd : undefined
               }
+              demonstrativeBadgeEnabled={suggestionEnabled && screenText.view?.status === 'COMPLETED'}
               suggestion={
                 suggestionEnabled
                   ? {

@@ -6,6 +6,7 @@ import { mergeSpeakerLabels } from '../utils/speaker-labels';
 import { getDeletedState } from '../utils/deleted-segments';
 import { SegmentEditor } from './SegmentEditor';
 import { SuggestionPopup } from './SuggestionPopup';
+import { findDemonstratives } from '../utils/demonstrative-detection';
 import type { SuggestionCandidate, SuggestionEvidence } from '../hooks/useSuggestionPopup';
 
 export interface TranscriptionEditorProps {
@@ -71,6 +72,11 @@ export interface TranscriptionEditorProps {
   selectedSegmentIds?: Set<string>;
   /** 選択のトグル（指定時のみ各行にチェックボックスを表示）。extendRange は Shift+クリック */
   onToggleSelect?: (segmentId: string, extendRange: boolean) => void;
+  /**
+   * 指示語を含むセグメントに目印（バッジ）を出す。
+   * 画面内テキストの抽出が完了していて、修正候補が使えるときだけ true にする。
+   */
+  demonstrativeBadgeEnabled?: boolean;
   /** 修正候補ポップアップの表示状態（対象セグメント直下に表示, Req 8.x） */
   suggestion?: {
     isVisible: boolean;
@@ -113,6 +119,7 @@ export function TranscriptionEditor({
   onSpeakerChange,
   onSegmentHoverStart,
   onSegmentHoverEnd,
+  demonstrativeBadgeEnabled = false,
   suggestion,
   masterSpeakerLabels,
   pendingDeletedSegmentIds,
@@ -218,6 +225,12 @@ export function TranscriptionEditor({
               onCancel={isConfirmed || isDeleted ? undefined : onCancelEdit}
               onClick={onSegmentClick}
               onSuggestionRequest={isConfirmed || isDeleted ? undefined : onSuggestionRequest}
+              hasDemonstrative={
+                demonstrativeBadgeEnabled &&
+                !isCorrected &&
+                !displayCorrection &&
+                findDemonstratives(segment.originalText).length > 0
+              }
               onRevert={isConfirmed || isDeleted ? undefined : onRevert}
               onSpeakerChange={isConfirmed || isDeleted ? undefined : onSpeakerChange}
               onHoverStart={isConfirmed || isDeleted ? undefined : onSegmentHoverStart}

@@ -26,6 +26,16 @@ import { resolveMediaFileIdForSession } from './screen-text-service.js';
 import { isAdmin, type AuthUser } from '../utils/auth-middleware.js';
 import { computeEligibleTeams } from '../utils/eligible-teams.js';
 import { getScreenTextConfig } from '../utils/screen-text-config.js';
+import { findDemonstratives, type DemonstrativeMatch } from '../utils/demonstrative-detection.js';
+import {
+  applyAnnotations,
+  buildReferencePrompt,
+  MAX_REFERENCE_TARGETS,
+  parseReferenceResponse,
+  validateResolutions,
+  type RawReferenceResolution,
+  type ReferenceMaterial,
+} from '../utils/reference-resolution.js';
 import {
   buildGlossarySection,
   buildScreenTextSection,
@@ -37,7 +47,13 @@ import type { GlossaryTerm, ScreenLine } from '../types/screen-text.js';
 /**
  * Suggestion source types indicating where a candidate originated.
  */
-export type SuggestionSource = 'history' | 'bedrock' | 'comprehend';
+export type SuggestionSource = 'history' | 'bedrock' | 'comprehend' | 'screen-reference';
+
+/** A demonstrative and the on-screen term it was resolved to (shown to the reviewer as the evidence). */
+export interface ReferenceAnnotation {
+  surface: string;
+  term: string;
+}
 
 /**
  * A single suggestion candidate with text and source information.
@@ -45,6 +61,8 @@ export type SuggestionSource = 'history' | 'bedrock' | 'comprehend';
 export interface SuggestionCandidate {
   text: string;
   source: SuggestionSource;
+  /** Only for `screen-reference` candidates: what was appended to which demonstrative. */
+  annotations?: ReferenceAnnotation[];
 }
 
 /**
@@ -67,6 +85,21 @@ export interface SuggestionEvidence {
 export interface SuggestionContext {
   context: string;
   evidence: SuggestionEvidence;
+  /** The screen text and glossary terms that went into `context` (grounding for demonstrative resolution). */
+  referenceMaterial: ReferenceMaterial;
+}
+
+/**
+ * Interface for the demonstrative-resolution provider (Bedrock).
+ * Returns the raw model answers; validation happens in the service.
+ * Mock-friendly for testing.
+ */
+export interface ReferenceResolutionProvider {
+  resolve(params: {
+    text: string;
+    context: string;
+    matches: readonly DemonstrativeMatch[];
+  }): Promise<RawReferenceResolution[]>;
 }
 
 /**
@@ -95,12 +128,14 @@ const MAX_SUGGESTIONS = 5;
  * @param historyCandidates - Candidates from past correction history
  * @param bedrockCandidates - Candidates from Bedrock (Claude)
  * @param comprehendCandidates - Candidates from Comprehend
+ * @param referenceCandidates - Demonstrative resolutions; ranked right after the history
  * @returns Merged and deduplicated candidates in priority order
  */
 export function mergeSuggestions(
   historyCandidates: SuggestionCandidate[],
   bedrockCandidates: SuggestionCandidate[],
-  comprehendCandidates: SuggestionCandidate[]
+  comprehendCandidates: SuggestionCandidate[],
+  referenceCandidates: SuggestionCandidate[] = []
 ): SuggestionCandidate[] {
   const seen = new Set<string>();
   const merged: SuggestionCandidate[] = [];
@@ -111,12 +146,14 @@ export function mergeSuggestions(
       if (normalizedText === '') continue;
       if (!seen.has(normalizedText)) {
         seen.add(normalizedText);
-        merged.push({ text: normalizedText, source: candidate.source });
+        // Spread keeps optional fields such as `annotations`.
+        merged.push({ ...candidate, text: normalizedText });
       }
     }
   };
 
   addCandidates(historyCandidates);
+  addCandidates(referenceCandidates);
   addCandidates(bedrockCandidates);
   addCandidates(comprehendCandidates);
 
@@ -501,6 +538,7 @@ export async function getSuggestionContext(
   const target = targetIndex >= 0 ? segments[targetIndex] : undefined;
   const config = getScreenTextConfig();
   let selectedScreenTexts: string[] = [];
+  let selectedGlossaryTerms: string[] = [];
 
   // --- On-screen text ---
   if (target) {
@@ -542,13 +580,18 @@ export async function getSuggestionContext(
       if (section !== '') {
         sections.push(section);
         evidence.glossary = true;
+        selectedGlossaryTerms = selected.map((glossaryTerm) => glossaryTerm.term);
       }
     }
   } catch (error: unknown) {
     console.error(`Glossary context failed for session ${sessionId} segment ${segmentId}:`, error);
   }
 
-  return { context: sections.join('\n\n'), evidence };
+  return {
+    context: sections.join('\n\n'),
+    evidence,
+    referenceMaterial: { screenTexts: selectedScreenTexts, glossaryTerms: selectedGlossaryTerms },
+  };
 }
 
 /**
@@ -629,6 +672,78 @@ export const defaultBedrockProvider: BedrockSuggestionProvider = {
 };
 
 /**
+ * Default demonstrative-resolution provider (Bedrock, same model and region as the
+ * correction suggestions). Returns the model's answers unvalidated.
+ */
+export const defaultReferenceProvider: ReferenceResolutionProvider = {
+  async resolve({ text, context, matches }): Promise<RawReferenceResolution[]> {
+    const response = await getBedrockClient().send(
+      new InvokeModelCommand({
+        modelId: BEDROCK_MODEL_ID,
+        contentType: 'application/json',
+        accept: 'application/json',
+        body: JSON.stringify({
+          anthropic_version: 'bedrock-2023-05-31',
+          max_tokens: 512,
+          ...inferenceControlParams(BEDROCK_MODEL_ID),
+          messages: [{ role: 'user', content: buildReferencePrompt({ text, context, matches }) }],
+        }),
+      })
+    );
+
+    const parsed = JSON.parse(new TextDecoder().decode(response.body)) as BedrockClaudeResponse;
+    const answer = (parsed.content ?? [])
+      .filter((block) => block.type === 'text' && typeof block.text === 'string')
+      .map((block) => block.text ?? '')
+      .join('\n');
+    return parseReferenceResponse(answer);
+  },
+};
+
+/**
+ * Build the demonstrative-resolution candidate for a segment (Requirements R1-R4).
+ *
+ * Returns [] — and never throws — when there is no on-screen text near the segment, no
+ * demonstrative in the text, nothing survives validation, or the model call fails. A failure
+ * is only logged: it must not affect the other suggestions.
+ */
+export async function getReferenceCandidates(
+  originalText: string,
+  context: string,
+  material: ReferenceMaterial,
+  evidence: SuggestionEvidence,
+  provider: ReferenceResolutionProvider
+): Promise<SuggestionCandidate[]> {
+  if (!evidence.screenText) return [];
+  const matches = findDemonstratives(originalText).slice(0, MAX_REFERENCE_TARGETS);
+  if (matches.length === 0) return [];
+
+  try {
+    const raw = await provider.resolve({ text: originalText, context, matches });
+    const resolutions = validateResolutions(
+      raw,
+      matches,
+      material,
+      getScreenTextConfig().referenceMinConfidence
+    );
+    if (resolutions.length === 0) return [];
+
+    const text = applyAnnotations(originalText, resolutions);
+    if (text === originalText) return [];
+    return [
+      {
+        text,
+        source: 'screen-reference',
+        annotations: resolutions.map(({ surface, term }) => ({ surface, term })),
+      },
+    ];
+  } catch (error: unknown) {
+    console.error(`Reference resolution failed (model ${BEDROCK_MODEL_ID}):`, error);
+    return [];
+  }
+}
+
+/**
  * Default Comprehend suggestion provider.
  * Uses Amazon Comprehend DetectKeyPhrases and DetectEntities to surface
  * key phrases and named entities from the segment. These act as
@@ -703,13 +818,14 @@ export async function generateSuggestions(
   originalText: string,
   user: AuthUser | undefined,
   bedrockProvider: BedrockSuggestionProvider = defaultBedrockProvider,
-  comprehendProvider: ComprehendSuggestionProvider = defaultComprehendProvider
+  comprehendProvider: ComprehendSuggestionProvider = defaultComprehendProvider,
+  referenceProvider: ReferenceResolutionProvider = defaultReferenceProvider
 ): Promise<SuggestionResult> {
   // Step 1: Get history candidates and the surrounding-segment context in
   // parallel. Both must resolve before we can call Bedrock, since Bedrock's
   // prompt includes the context. getSuggestionContext never throws (it falls
   // back to an empty string), so it does not affect hasExternalApiError.
-  const [historyCandidates, { context, evidence }] = await Promise.all([
+  const [historyCandidates, { context, evidence, referenceMaterial }] = await Promise.all([
     getCorrectionHistoryCandidates(segmentId),
     getSuggestionContext(sessionId, segmentId, user),
   ]);
@@ -719,9 +835,14 @@ export async function generateSuggestions(
   let comprehendCandidates: SuggestionCandidate[] = [];
   let hasExternalApiError = false;
 
-  const [bedrockResult, comprehendResult] = await Promise.allSettled([
-    bedrockProvider.getSuggestions(originalText, context || undefined),
-    comprehendProvider.getSuggestions(originalText),
+  // Demonstrative resolution runs alongside; it never rejects (failures are logged only)
+  // and does not touch hasExternalApiError.
+  const [[bedrockResult, comprehendResult], referenceCandidates] = await Promise.all([
+    Promise.allSettled([
+      bedrockProvider.getSuggestions(originalText, context || undefined),
+      comprehendProvider.getSuggestions(originalText),
+    ]),
+    getReferenceCandidates(originalText, context, referenceMaterial, evidence, referenceProvider),
   ]);
 
   if (bedrockResult.status === 'fulfilled') {
@@ -750,10 +871,22 @@ export async function generateSuggestions(
   }
 
   // Step 3: Merge with priority ordering and deduplicate
-  const merged = mergeSuggestions(historyCandidates, bedrockCandidates, comprehendCandidates);
+  const merged = mergeSuggestions(
+    historyCandidates,
+    bedrockCandidates,
+    comprehendCandidates,
+    referenceCandidates
+  );
 
-  // Step 4: Limit to max candidates
-  const suggestions = limitSuggestions(merged);
+  // Step 4: Limit to max candidates. A demonstrative resolution must not be pushed out by
+  // the cut-off, so the others are limited to the room it leaves (it ranks after the history).
+  const references = merged.filter((candidate) => candidate.source === 'screen-reference');
+  const others = limitSuggestions(
+    merged.filter((candidate) => candidate.source !== 'screen-reference'),
+    MAX_SUGGESTIONS - references.length
+  );
+  const historyCount = others.filter((candidate) => candidate.source === 'history').length;
+  const suggestions = [...others.slice(0, historyCount), ...references, ...others.slice(historyCount)];
 
   return { suggestions, hasExternalApiError, evidence };
 }

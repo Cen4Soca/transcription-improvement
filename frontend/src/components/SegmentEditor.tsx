@@ -6,6 +6,7 @@ import { formatTimestamp } from '../utils/segments';
 import { highlightText } from '../utils/highlight-text';
 import { SpeakerLabelEditor } from './SpeakerLabelEditor';
 import { SuggestionButton } from './SuggestionPopup';
+import { DemonstrativeBadge } from './DemonstrativeBadge';
 import { SegmentSplitDialog } from './SegmentSplitDialog';
 
 export interface SegmentEditorProps {
@@ -35,6 +36,8 @@ export interface SegmentEditorProps {
   onClick?: (segmentId: string) => void;
   /** 修正候補ボタンクリック（Req 8.2） */
   onSuggestionRequest?: (segmentId: string, originalText: string) => void;
+  /** 指示語を含み、画面上の語で補う候補が出せそうなセグメントに目印を出す（demonstrative-resolution R6.2） */
+  hasDemonstrative?: boolean;
   /**
    * 修正済みセグメントを修正前テキストに戻す（要件A）。
    * 未指定の場合は「修正前に戻す」ボタンを表示しない。
@@ -113,6 +116,7 @@ export function SegmentEditor({
   onCancel,
   onClick,
   onSuggestionRequest,
+  hasDemonstrative = false,
   onRevert,
   onSpeakerChange,
   onHoverStart,
@@ -541,6 +545,10 @@ export function SegmentEditor({
                 {highlightText(segment.originalText, searchQuery ?? '')}
               </span>
             </div>
+          )}
+          {/* 指示語を含むセグメントの目印。クリックで修正候補（補完を含む）を開く */}
+          {onSuggestionRequest && hasDemonstrative && (
+            <DemonstrativeBadge segmentId={segment.segmentId} onClick={handleSuggestionClick} />
           )}
           {/* Req 8.2: 修正候補表示用の専用ボタン */}
           {onSuggestionRequest && (
