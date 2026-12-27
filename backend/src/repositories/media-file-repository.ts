@@ -74,22 +74,30 @@ export async function getById(mediaFileId: string): Promise<MediaFile | null> {
  * For high-volume usage, consider adding a GSI on sessionId.
  */
 export async function getBySessionId(sessionId: string): Promise<MediaFile | null> {
-  const result = await docClient.send(
-    new ScanCommand({
-      TableName: TABLE_NAME,
-      FilterExpression: 'entityType = :entityType AND sessionId = :sessionId',
-      ExpressionAttributeValues: {
-        ':entityType': MEDIA_FILE_ENTITY_TYPE,
-        ':sessionId': sessionId,
-      },
-    })
-  );
+  // A Scan reads at most 1 MB per call and applies the filter afterwards, so the match can be
+  // on a later page once the table grows (screen-text lines made it grow quickly). Follow
+  // LastEvaluatedKey until the MediaFile is found or the table is exhausted.
+  let exclusiveStartKey: Record<string, unknown> | undefined;
+  do {
+    const result = await docClient.send(
+      new ScanCommand({
+        TableName: TABLE_NAME,
+        FilterExpression: 'entityType = :entityType AND sessionId = :sessionId',
+        ExpressionAttributeValues: {
+          ':entityType': MEDIA_FILE_ENTITY_TYPE,
+          ':sessionId': sessionId,
+        },
+        ...(exclusiveStartKey ? { ExclusiveStartKey: exclusiveStartKey } : {}),
+      })
+    );
 
-  if (!result.Items || result.Items.length === 0) {
-    return null;
-  }
+    if (result.Items && result.Items.length > 0) {
+      return mapItemToMediaFile(result.Items[0]);
+    }
+    exclusiveStartKey = result.LastEvaluatedKey as Record<string, unknown> | undefined;
+  } while (exclusiveStartKey);
 
-  return mapItemToMediaFile(result.Items[0]);
+  return null;
 }
 
 /**

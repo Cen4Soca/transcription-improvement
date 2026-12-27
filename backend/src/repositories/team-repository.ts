@@ -77,18 +77,26 @@ export async function getTeamById(teamId: string): Promise<TeamRecord | null> {
 export async function getAllTeams(): Promise<TeamRecord[]> {
   const { ScanCommand } = await import('@aws-sdk/lib-dynamodb');
 
-  const result = await docClient.send(
-    new ScanCommand({
-      TableName: TABLE_NAME,
-      FilterExpression: 'entityType = :entityType AND SK = :sk',
-      ExpressionAttributeValues: {
-        ':entityType': 'Team',
-        ':sk': 'METADATA',
-      },
-    })
-  );
+  // Read every page: a Scan returns at most 1 MB per call and filters afterwards.
+  const items: Record<string, unknown>[] = [];
+  let exclusiveStartKey: Record<string, unknown> | undefined;
+  do {
+    const result = await docClient.send(
+      new ScanCommand({
+        TableName: TABLE_NAME,
+        FilterExpression: 'entityType = :entityType AND SK = :sk',
+        ExpressionAttributeValues: {
+          ':entityType': 'Team',
+          ':sk': 'METADATA',
+        },
+        ...(exclusiveStartKey ? { ExclusiveStartKey: exclusiveStartKey } : {}),
+      })
+    );
+    items.push(...(result.Items ?? []));
+    exclusiveStartKey = result.LastEvaluatedKey as Record<string, unknown> | undefined;
+  } while (exclusiveStartKey);
 
-  return (result.Items ?? []).map(mapItemToTeamRecord);
+  return items.map(mapItemToTeamRecord);
 }
 
 /**

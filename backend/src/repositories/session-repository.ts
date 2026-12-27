@@ -151,18 +151,27 @@ export async function getAllSessions(): Promise<SessionRecord[]> {
  * Scans the table filtering by entityType=ReviewSession.
  */
 async function scanAllSessions(): Promise<SessionRecord[]> {
-  const result = await docClient.send(
-    new ScanCommand({
-      TableName: TABLE_NAME,
-      FilterExpression: 'entityType = :entityType AND SK = :sk',
-      ExpressionAttributeValues: {
-        ':entityType': 'ReviewSession',
-        ':sk': 'METADATA',
-      },
-    })
-  );
+  // A Scan reads at most 1 MB per call and filters afterwards, so every page must be read or
+  // the newest sessions are silently missing once the table is larger than 1 MB.
+  const items: Record<string, unknown>[] = [];
+  let exclusiveStartKey: Record<string, unknown> | undefined;
+  do {
+    const result = await docClient.send(
+      new ScanCommand({
+        TableName: TABLE_NAME,
+        FilterExpression: 'entityType = :entityType AND SK = :sk',
+        ExpressionAttributeValues: {
+          ':entityType': 'ReviewSession',
+          ':sk': 'METADATA',
+        },
+        ...(exclusiveStartKey ? { ExclusiveStartKey: exclusiveStartKey } : {}),
+      })
+    );
+    items.push(...(result.Items ?? []));
+    exclusiveStartKey = result.LastEvaluatedKey as Record<string, unknown> | undefined;
+  } while (exclusiveStartKey);
 
-  return (result.Items ?? []).map(mapItemToSessionRecord);
+  return items.map(mapItemToSessionRecord);
 }
 
 /**

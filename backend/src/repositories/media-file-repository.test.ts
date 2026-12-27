@@ -184,6 +184,45 @@ describe('media-file-repository', () => {
 
       expect(result).toBeNull();
     });
+
+    it('should follow LastEvaluatedKey and find a MediaFile on a later Scan page', async () => {
+      // A Scan returns at most 1 MB per page and filters afterwards, so the match can be on page 3.
+      mockSend
+        .mockResolvedValueOnce({ Items: [], LastEvaluatedKey: { PK: 'k1', SK: 'METADATA' } })
+        .mockResolvedValueOnce({ Items: [], LastEvaluatedKey: { PK: 'k2', SK: 'METADATA' } })
+        .mockResolvedValueOnce({
+          Items: [
+            {
+              mediaFileId: 'media-late',
+              filename: 'late.mp4',
+              s3Key: 'media/media-late/late.mp4',
+              contentType: 'video/mp4',
+              fileSize: 1,
+              uploadedBy: 'user-001',
+              status: 'COMPLETED',
+              sessionId: 'session-late',
+              createdAt: '2024-01-15T10:30:00.000Z',
+              updatedAt: '2024-01-15T10:30:00.000Z',
+            },
+          ],
+        });
+
+      const result = await getBySessionId('session-late');
+
+      expect(result?.mediaFileId).toBe('media-late');
+      expect(mockSend).toHaveBeenCalledTimes(3);
+      expect(mockSend.mock.calls[1][0].input.ExclusiveStartKey).toEqual({ PK: 'k1', SK: 'METADATA' });
+      expect(mockSend.mock.calls[2][0].input.ExclusiveStartKey).toEqual({ PK: 'k2', SK: 'METADATA' });
+    });
+
+    it('should return null after reading every page without a match', async () => {
+      mockSend
+        .mockResolvedValueOnce({ Items: [], LastEvaluatedKey: { PK: 'k1', SK: 'METADATA' } })
+        .mockResolvedValueOnce({ Items: [] });
+
+      expect(await getBySessionId('none')).toBeNull();
+      expect(mockSend).toHaveBeenCalledTimes(2);
+    });
   });
 
   describe('deleteById', () => {

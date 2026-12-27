@@ -4,6 +4,7 @@ import {
   getSegmentSpeakerLabels,
   setSessionMediaFileId,
   getSessionById,
+  getAllSessions,
 } from './session-repository.js';
 
 const mockSend = vi.fn();
@@ -163,5 +164,36 @@ describe('session-repository media link', () => {
     });
     const session = await getSessionById('session-001');
     expect(session?.mediaFileId).toBe('media-001');
+  });
+});
+
+describe('session-repository getAllSessions (scan fallback)', () => {
+  beforeEach(() => {
+    mockSend.mockReset();
+  });
+
+  const sessionItem = (id: string) => ({
+    sessionId: id,
+    name: id,
+    status: 'PENDING',
+    assignedReviewerCount: 0,
+    consensusThreshold: 67,
+    createdAt: 'c',
+    updatedAt: 'u',
+  });
+
+  it('reads every Scan page, so sessions beyond the first 1 MB are not lost', async () => {
+    mockSend
+      .mockResolvedValueOnce({ Items: [] }) // GSI1 ALL_SESSIONS is empty -> fall back to a Scan
+      .mockResolvedValueOnce({ Items: [sessionItem('old')], LastEvaluatedKey: { PK: 'k1', SK: 'METADATA' } })
+      .mockResolvedValueOnce({ Items: [], LastEvaluatedKey: { PK: 'k2', SK: 'METADATA' } })
+      .mockResolvedValueOnce({ Items: [sessionItem('new')] });
+
+    const sessions = await getAllSessions();
+
+    expect(sessions.map((s) => s.sessionId)).toEqual(['old', 'new']);
+    expect(mockSend).toHaveBeenCalledTimes(4);
+    expect(mockSend.mock.calls[2][0].input.ExclusiveStartKey).toEqual({ PK: 'k1', SK: 'METADATA' });
+    expect(mockSend.mock.calls[3][0].input.ExclusiveStartKey).toEqual({ PK: 'k2', SK: 'METADATA' });
   });
 });

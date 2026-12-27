@@ -8,6 +8,7 @@ vi.mock('../utils/dynamodb-client.js', () => ({
 
 import {
   createTeamAssignmentIfAbsent,
+  getAllTeams,
   getTeamAssignment,
   getTeamIdsForSession,
 } from './team-repository.js';
@@ -138,5 +139,24 @@ describe('ReviewAssignment helpers', () => {
     expect(
       await createReviewAssignmentIfAbsent({ userId: 'u1', sessionId: 's1', createdBy: 'a', source: 'SESSION_ASSIGNMENT' })
     ).toBe(false);
+  });
+});
+
+describe('getAllTeams', () => {
+  it('reads every Scan page', async () => {
+    const team = (id: string) => ({
+      teamId: id,
+      name: id,
+      createdAt: 'c',
+      updatedAt: 'u',
+    });
+    mockSend
+      .mockResolvedValueOnce({ Items: [team('a')], LastEvaluatedKey: { PK: 'k1', SK: 'METADATA' } })
+      .mockResolvedValueOnce({ Items: [team('b')] });
+
+    const teams = await getAllTeams();
+
+    expect(teams.map((t) => t.teamId)).toEqual(['a', 'b']);
+    expect(mockSend.mock.calls[1][0].input.ExclusiveStartKey).toEqual({ PK: 'k1', SK: 'METADATA' });
   });
 });
