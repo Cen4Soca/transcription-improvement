@@ -3,7 +3,6 @@ import type { Result, AppError } from '../types/api';
 import type { AuditLog, AuditOperationType, IPAllowlistEntry } from '../types/audit';
 import type { User, UserRole } from '../types/user';
 import type { Team, TeamMembership, TeamAssignment } from '../types/team';
-import type { ReviewSession } from '../types/session';
 
 /**
  * AdminApi - 管理画面用 API クライアント
@@ -84,9 +83,6 @@ export interface TeamAssignmentsResponse {
   data: TeamAssignment[];
 }
 
-export interface SessionsResponse {
-  data: ReviewSession[];
-}
 
 /**
  * RawTeamAssignment - バックエンド生レコード
@@ -166,7 +162,7 @@ export interface DeleteAuditLogsResponse {
 
 // --- Settings types ---
 
-export interface ConsensusSettings {
+interface ConsensusSettings {
   partialAggregationEnabled: boolean;
   updatedAt?: string;
   updatedBy?: string;
@@ -176,9 +172,9 @@ export interface ConsensusSettingsResponse {
   data: ConsensusSettings;
 }
 
-export type RankingDisplayScope = 'ALL_USERS' | 'TEAM_ONLY' | 'TOP_N';
+type RankingDisplayScope = 'ALL_USERS' | 'TEAM_ONLY' | 'TOP_N';
 
-export interface RankingSettings {
+interface RankingSettings {
   displayScope: RankingDisplayScope;
   topN?: number;
   updatedAt?: string;

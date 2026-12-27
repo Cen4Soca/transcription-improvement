@@ -13,7 +13,7 @@ import type {
   APIGatewayProxyEventV2WithJWTAuthorizer,
   APIGatewayProxyResultV2,
 } from 'aws-lambda';
-import { UpdateCommand, GetCommand } from '@aws-sdk/lib-dynamodb';
+import { UpdateCommand } from '@aws-sdk/lib-dynamodb';
 import { extractUser, requireRole } from '../utils/auth-middleware.js';
 import { successResponse, errorResponse } from '../utils/response-builder.js';
 import { validationError, internalError } from '../utils/error-handler.js';
@@ -134,29 +134,3 @@ async function updateConsensusSettings(
   }
 }
 
-/**
- * Get current consensus settings from DynamoDB.
- * Exported for use by other handlers that need to check settings.
- */
-export async function getConsensusSettings(): Promise<{
-  partialAggregationEnabled: boolean;
-}> {
-  const result = await docClient.send(
-    new GetCommand({
-      TableName: TABLE_NAME,
-      Key: {
-        PK: 'SETTINGS',
-        SK: 'CONSENSUS',
-      },
-    })
-  );
-
-  if (!result.Item) {
-    return { partialAggregationEnabled: false };
-  }
-
-  return {
-    partialAggregationEnabled:
-      (result.Item['partialAggregationEnabled'] as boolean) ?? false,
-  };
-}

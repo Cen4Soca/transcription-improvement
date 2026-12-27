@@ -23,7 +23,7 @@ export interface MonitoringSessionItem {
 }
 
 /** GET /sessions/{sessionId}/progress の Reviewer 別進捗 */
-export interface ReviewerProgress {
+interface ReviewerProgress {
   userId: string;
   displayName: string;
   correctedSegments: number;

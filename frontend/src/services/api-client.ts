@@ -14,7 +14,7 @@ import i18n from '../i18n';
  */
 
 /** 429 レートリミット超過時のエラー。retryAfterMs で待機時間を通知 */
-export interface RateLimitError extends AppError {
+interface RateLimitError extends AppError {
   code: 'RATE_LIMITED';
   retryAfterMs: number;
 }

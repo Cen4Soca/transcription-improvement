@@ -323,7 +323,7 @@ async function queryByDateRange(
  * Generate month partition keys between startDate and endDate.
  * If no dates provided, returns the last 12 months.
  */
-export function getMonthPartitions(
+function getMonthPartitions(
   startDate?: string,
   endDate?: string
 ): string[] {

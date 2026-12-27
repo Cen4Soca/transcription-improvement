@@ -178,7 +178,7 @@ export function limitSuggestions(
  * Query CorrectionHistory from DynamoDB for past corrections on the same segment.
  * Returns unique afterText values as history-based suggestion candidates.
  */
-export async function getCorrectionHistoryCandidates(
+async function getCorrectionHistoryCandidates(
   segmentId: string
 ): Promise<SuggestionCandidate[]> {
   const result = await docClient.send(
@@ -675,7 +675,7 @@ export const defaultBedrockProvider: BedrockSuggestionProvider = {
  * Default demonstrative-resolution provider (Bedrock, same model and region as the
  * correction suggestions). Returns the model's answers unvalidated.
  */
-export const defaultReferenceProvider: ReferenceResolutionProvider = {
+const defaultReferenceProvider: ReferenceResolutionProvider = {
   async resolve({ text, context, matches }): Promise<RawReferenceResolution[]> {
     const response = await getBedrockClient().send(
       new InvokeModelCommand({
@@ -707,7 +707,7 @@ export const defaultReferenceProvider: ReferenceResolutionProvider = {
  * demonstrative in the text, nothing survives validation, or the model call fails. A failure
  * is only logged: it must not affect the other suggestions.
  */
-export async function getReferenceCandidates(
+async function getReferenceCandidates(
   originalText: string,
   context: string,
   material: ReferenceMaterial,
@@ -749,7 +749,7 @@ export async function getReferenceCandidates(
  * key phrases and named entities from the segment. These act as
  * lower-priority correction candidates (e.g. proper nouns worth confirming).
  */
-export const defaultComprehendProvider: ComprehendSuggestionProvider = {
+const defaultComprehendProvider: ComprehendSuggestionProvider = {
   async getSuggestions(originalText: string): Promise<SuggestionCandidate[]> {
     const trimmed = originalText.trim();
     if (trimmed === '') {

@@ -4,9 +4,9 @@
  * 同じ形を、フロント側で別に定義する（共有パッケージは持たない構成のため）。
  */
 
-export type GlossarySource = 'SCREEN' | 'CSV' | 'MANUAL';
+type GlossarySource = 'SCREEN' | 'CSV' | 'MANUAL';
 
-export interface GlossaryTeam {
+interface GlossaryTeam {
   teamId: string;
   name: string;
 }
@@ -38,9 +38,9 @@ export interface GlossaryListData {
 }
 
 /** 登録、更新（読み・カテゴリ・メモが変わった）、変更なし、ファイル内の重複（最初の行のみ有効）、失敗。 */
-export type CsvRowStatus = 'CREATED' | 'UPDATED' | 'UNCHANGED' | 'DUPLICATE' | 'FAILED';
+type CsvRowStatus = 'CREATED' | 'UPDATED' | 'UNCHANGED' | 'DUPLICATE' | 'FAILED';
 
-export interface CsvRowResult {
+interface CsvRowResult {
   /** ファイル内の行番号（ヘッダーが1行目）。 */
   rowNumber: number;
   /** 行の用語（長い場合は100文字で切り詰め済み。空の行は空文字）。 */
@@ -67,10 +67,10 @@ export interface GlossaryExportResult {
 
 // --- 用語候補 ---
 
-export type ScreenTermStatus = 'CANDIDATE' | 'APPROVED' | 'REJECTED';
-export type ScreenTermPriority = 'HIGH' | 'MEDIUM' | 'LOW';
+type ScreenTermStatus = 'CANDIDATE' | 'APPROVED' | 'REJECTED';
+type ScreenTermPriority = 'HIGH' | 'MEDIUM' | 'LOW';
 
-export interface ScreenTermInterval {
+interface ScreenTermInterval {
   startSec: number;
   endSec: number;
 }
@@ -95,7 +95,7 @@ export interface ScreenTermListData {
   terms: ScreenTerm[];
 }
 
-export type ScreenTermAction = 'approve' | 'reject' | 'edit';
+type ScreenTermAction = 'approve' | 'reject' | 'edit';
 
 export interface ScreenTermActionInput {
   action: ScreenTermAction;

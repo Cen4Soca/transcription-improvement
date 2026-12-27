@@ -36,11 +36,6 @@ function getS3Client(): S3Client {
   return s3Client;
 }
 
-/** Allow overriding the S3 client for testing */
-export function setS3Client(client: S3Client): void {
-  s3Client = client;
-}
-
 /**
  * Resolve a MediaFile for a session when the direct MediaFile.sessionId link is
  * missing, by walking session -> transcriptionJob -> mediaFileId.

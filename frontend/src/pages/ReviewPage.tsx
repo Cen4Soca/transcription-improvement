@@ -46,10 +46,10 @@ import type { ReviewSessionStatus } from '../types/session';
 export type LayoutMode = 'horizontal' | 'vertical';
 
 /** 校閲画面が Correction を保存するためのコールバック引数 */
-export type SaveCorrection = (input: CreateCorrectionInput) => Promise<boolean>;
+type SaveCorrection = (input: CreateCorrectionInput) => Promise<boolean>;
 
 /** 修正候補を取得するためのコールバック */
-export type FetchSuggestions = (
+type FetchSuggestions = (
   segmentId: string,
   originalText: string
 ) => Promise<{

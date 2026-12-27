@@ -10,7 +10,7 @@ import type { RankingPeriod } from '../types/ranking';
  * Requirements: 12.1
  */
 
-export interface RankingEntry {
+interface RankingEntry {
   rank: number;
   userId: string;
   displayName: string;
@@ -19,7 +19,7 @@ export interface RankingEntry {
   score: number;
 }
 
-export interface PaginationInfo {
+interface PaginationInfo {
   currentPage: number;
   pageSize: number;
   totalItems: number;

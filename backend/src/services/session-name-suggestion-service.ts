@@ -81,7 +81,7 @@ function buildPrompt(transcriptText: string): string {
  * Calls Amazon Bedrock (Claude) via the InvokeModel API to generate a concise
  * Japanese session name from the transcription text.
  */
-export const defaultSessionNameProvider: SessionNameProvider = {
+const defaultSessionNameProvider: SessionNameProvider = {
   async suggestName(transcriptText: string): Promise<string> {
     const requestBody = {
       anthropic_version: 'bedrock-2023-05-31',
@@ -128,7 +128,7 @@ export const defaultSessionNameProvider: SessionNameProvider = {
  * @param sessionId - The session whose transcript text to retrieve
  * @returns The concatenated transcript text (possibly empty)
  */
-export async function getTranscriptTextForSession(sessionId: string): Promise<string> {
+async function getTranscriptTextForSession(sessionId: string): Promise<string> {
   const result = await docClient.send(
     new QueryCommand({
       TableName: TABLE_NAME,

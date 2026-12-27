@@ -1,5 +1,5 @@
 /** Default number of in-flight DynamoDB queries used by monitoring fan-out. */
-export const DEFAULT_CONCURRENCY = 10;
+const DEFAULT_CONCURRENCY = 10;
 
 /**
  * Map `items` through an async function while keeping at most `limit` calls in

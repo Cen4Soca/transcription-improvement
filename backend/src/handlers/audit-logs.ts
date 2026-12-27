@@ -1,7 +1,7 @@
 /**
  * Audit Log Handlers
  *
- * Lambda handlers for GET/DELETE /admin/audit-logs.
+ * Lambda handlers for GET /admin/audit-logs and POST /admin/audit-logs/delete.
  * All operations require ADMIN role.
  */
 
@@ -160,7 +160,7 @@ export async function listAuditLogsHandler(
 }
 
 /**
- * DELETE /admin/audit-logs
+ * POST /admin/audit-logs/delete
  *
  * Deletes audit log entries matching the given filter criteria.
  * Admin only.

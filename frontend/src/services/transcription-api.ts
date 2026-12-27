@@ -40,7 +40,7 @@ export interface TranscriptionJob {
 
 export type DownloadFormat = 'json' | 'srt';
 
-export interface TranscriptionDownloadSegment {
+interface TranscriptionDownloadSegment {
   startTime: number;
   endTime: number;
   text: string;

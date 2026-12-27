@@ -1,7 +1,7 @@
 /** Default number of days without review activity before a session is "stalled". */
 export const DEFAULT_STALLED_THRESHOLD_DAYS = 7;
-export const MIN_STALLED_THRESHOLD_DAYS = 1;
-export const MAX_STALLED_THRESHOLD_DAYS = 90;
+const MIN_STALLED_THRESHOLD_DAYS = 1;
+const MAX_STALLED_THRESHOLD_DAYS = 90;
 
 /**
  * Resolve the cdk.json context `stalledThresholdDays` into a validated integer.

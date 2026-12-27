@@ -501,7 +501,7 @@ export async function aggregate(input: AggregateInput): Promise<AggregateOutput>
 // ============================================================
 
 /** Maximum characters of screen text sent to the model per call. */
-export const TERM_CHUNK_CHARS = 12000;
+const TERM_CHUNK_CHARS = 12000;
 const MAX_TERMS_PER_CHUNK = 100;
 const MAX_INTERVALS_PER_TERM = 20;
 
@@ -558,7 +558,7 @@ export function chunkScreenText(texts: string[], maxChars: number = TERM_CHUNK_C
   return chunks;
 }
 
-export const defaultTermProvider: TermExtractionProvider = {
+const defaultTermProvider: TermExtractionProvider = {
   async extractTerms(screenText: string): Promise<string[]> {
     const response = await getBedrock().send(
       new InvokeModelCommand({

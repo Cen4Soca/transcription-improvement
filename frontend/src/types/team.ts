@@ -32,12 +32,3 @@ export interface TeamAssignment {
   assignedAt: string;
 }
 
-/**
- * ReviewAssignment - 特定のReviewSessionを特定のUserに割り当てる設定
- */
-export interface ReviewAssignment {
-  userId: string;
-  sessionId: string;
-  assignedBy: string;
-  assignedAt: string;
-}

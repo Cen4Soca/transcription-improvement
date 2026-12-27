@@ -50,7 +50,7 @@ export interface DeleteMediaParams {
  * Error code used when an ADMIN/TEAM_LEADER attempts to delete a media file
  * that is linked to an IN_PROGRESS session without confirming (force).
  */
-export const CONFIRMATION_REQUIRED_CODE = 'CONFIRMATION_REQUIRED';
+const CONFIRMATION_REQUIRED_CODE = 'CONFIRMATION_REQUIRED';
 
 export interface DeleteTranscriptionParams {
   sessionId: string;

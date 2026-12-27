@@ -1,0 +1,16 @@
+{
+  "$schema": "https://unpkg.com/knip@6/schema.json",
+  "entry": ["vitest.integration.config.ts"],
+  "ignoreBinaries": ["eslint"],
+  "ignore": [
+    "src/handlers/get-me.ts",
+    "src/handlers/get-media-files.ts",
+    "src/handlers/get-segments.ts",
+    "src/handlers/get-session-detail.ts",
+    "src/handlers/score-update.ts",
+    "src/handlers/screen-text-*.ts",
+    "src/handlers/admin-sync-user.ts",
+    "src/handlers/post-segment-split.ts",
+    "src/handlers/post-segment-unsplit.ts"
+  ]
+}

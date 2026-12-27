@@ -86,7 +86,7 @@ export interface ScreenTermActionResult {
 // --- Helpers ---
 
 /** Teams of the session the caller may use (session teams ∩ user teams; all for ADMIN). */
-export async function resolveEligibleTeamIds(user: AuthUser, sessionId: string): Promise<string[]> {
+async function resolveEligibleTeamIds(user: AuthUser, sessionId: string): Promise<string[]> {
   const admin = isAdmin(user);
   const [sessionTeamIds, userTeamIds] = await Promise.all([
     getTeamIdsForSession(sessionId),

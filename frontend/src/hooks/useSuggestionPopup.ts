@@ -1,7 +1,7 @@
 import { useState, useRef, useCallback } from 'react';
 
 /** 指示語（surface）を、画面上の語（term）で補った内容。 */
-export interface ReferenceAnnotation {
+interface ReferenceAnnotation {
   surface: string;
   term: string;
 }

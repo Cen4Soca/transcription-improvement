@@ -24,17 +24,3 @@ export interface Segment {
 
 export type ConsensusStatus = 'UNDECIDED' | 'CONFIRMED' | 'CONFLICT';
 
-/**
- * ConsensusResult - 合意結果
- * 複数ReviewerのCorrectionを集計し、ConsensusThresholdを超えた回答として確定したテキスト
- */
-export interface ConsensusResult {
-  sessionId: string;
-  segmentId: string;
-  consensusText: string;
-  confirmedAt: string;
-  confirmedBy: 'AUTO' | string;
-  totalReviewers: number;
-  agreementCount: number;
-  agreementRate: number;
-}

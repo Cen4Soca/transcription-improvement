@@ -24,7 +24,7 @@ import {
 /** Segments judged per Bedrock call. */
 export const FILLER_CHUNK_SIZE = 50;
 /** Neighbouring segments shown to the model as read-only context on each side. */
-export const FILLER_CONTEXT_SIZE = 3;
+const FILLER_CONTEXT_SIZE = 3;
 /** Bedrock calls in flight at once. */
 export const FILLER_CONCURRENCY = 5;
 /**
@@ -33,9 +33,9 @@ export const FILLER_CONCURRENCY = 5;
  */
 export const FILLER_SOFT_DEADLINE_MS = 24_000;
 /** A running Bedrock call is aborted after this long since the request began. */
-export const FILLER_HARD_DEADLINE_MS = 27_000;
+const FILLER_HARD_DEADLINE_MS = 27_000;
 /** Bump when the prompt changes so cached results made with the old prompt are not reused. */
-export const FILLER_PROMPT_VERSION = 'v1';
+const FILLER_PROMPT_VERSION = 'v1';
 
 /**
  * Bedrock model used for detection. Same model as the other Bedrock features;
@@ -215,7 +215,7 @@ interface BedrockClaudeResponse {
 }
 
 /** Default provider: Claude on Amazon Bedrock via InvokeModel. */
-export const defaultFillerProvider: FillerDetectionProvider = {
+const defaultFillerProvider: FillerDetectionProvider = {
   async detect(chunk: FillerChunk, signal: AbortSignal): Promise<number[]> {
     const requestBody = {
       anthropic_version: 'bedrock-2023-05-31',

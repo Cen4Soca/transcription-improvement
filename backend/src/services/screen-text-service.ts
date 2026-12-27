@@ -315,7 +315,7 @@ export async function resolveMediaFileIdForSession(
 }
 
 /** The ScreenLines readers see: the published generation of a media file. */
-export async function listPublishedScreenLines(media: MediaFile): Promise<ScreenLine[]> {
+async function listPublishedScreenLines(media: MediaFile): Promise<ScreenLine[]> {
   if (!media.screenTextActiveJobId) return [];
   return screenTextRepository.listScreenLines(media.mediaFileId, media.screenTextActiveJobId);
 }

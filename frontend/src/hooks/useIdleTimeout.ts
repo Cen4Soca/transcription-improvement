@@ -14,7 +14,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
  * When an env var is absent or not a positive number, the production default
  * is used.
  */
-export const IDLE_TIMEOUT_DEFAULTS = {
+const IDLE_TIMEOUT_DEFAULTS = {
   /** Idle timeout in milliseconds (30 minutes). */
   IDLE_MS: 30 * 60 * 1000,
   /** Warning window before timeout in milliseconds (5 minutes). */
@@ -44,7 +44,7 @@ function parsePositiveMs(value: unknown, fallback: number): number {
 /**
  * Resolve the default idle/warning thresholds, honoring Vite env overrides.
  */
-export function resolveIdleTimeoutDefaults(): { idleMs: number; warningMs: number } {
+function resolveIdleTimeoutDefaults(): { idleMs: number; warningMs: number } {
   const env = import.meta.env as Record<string, string | undefined>;
   return {
     idleMs: parsePositiveMs(env.VITE_IDLE_TIMEOUT_MS, IDLE_TIMEOUT_DEFAULTS.IDLE_MS),

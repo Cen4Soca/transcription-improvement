@@ -3,7 +3,7 @@ import type { AuditLog } from '../types/audit';
 /** Translation lookup injected by the caller. Returns `fallback` when the key is missing. */
 export type TranslateFn = (key: string, fallback: string) => string;
 
-export interface ResourceIdPart {
+interface ResourceIdPart {
   /** Translated label such as "Team" / "Session". null for a bare ID. */
   label: string | null;
   value: string;
@@ -19,7 +19,7 @@ export interface ResourceDisplay {
   ids: ResourceIdPart[];
 }
 
-export const FIXED_AUDIT_LOG_RESOURCE_ID = 'audit-logs';
+const FIXED_AUDIT_LOG_RESOURCE_ID = 'audit-logs';
 
 /** Returns the trimmed name when it is a non-blank string, otherwise undefined. */
 function normalizeName(metadata: unknown): string | undefined {

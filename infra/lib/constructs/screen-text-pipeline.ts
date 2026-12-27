@@ -45,8 +45,8 @@ const SETTING_ENV_VARS: ReadonlyArray<readonly [contextKey: string, envVar: stri
   ['suggestionContextPaddingSeconds', 'SUGGESTION_CONTEXT_PADDING_SECONDS'],
 ];
 
-export const DEFAULT_OCR_CONCURRENCY = 2;
-export const DEFAULT_PIPELINE_TIMEOUT_SECONDS = 3600;
+const DEFAULT_OCR_CONCURRENCY = 2;
+const DEFAULT_PIPELINE_TIMEOUT_SECONDS = 3600;
 
 /**
  * Fixed state machine name. Other stacks build the ARN from it (instead of referencing the

@@ -1,11 +1,3 @@
-/**
- * ApiResponse - API レスポンスラッパー型
- * 成功時のレスポンスを統一的に扱う
- */
-export interface ApiResponse<T> {
-  data: T;
-  pagination?: PaginationMeta;
-}
 
 /**
  * PaginatedResponse - ページネーション付きレスポンス型
@@ -23,27 +15,7 @@ export interface PaginatedResponse<T> {
   };
 }
 
-/**
- * PaginationMeta - ページネーション情報
- */
-export interface PaginationMeta {
-  totalCount: number;
-  pageSize: number;
-  currentPage: number;
-  totalPages: number;
-}
 
-/**
- * ApiError - API エラーレスポンス型
- */
-export interface ApiError {
-  error: {
-    code: string;
-    message: string;
-    details?: string;
-    errorCode?: string;
-  };
-}
 
 /**
  * Result - 成功/失敗を表す型

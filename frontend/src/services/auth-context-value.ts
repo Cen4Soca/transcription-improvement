@@ -1,4 +1,3 @@
-import { createContext } from 'react';
 import type { AuthUser } from '../types/auth';
 
 export interface AuthState {
@@ -13,4 +12,3 @@ export interface AuthState {
   refreshUser: () => Promise<void>;
 }
 
-export const AuthContext = createContext<AuthState | undefined>(undefined);

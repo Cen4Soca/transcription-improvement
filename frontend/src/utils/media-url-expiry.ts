@@ -3,9 +3,9 @@
  */
 
 /** Seconds before expiry at which prefetching a new URL starts. */
-export const PREFETCH_LEAD_SECONDS = 60;
+const PREFETCH_LEAD_SECONDS = 60;
 /** Remaining seconds at or below which a seek triggers a synchronous refresh. */
-export const SEEK_SAFETY_MARGIN_SECONDS = 10;
+const SEEK_SAFETY_MARGIN_SECONDS = 10;
 /** Retry interval (ms) after a failed prefetch. */
 export const PREFETCH_RETRY_INTERVAL_MS = 30_000;
 

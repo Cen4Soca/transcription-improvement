@@ -464,6 +464,31 @@ describe('CdnStack', () => {
     });
   });
 
+  describe('deprecated rateLimitPerFiveMinutes prop', () => {
+    it('does not affect the WAF rate limit when wafRegionalIpRateLimitPerFiveMinutes is unset', () => {
+      const app = new cdk.App();
+      // Cast so the test compiles both before and after the prop is removed from CdnStackProps.
+      const props = {
+        env: { account: '123456789012', region: 'ap-northeast-1' },
+        staticBucketName: 'transcription-review-data-123456789012',
+        staticBucketArn: 'arn:aws:s3:::transcription-review-data-123456789012',
+        mediaBucketName: 'transcription-review-media-123456789012',
+        mediaBucketArn: 'arn:aws:s3:::transcription-review-media-123456789012',
+        allowedIpCidrs: ['203.0.113.0/24'],
+        rateLimitPerFiveMinutes: 777,
+      } as unknown as ConstructorParameters<typeof CdnStack>[2];
+      const stack = new CdnStack(app, 'TestCdnStackDeprecatedRateLimit', props);
+      const template = Template.fromStack(stack);
+      template.hasResourceProperties('AWS::WAFv2::WebACL', {
+        Rules: Match.arrayWith([
+          Match.objectLike({
+            Name: 'RateLimitRule',
+            Statement: { RateBasedStatement: Match.objectLike({ Limit: 2000 }) },
+          }),
+        ]),
+      });
+    });
+  });
   describe('with existing distribution + basePath', () => {
     let template: Template;
 

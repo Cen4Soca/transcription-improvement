@@ -14,7 +14,7 @@ import type { AppError } from '../types/api';
  */
 
 /** セッション名の最大文字数（トリム後） */
-export const SESSION_NAME_MAX_LENGTH = 100;
+const SESSION_NAME_MAX_LENGTH = 100;
 
 /** セッション名のバリデーションルール文（ⓘ ツールチップで表示する）を返す。 */
 export function getSessionNameRuleText(): string {

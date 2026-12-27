@@ -9,7 +9,3 @@
  */
 export const DELETED_SENTINEL = '__DELETED__';
 
-/** True when the given consensus/answer text represents a segment deletion. */
-export function isDeletedText(text: string | undefined | null): boolean {
-  return text === DELETED_SENTINEL;
-}

@@ -617,10 +617,14 @@ describe('ApiStack - Transcription Workflow Resources', () => {
       });
     });
 
-    it('creates DELETE /admin/audit-logs route', () => {
-      template.hasResourceProperties('AWS::ApiGatewayV2::Route', {
-        RouteKey: 'DELETE /admin/audit-logs',
-      });
+
+    // Legacy route with no callers; removed in dead-code-cleanup.
+    it('does not create the legacy DELETE /admin/audit-logs route', () => {
+      template.resourcePropertiesCountIs(
+        'AWS::ApiGatewayV2::Route',
+        { RouteKey: 'DELETE /admin/audit-logs' },
+        0,
+      );
     });
   });
 

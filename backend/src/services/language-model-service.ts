@@ -178,7 +178,7 @@ export function checkRoleAccess(role: string): boolean {
  * Filter language models to only include COMPLETED status.
  * Pure function — no side effects.
  */
-export function filterCompletedModels(models: LanguageModelSummary[]): LanguageModelSummary[] {
+function filterCompletedModels(models: LanguageModelSummary[]): LanguageModelSummary[] {
   return models.filter((model) => model.modelStatus === 'COMPLETED');
 }
 
@@ -210,7 +210,7 @@ export function generateTrainingData(
  * surfaced via $metadata.httpStatusCode or a numeric statusCode.
  * Pure function — no side effects.
  */
-export function isQuotaExceededError(error: unknown): boolean {
+function isQuotaExceededError(error: unknown): boolean {
   if (!error || typeof error !== 'object') {
     return false;
   }
@@ -242,7 +242,7 @@ export function isQuotaExceededError(error: unknown): boolean {
  * re-invoked deletion is idempotent.
  * Pure function — no side effects.
  */
-export function isNotFoundError(error: unknown): boolean {
+function isNotFoundError(error: unknown): boolean {
   if (!error || typeof error !== 'object') {
     return false;
   }
@@ -300,7 +300,7 @@ async function withRetry<T>(fn: () => Promise<T>): Promise<T> {
  * Check if a model name already exists in the list of language models.
  * Returns true if duplicate found.
  */
-export async function checkModelNameDuplicate(modelName: string): Promise<boolean> {
+async function checkModelNameDuplicate(modelName: string): Promise<boolean> {
   const client = getTranscribeClient();
 
   const response = await client.send(new ListLanguageModelsCommand({}));

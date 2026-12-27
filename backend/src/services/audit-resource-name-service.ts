@@ -6,7 +6,6 @@
  * omits `resourceName` and continues the original operation.
  */
 
-import { getSessionById } from '../repositories/session-repository.js';
 import { getTeamById } from '../repositories/team-repository.js';
 import { getUserById } from '../repositories/user-repository.js';
 import { getModel } from '../repositories/language-model-repository.js';
@@ -48,14 +47,6 @@ export async function resolveResourceName(
     });
     return undefined;
   }
-}
-
-/** Session name, or undefined when the session does not exist. */
-export async function getSessionNameForAudit(
-  sessionId: string
-): Promise<string | undefined> {
-  const session = await getSessionById(sessionId);
-  return nonBlank(session?.name);
 }
 
 /** Team name, or undefined when the team does not exist. */

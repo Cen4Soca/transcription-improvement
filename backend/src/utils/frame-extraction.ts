@@ -41,7 +41,7 @@ export function candidateFileName(index: number): string {
 }
 
 /** Output pattern passed to ffmpeg; matches {@link candidateFileName}. */
-export const CANDIDATE_FILE_PATTERN = 'c_%05d.jpg';
+const CANDIDATE_FILE_PATTERN = 'c_%05d.jpg';
 
 /**
  * Build the ffmpeg argument array (not a shell string) for one-pass candidate

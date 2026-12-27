@@ -3,9 +3,9 @@ import type { MediaApi, UploadUrlResponse, MediaFile } from '../services/media-a
 import type { AppError } from '../types/api';
 import i18n from '../i18n';
 
-export type UploadPhase = 'idle' | 'validating' | 'requesting-url' | 'uploading' | 'completed' | 'error';
+type UploadPhase = 'idle' | 'validating' | 'requesting-url' | 'uploading' | 'completed' | 'error';
 
-export interface UploadState {
+interface UploadState {
   phase: UploadPhase;
   progress: number;
   mediaFileId: string | null;

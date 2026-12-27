@@ -22,8 +22,6 @@ export interface CdnStackProps extends cdk.StackProps {
   apiGatewayEndpoint?: string;
   /** List of allowed IP CIDR blocks */
   allowedIpCidrs: string[];
-  /** Rate limit per 5-minute window per IP (default: 2000) @deprecated use wafRegionalIpRateLimitPerFiveMinutes */
-  rateLimitPerFiveMinutes?: number;
   /** Auth-endpoint rate limit per 5-minute window per IP for the REGIONAL WafRateLimit construct (default: 25) */
   wafAuthRateLimitPerFiveMinutes?: number;
   /** General-endpoint rate limit per 5-minute window per IP for the REGIONAL WafRateLimit construct (default: 500) */
@@ -81,8 +79,7 @@ export class CdnStack extends cdk.Stack {
     // WAF v2 WebACL (Regional scope for ap-northeast-1 - for non-CloudFront resources)
     this.wafIpAllowlist = new WafIpAllowlist(this, 'WafIpAllowlist', {
       allowedIpCidrs: props.allowedIpCidrs,
-      rateLimitPerFiveMinutes:
-        props.wafRegionalIpRateLimitPerFiveMinutes ?? props.rateLimitPerFiveMinutes,
+      rateLimitPerFiveMinutes: props.wafRegionalIpRateLimitPerFiveMinutes,
       scope: 'REGIONAL',
     });
 

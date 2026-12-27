@@ -22,14 +22,6 @@ vi.mock('../hooks/useAuth', () => ({
   }),
 }));
 
-// Mock AuthContext for ReviewPage
-vi.mock('../services/auth-context', () => ({
-  AuthContext: {
-    Provider: ({ children }: { children: React.ReactNode }) => children,
-    Consumer: ({ children }: { children: (value: unknown) => React.ReactNode }) => children(null),
-  },
-}));
-
 const mockSessions: ReviewSession[] = [
   {
     sessionId: 'session-1',

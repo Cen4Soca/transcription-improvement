@@ -32,8 +32,8 @@ export interface ReferenceMaterial {
   glossaryTerms: readonly string[];
 }
 
-export const REFERENCE_TERM_MIN_CHARS = 2;
-export const REFERENCE_TERM_MAX_CHARS = 60;
+const REFERENCE_TERM_MIN_CHARS = 2;
+const REFERENCE_TERM_MAX_CHARS = 60;
 /** At most this many demonstratives are sent to the model for one segment. */
 export const MAX_REFERENCE_TARGETS = 5;
 

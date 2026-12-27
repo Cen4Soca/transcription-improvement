@@ -1,7 +1,7 @@
 import type { ScreenTextLine, ScreenTextStatus } from '../types/screen-text';
 
 /** 動画として扱う拡張子（バックエンドの video/* に対応）。 */
-export const VIDEO_EXTENSIONS = ['mp4', 'webm', 'mkv', 'avi', 'mov'] as const;
+const VIDEO_EXTENSIONS = ['mp4', 'webm', 'mkv', 'avi', 'mov'] as const;
 
 /** ファイル名が動画の拡張子か。 */
 export function isVideoFileName(filename: string): boolean {

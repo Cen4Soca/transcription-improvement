@@ -385,7 +385,7 @@ describe('GET /admin/audit-logs - listAuditLogsHandler', () => {
   });
 });
 
-describe('DELETE /admin/audit-logs - deleteAuditLogsHandler', () => {
+describe('POST /admin/audit-logs/delete - deleteAuditLogsHandler', () => {
   beforeEach(() => {
     vi.clearAllMocks();
   });

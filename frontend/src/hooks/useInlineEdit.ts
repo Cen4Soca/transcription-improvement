@@ -3,7 +3,7 @@ import { useCallback, useState } from 'react';
 /**
  * InlineEditEntry - 編集中のSegmentの状態
  */
-export interface InlineEditEntry {
+interface InlineEditEntry {
   segmentId: string;
   originalText: string;
   editText: string;

@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 /**
  * Session timeout configuration constants
  */
-export const SESSION_TIMEOUT_CONFIG = {
+const SESSION_TIMEOUT_CONFIG = {
   /** Idle timeout in milliseconds (30 minutes) */
   IDLE_TIMEOUT_MS: 30 * 60 * 1000,
   /** Warning threshold before idle timeout in milliseconds (5 minutes before) */

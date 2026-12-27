@@ -7,7 +7,7 @@ import { isDeletedText } from '../utils/deleted-sentinel';
 /**
  * Reviewer answer with aggregated count for a conflict segment.
  */
-export interface ReviewerAnswer {
+interface ReviewerAnswer {
   text: string;
   count: number;
   userIds: string[];

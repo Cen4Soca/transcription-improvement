@@ -180,7 +180,7 @@ export async function resolveScope(user: AuthUser): Promise<MonitoringScope> {
 }
 
 /** Whether a session is visible within the scope. */
-export function isSessionInScope(
+function isSessionInScope(
   scope: MonitoringScope,
   session: Pick<SessionRecord, 'assignedTeamId'>
 ): boolean {
@@ -208,7 +208,7 @@ async function resolveVisibleUserIds(
  * the session's createdAt when no one has corrected anything yet. Memoized per
  * request through `cache`.
  */
-export function getSessionLastActivityAt(
+function getSessionLastActivityAt(
   session: Pick<SessionRecord, 'sessionId' | 'createdAt'>,
   cache: ActivityCache
 ): Promise<string> {
@@ -275,7 +275,7 @@ export function applyBasicFilters(
 }
 
 /** A session with no assignee and no participants. */
-export function isUnassignedSession(
+function isUnassignedSession(
   session: Pick<SessionRecord, 'assignedUserId' | 'assignedReviewerCount'>
 ): boolean {
   return !session.assignedUserId && (session.assignedReviewerCount ?? 0) === 0;

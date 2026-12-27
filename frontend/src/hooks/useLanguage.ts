@@ -15,7 +15,7 @@ function resolveCurrentLanguage(raw: string): SupportedLanguage {
   return normalizeLanguage(raw) ?? DEFAULT_LANGUAGE;
 }
 
-export interface SetLanguageOptions {
+interface SetLanguageOptions {
   /**
    * 言語をユーザープロファイルへ永続化するコールバック。
    * ログイン時のみ呼び出し側から渡す（未ログイン時は undefined）。

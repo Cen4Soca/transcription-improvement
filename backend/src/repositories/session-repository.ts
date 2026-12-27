@@ -175,57 +175,6 @@ async function scanAllSessions(): Promise<SessionRecord[]> {
 }
 
 /**
- * Query sessions for a specific team with pagination support.
- * Uses GSI1 with GSI1PK=TEAM#{teamId} and GSI1SK begins_with SESSION#.
- * Results are sorted by createdAt descending (ScanIndexForward: false).
- */
-export async function getSessionsByTeamIdPaginated(
-  teamId: string,
-  options?: {
-    limit?: number;
-    exclusiveStartKey?: Record<string, unknown>;
-    status?: string;
-  }
-): Promise<PaginatedSessionResult> {
-  const limit = options?.limit ?? SESSION_PAGE_SIZE;
-
-  const queryParams: Record<string, unknown> = {
-    TableName: TABLE_NAME,
-    IndexName: 'GSI1',
-    KeyConditionExpression:
-      'GSI1PK = :gsi1pk AND begins_with(GSI1SK, :prefix)',
-    ExpressionAttributeValues: {
-      ':gsi1pk': `TEAM#${teamId}`,
-      ':prefix': 'SESSION#',
-    } as Record<string, unknown>,
-    ScanIndexForward: false,
-    Limit: limit,
-  };
-
-  if (options?.exclusiveStartKey) {
-    (queryParams as { ExclusiveStartKey?: Record<string, unknown> }).ExclusiveStartKey = options.exclusiveStartKey;
-  }
-
-  if (options?.status) {
-    (queryParams as { FilterExpression?: string }).FilterExpression = '#status = :statusVal';
-    (queryParams as { ExpressionAttributeNames?: Record<string, string> }).ExpressionAttributeNames = {
-      '#status': 'status',
-    };
-    ((queryParams as { ExpressionAttributeValues: Record<string, unknown> }).ExpressionAttributeValues)[':statusVal'] = options.status;
-  }
-
-  const result = await docClient.send(new QueryCommand(queryParams as ConstructorParameters<typeof QueryCommand>[0]));
-
-  const items = (result.Items ?? []).map(mapItemToSessionRecord);
-
-  return {
-    items,
-    lastEvaluatedKey: result.LastEvaluatedKey as Record<string, unknown> | undefined,
-    totalItems: items.length,
-  };
-}
-
-/**
  * Filter sessions by status.
  */
 export function filterByStatus(
@@ -395,35 +344,6 @@ export async function getSegmentSpeakerLabels(
   return labels;
 }
 
-/**
- * @deprecated Superseded by {@link getSessionsByParticipantUserId}, which lists
- * every session a reviewer participates in (not just an exclusive assignment).
- * Retained for backward compatibility with the single-assignee model.
- *
- * Query sessions assigned to a specific user via GSI2.
- * GSI2PK=USER#{userId}, GSI2SK begins_with SESSION#.
- * Sorted by assignment time descending.
- */
-export async function getSessionsByAssignedUserId(
-  userId: string
-): Promise<SessionRecord[]> {
-  const result = await docClient.send(
-    new QueryCommand({
-      TableName: TABLE_NAME,
-      IndexName: 'GSI2',
-      KeyConditionExpression:
-        'GSI2PK = :gsi2pk AND begins_with(GSI2SK, :prefix)',
-      ExpressionAttributeValues: {
-        ':gsi2pk': `USER#${userId}`,
-        ':prefix': 'SESSION#',
-      },
-      ScanIndexForward: false,
-    })
-  );
-
-  return (result.Items ?? []).map(mapItemToSessionRecord);
-}
-
 export interface UpdateAssignmentInput {
   /** userId to assign the session to. Pass null to clear the user assignment. */
   assignedUserId?: string | null;
@@ -500,46 +420,6 @@ export async function updateSessionAssignment(
 
   const result = await docClient.send(
     new UpdateCommand(commandInput as ConstructorParameters<typeof UpdateCommand>[0])
-  );
-
-  return mapItemToSessionRecord(result.Attributes as Record<string, unknown>);
-}
-
-/**
- * @deprecated Sessions are no longer exclusively claimed by a single reviewer.
- * Use {@link addParticipant} so multiple reviewers can join the same session
- * for consensus review. Retained only for backward compatibility.
- *
- * Atomically claim a session for a reviewer.
- * Succeeds only when the session has no assignedUserId yet (conditional write),
- * which guarantees that once one reviewer claims it, no other reviewer can.
- * Also indexes the assignment on GSI2 for per-user lookups.
- *
- * @throws ConditionalCheckFailedException when the session is already claimed.
- */
-export async function claimSession(
-  sessionId: string,
-  userId: string
-): Promise<SessionRecord> {
-  const now = new Date().toISOString();
-
-  const result = await docClient.send(
-    new UpdateCommand({
-      TableName: TABLE_NAME,
-      Key: { PK: `SESSION#${sessionId}`, SK: 'METADATA' },
-      UpdateExpression:
-        'SET assignedUserId = :userId, GSI2PK = :gsi2pk, GSI2SK = :gsi2sk, updatedAt = :updatedAt',
-      // Only succeed when the session exists and is not already claimed.
-      ConditionExpression:
-        'attribute_exists(PK) AND attribute_not_exists(assignedUserId)',
-      ExpressionAttributeValues: {
-        ':userId': userId,
-        ':gsi2pk': `USER#${userId}`,
-        ':gsi2sk': `SESSION#${now}#${sessionId}`,
-        ':updatedAt': now,
-      },
-      ReturnValues: 'ALL_NEW',
-    })
   );
 
   return mapItemToSessionRecord(result.Attributes as Record<string, unknown>);
@@ -668,26 +548,6 @@ export async function countParticipants(sessionId: string): Promise<number> {
   );
 
   return result.Count ?? 0;
-}
-
-/**
- * Check whether a user is a participant of a session.
- */
-export async function isParticipant(
-  sessionId: string,
-  userId: string
-): Promise<boolean> {
-  const result = await docClient.send(
-    new GetCommand({
-      TableName: TABLE_NAME,
-      Key: {
-        PK: `SESSION#${sessionId}`,
-        SK: `PARTICIPANT#${userId}`,
-      },
-    })
-  );
-
-  return result.Item != null;
 }
 
 /**
