@@ -39,8 +39,6 @@ vi.mock('../repositories/session-repository.js', async (importOriginal) => {
     SESSION_PAGE_SIZE: 50,
     getAllSessions: vi.fn(),
     getSessionsByIds: vi.fn(),
-    getAllSessionsPaginated: vi.fn(),
-    countAllSessions: vi.fn(),
     filterByStatus: vi.fn((sessions, status) =>
       sessions.filter((s: { status: string }) => s.status === status)
     ),
