@@ -138,6 +138,18 @@ export function SegmentSplitDialog({
           </div>
         </div>
 
+        {segment.originalSpeakerLabel !== undefined && (
+          <p
+            role="status"
+            className="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded px-2 py-1"
+          >
+            {t('segmentSplit.speakerRevertNotice', {
+              original: segment.originalSpeakerLabel || t('segmentSplit.noSpeaker'),
+              current: segment.speakerLabel || t('segmentSplit.noSpeaker'),
+            })}
+          </p>
+        )}
+
         <p className="text-xs text-gray-500">
           {usePlaybackTime
             ? t('segmentSplit.timeFromPlayback', { time: formatTimestamp(playbackTime as number) })

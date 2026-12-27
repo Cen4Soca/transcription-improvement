@@ -647,7 +647,7 @@ function ReviewPageWrapper({ getToken, userRole }: { getToken: () => Promise<str
         speaker = appliedSpeaker.get(s.segmentId)!;
       }
       if (speaker !== s.speakerLabel) {
-        next = { ...next, speakerLabel: speaker };
+        next = { ...next, speakerLabel: speaker, originalSpeakerLabel: s.speakerLabel ?? '' };
       }
       return next;
     });

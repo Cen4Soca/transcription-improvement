@@ -15,6 +15,11 @@ export interface Segment {
   deleted?: boolean;
   /** Set on a segment created by a split: the segmentId it was split from. */
   splitFrom?: string;
+  /**
+   * 画面側だけで付く値。個人の話者変更・一括リネームで表示中の話者が元と異なるとき、
+   * 共有データ上の元の話者（なければ空文字）を持つ。
+   */
+  originalSpeakerLabel?: string;
 }
 
 export type ConsensusStatus = 'UNDECIDED' | 'CONFIRMED' | 'CONFLICT';

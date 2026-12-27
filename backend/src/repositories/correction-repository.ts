@@ -202,21 +202,42 @@ export async function getCorrections(
 }
 
 /**
- * Check whether any reviewer has submitted a correction for a segment.
+ * Get every reviewer's corrections for a segment, oldest first.
  * Queries GSI1 with GSI1PK=SEGMENT#{segmentId}.
  */
-export async function hasCorrectionsForSegment(segmentId: string): Promise<boolean> {
-  const result = await docClient.send(
-    new QueryCommand({
-      TableName: TABLE_NAME,
-      IndexName: 'GSI1',
-      KeyConditionExpression: 'GSI1PK = :gsi1pk AND begins_with(GSI1SK, :prefix)',
-      ExpressionAttributeValues: {
-        ':gsi1pk': `SEGMENT#${segmentId}`,
-        ':prefix': 'CORRECTION#',
-      },
-      Limit: 1,
-    })
-  );
-  return (result.Items?.length ?? 0) > 0;
+export async function getCorrectionsForSegment(segmentId: string): Promise<CorrectionRecord[]> {
+  const records: CorrectionRecord[] = [];
+  let startKey: Record<string, unknown> | undefined;
+  do {
+    const result = await docClient.send(
+      new QueryCommand({
+        TableName: TABLE_NAME,
+        IndexName: 'GSI1',
+        KeyConditionExpression: 'GSI1PK = :gsi1pk AND begins_with(GSI1SK, :prefix)',
+        ExpressionAttributeValues: {
+          ':gsi1pk': `SEGMENT#${segmentId}`,
+          ':prefix': 'CORRECTION#',
+        },
+        ScanIndexForward: true,
+        ExclusiveStartKey: startKey,
+      })
+    );
+    for (const item of result.Items ?? []) {
+      records.push({
+        correctionId: item['correctionId'] as string,
+        sessionId: item['sessionId'] as string,
+        segmentId: item['segmentId'] as string,
+        userId: item['userId'] as string,
+        correctionType: item['correctionType'] as CorrectionRecord['correctionType'],
+        beforeText: item['beforeText'] as string,
+        afterText: item['afterText'] as string,
+        beforeSpeaker: item['beforeSpeaker'] as string | undefined,
+        afterSpeaker: item['afterSpeaker'] as string | undefined,
+        affectedSegmentCount: item['affectedSegmentCount'] as number | undefined,
+        createdAt: item['createdAt'] as string,
+      });
+    }
+    startKey = result.LastEvaluatedKey;
+  } while (startKey);
+  return records;
 }

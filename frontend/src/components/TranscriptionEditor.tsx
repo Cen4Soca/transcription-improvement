@@ -239,15 +239,13 @@ export function TranscriptionEditor({
               onDelete={isConfirmed || isDeleted ? undefined : onDelete}
               onUndoDelete={onUndoDelete}
               onRestore={onRestore}
+              // 分割・取り消しを止めるのは本文が実際に変わった修正だけ。修正せずに確定した・修正前に戻した
+              // セグメントは対象にできる（サーバーも同じ基準で判定する）。
               onSplit={
-                isConfirmed || isDeleted || isEditing || isCorrected || displayCorrection
-                  ? undefined
-                  : onSplit
+                isConfirmed || isDeleted || isEditing || displayCorrection ? undefined : onSplit
               }
               onUnsplit={
-                isConfirmed || isDeleted || isEditing || isCorrected || displayCorrection
-                  ? undefined
-                  : onUnsplit
+                isConfirmed || isDeleted || isEditing || displayCorrection ? undefined : onUnsplit
               }
               getPlaybackTime={getPlaybackTime}
               isSelected={selectedSegmentIds?.has(segment.segmentId) ?? false}

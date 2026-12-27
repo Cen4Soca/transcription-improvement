@@ -9,7 +9,8 @@ import {
   unsplitSegmentRecord,
   type SegmentRecord,
 } from '../repositories/segment-repository.js';
-import { hasCorrectionsForSegment } from '../repositories/correction-repository.js';
+import { getCorrectionsForSegment } from '../repositories/correction-repository.js';
+import { hasContentCorrections } from '../utils/split-corrections.js';
 import { checkSessionAccess } from './access-control-service.js';
 
 /** Maximum length of a speaker label. */
@@ -37,6 +38,12 @@ export interface SplitSegmentResult {
   }>;
 }
 
+/** True when the segment carries reviewer work (see hasContentCorrections). */
+async function hasBlockingCorrections(segment: SegmentRecord): Promise<boolean> {
+  const corrections = await getCorrectionsForSegment(segment.segmentId);
+  return hasContentCorrections(corrections, segment.originalText);
+}
+
 /** Round to whole milliseconds, matching the sort-key precision. */
 function roundMs(value: number): number {
   return Math.round(value * 1000) / 1000;
@@ -50,7 +57,8 @@ function roundMs(value: number): number {
  * - Any reviewer with access to the session may split (TEAM_LEADER and ADMIN included).
  * - COMPLETED sessions are read-only.
  * - A segment can be split only while no consensus is confirmed for it and no
- *   reviewer has submitted a correction for it. A split replaces the segment
+ *   reviewer has submitted a correction that changes it (a text change or a deletion
+ *   vote). Confirming it unchanged, reverting it or changing its speaker does not count. A split replaces the segment
  *   for everyone in the session, so corrections already made must not be lost.
  * - The first half keeps the original speaker; the second half takes
  *   `secondSpeakerLabel`.
@@ -114,7 +122,7 @@ export async function splitSegment(
     );
   }
 
-  if (await hasCorrectionsForSegment(segmentId)) {
+  if (await hasBlockingCorrections(segment)) {
     throw validationError(
       'This segment already has corrections and cannot be split.',
       undefined,
@@ -164,7 +172,7 @@ export async function splitSegment(
   // A correction can reach the segment between the check above and the split (the
   // correction index is eventually consistent). Re-check now that the split is
   // committed and roll it back rather than leave the correction on a hidden segment.
-  if (await hasCorrectionsForSegment(segmentId)) {
+  if (await hasBlockingCorrections(segment)) {
     const halves = await Promise.all(
       [firstId, secondId].map((id) => getSegmentRecord(sessionId, id, { consistent: true }))
     );
@@ -262,9 +270,7 @@ export async function unsplitSegment(
       throw notAllowed();
     }
   }
-  const corrected = await Promise.all(
-    [firstHalf, secondHalf].map((part) => hasCorrectionsForSegment(part.segmentId))
-  );
+  const corrected = await Promise.all([firstHalf, secondHalf].map(hasBlockingCorrections));
   if (corrected.some(Boolean)) {
     throw notAllowed();
   }

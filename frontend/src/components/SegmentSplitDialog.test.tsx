@@ -91,4 +91,14 @@ describe('SegmentSplitDialog', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('分割できません');
     expect(onClose).not.toHaveBeenCalled();
   });
+
+  it('warns that the first part returns to the original speaker when the shown speaker was changed', () => {
+    setup({ segment: { ...segment, speakerLabel: 'Alice', originalSpeakerLabel: 'spk_0' } });
+    expect(screen.getByText(/前半の話者は元の話者（spk_0）になります/)).toHaveTextContent('Alice');
+  });
+
+  it('shows no speaker warning when the shown speaker is the original one', () => {
+    setup();
+    expect(screen.queryByText(/前半の話者は元の話者/)).not.toBeInTheDocument();
+  });
 });

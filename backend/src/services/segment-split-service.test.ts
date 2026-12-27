@@ -8,7 +8,7 @@ vi.mock('../repositories/segment-repository.js', () => ({
   unsplitSegmentRecord: vi.fn(),
 }));
 vi.mock('../repositories/correction-repository.js', () => ({
-  hasCorrectionsForSegment: vi.fn(),
+  getCorrectionsForSegment: vi.fn(),
 }));
 vi.mock('./access-control-service.js', () => ({ checkSessionAccess: vi.fn() }));
 
@@ -19,8 +19,14 @@ import {
   splitSegmentRecord,
   unsplitSegmentRecord,
 } from '../repositories/segment-repository.js';
-import { hasCorrectionsForSegment } from '../repositories/correction-repository.js';
+import { getCorrectionsForSegment } from '../repositories/correction-repository.js';
 import { checkSessionAccess } from './access-control-service.js';
+
+/** A correction that changes the text, and one that leaves it as it is. */
+const changing = [{ userId: 'u2', correctionType: 'TEXT', afterText: 'changed', createdAt: '2025-01-01T00:00:00Z' }];
+const unchanged = (text: string) => [
+  { userId: 'u2', correctionType: 'TEXT', afterText: text, createdAt: '2025-01-01T00:00:00Z' },
+];
 
 const reviewer: AuthUser = {
   userId: 'u1',
@@ -45,7 +51,7 @@ describe('splitSegment', () => {
     vi.resetAllMocks();
     vi.mocked(getSessionById).mockResolvedValue({ sessionId: 's1', name: 'S', status: 'IN_PROGRESS' } as never);
     vi.mocked(getSegmentRecord).mockResolvedValue(segment);
-    vi.mocked(hasCorrectionsForSegment).mockResolvedValue(false);
+    vi.mocked(getCorrectionsForSegment).mockResolvedValue([]);
     vi.mocked(splitSegmentRecord).mockResolvedValue(true);
   });
 
@@ -83,7 +89,7 @@ describe('splitSegment', () => {
   });
 
   it('rejects a segment with corrections', async () => {
-    vi.mocked(hasCorrectionsForSegment).mockResolvedValue(true);
+    vi.mocked(getCorrectionsForSegment).mockResolvedValue(changing as never);
     await expect(
       splitSegment(reviewer, 's1', 'seg-1', { splitIndex: 6, secondSpeakerLabel: 'spk_1' })
     ).rejects.toMatchObject({ errorCode: 'SEGMENT_SPLIT_HAS_CORRECTIONS' });
@@ -119,6 +125,51 @@ describe('splitSegment', () => {
   });
 });
 
+describe('splitSegment - corrections that do not change the text', () => {
+  beforeEach(() => {
+    vi.resetAllMocks();
+    vi.mocked(getSessionById).mockResolvedValue({ sessionId: 's1', name: 'S', status: 'IN_PROGRESS' } as never);
+    vi.mocked(getSegmentRecord).mockResolvedValue(segment);
+    vi.mocked(splitSegmentRecord).mockResolvedValue(true);
+  });
+
+  it('splits a segment that was confirmed without a change', async () => {
+    vi.mocked(getCorrectionsForSegment).mockResolvedValue(unchanged(segment.originalText) as never);
+    await expect(
+      splitSegment(reviewer, 's1', 'seg-1', { splitIndex: 6, secondSpeakerLabel: 'spk_1' })
+    ).resolves.toBeDefined();
+    expect(unsplitSegmentRecord).not.toHaveBeenCalled();
+  });
+
+  it('splits a segment that was edited and then reverted to the original text', async () => {
+    vi.mocked(getCorrectionsForSegment).mockResolvedValue([
+      { userId: 'u2', correctionType: 'TEXT', afterText: 'changed', createdAt: '2025-01-01T00:00:00Z' },
+      { userId: 'u2', correctionType: 'TEXT', afterText: segment.originalText, createdAt: '2025-01-01T00:01:00Z' },
+    ] as never);
+    await expect(
+      splitSegment(reviewer, 's1', 'seg-1', { splitIndex: 6, secondSpeakerLabel: 'spk_1' })
+    ).resolves.toBeDefined();
+  });
+
+  it('splits a segment whose speaker was changed', async () => {
+    vi.mocked(getCorrectionsForSegment).mockResolvedValue([
+      { userId: 'u2', correctionType: 'SPEAKER', afterText: segment.originalText, afterSpeaker: 'spk_9', createdAt: '2025-01-01T00:00:00Z' },
+    ] as never);
+    const result = await splitSegment(reviewer, 's1', 'seg-1', { splitIndex: 6, secondSpeakerLabel: 'spk_1' });
+    // The first part keeps the shared (original) speaker, not the reviewer's personal change.
+    expect(result.segments[0]!.speakerLabel).toBe('spk_0');
+  });
+
+  it('still rejects a deletion vote', async () => {
+    vi.mocked(getCorrectionsForSegment).mockResolvedValue([
+      { userId: 'u2', correctionType: 'DELETE', afterText: segment.originalText, createdAt: '2025-01-01T00:00:00Z' },
+    ] as never);
+    await expect(
+      splitSegment(reviewer, 's1', 'seg-1', { splitIndex: 6, secondSpeakerLabel: 'spk_1' })
+    ).rejects.toMatchObject({ errorCode: 'SEGMENT_SPLIT_HAS_CORRECTIONS' });
+  });
+});
+
 describe('splitSegment - rollback on a late correction', () => {
   beforeEach(() => {
     vi.resetAllMocks();
@@ -131,9 +182,9 @@ describe('splitSegment - rollback on a late correction', () => {
     vi.mocked(getSegmentRecord)
       .mockResolvedValueOnce(segment) // the segment being split
       .mockResolvedValue({ ...segment, segmentId: 'half' } as never); // the halves
-    vi.mocked(hasCorrectionsForSegment)
-      .mockResolvedValueOnce(false) // before the split
-      .mockResolvedValueOnce(true); // after the split
+    vi.mocked(getCorrectionsForSegment)
+      .mockResolvedValueOnce([]) // before the split
+      .mockResolvedValueOnce(changing as never); // after the split
     await expect(
       splitSegment(reviewer, 's1', 'seg-1', { splitIndex: 6, secondSpeakerLabel: 'spk_1' })
     ).rejects.toMatchObject({ errorCode: 'SEGMENT_SPLIT_HAS_CORRECTIONS' });
@@ -161,7 +212,7 @@ describe('unsplitSegment', () => {
     vi.resetAllMocks();
     vi.mocked(getSessionById).mockResolvedValue({ sessionId: 's1', name: 'S', status: 'IN_PROGRESS' } as never);
     vi.mocked(getSegmentRecord).mockImplementation(async (_s, id) => (byId[id] ?? null) as never);
-    vi.mocked(hasCorrectionsForSegment).mockResolvedValue(false);
+    vi.mocked(getCorrectionsForSegment).mockResolvedValue([]);
     vi.mocked(unsplitSegmentRecord).mockResolvedValue(true);
   });
 
@@ -173,6 +224,14 @@ describe('unsplitSegment', () => {
     }
   });
 
+  it('undoes a split whose halves were confirmed without a change', async () => {
+    vi.mocked(getCorrectionsForSegment).mockImplementation(
+      async () => unchanged(segment.originalText) as never
+    );
+    await expect(unsplitSegment(reviewer, 's1', 'h1')).resolves.toBeDefined();
+    expect(unsplitSegmentRecord).toHaveBeenCalledTimes(1);
+  });
+
   it('rejects a segment that is not a half of a split', async () => {
     byId['plain'] = { ...segment, segmentId: 'plain' };
     await expect(unsplitSegment(reviewer, 's1', 'plain')).rejects.toMatchObject({
@@ -181,7 +240,7 @@ describe('unsplitSegment', () => {
   });
 
   it('rejects when a half has corrections', async () => {
-    vi.mocked(hasCorrectionsForSegment).mockImplementation(async (id) => id === 'h2');
+    vi.mocked(getCorrectionsForSegment).mockImplementation(async (id) => (id === 'h2' ? (changing as never) : []));
     await expect(unsplitSegment(reviewer, 's1', 'h1')).rejects.toMatchObject({
       errorCode: 'SEGMENT_UNSPLIT_NOT_ALLOWED',
     });
@@ -224,7 +283,7 @@ describe('splitting a segment that came from a split', () => {
     vi.resetAllMocks();
     vi.mocked(getSessionById).mockResolvedValue({ sessionId: 's1', name: 'S', status: 'IN_PROGRESS' } as never);
     vi.mocked(getSegmentRecord).mockImplementation(async (_s, id) => (store[id] ?? null) as never);
-    vi.mocked(hasCorrectionsForSegment).mockResolvedValue(false);
+    vi.mocked(getCorrectionsForSegment).mockResolvedValue([]);
     vi.mocked(splitSegmentRecord).mockResolvedValue(true);
     vi.mocked(unsplitSegmentRecord).mockResolvedValue(true);
     store = {
