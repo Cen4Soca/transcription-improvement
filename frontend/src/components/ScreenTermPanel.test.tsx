@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { axe } from 'vitest-axe';
 import { ScreenTermPanel, type ScreenTermPanelProps } from './ScreenTermPanel';
@@ -10,6 +10,7 @@ const term = (overrides: Partial<ScreenTerm> = {}): ScreenTerm => ({
   term: 'ゼロトラスト',
   status: 'CANDIDATE',
   priority: 'HIGH',
+  isGeneral: false,
   lineCount: 3,
   intervals: [],
   approvedTeamIds: [],
@@ -46,6 +47,47 @@ describe('ScreenTermPanel', () => {
     expect(screen.getByText('3 行に表示')).toBeInTheDocument();
   });
 
+  describe('一般的な用語', () => {
+    const general = (name: string, key: string, familiarity = 5) =>
+      term({ termKey: key, term: name, priority: 'LOW', isGeneral: true, familiarity });
+
+    it('一般的な用語は、確認が必要な候補とは別に、折りたたんで表示する', async () => {
+      const user = userEvent.setup();
+      renderPanel({ data: data([term(), general('Snowflake', 'k2'), general('Slack', 'k3', 4)]) });
+      const mainList = screen.getByRole('list', { name: '用語候補の一覧' });
+      expect(within(mainList).getByText('ゼロトラスト')).toBeInTheDocument();
+      expect(within(mainList).queryByText('Snowflake')).not.toBeInTheDocument();
+      const summary = screen.getByText('一般的な用語（2 件）');
+      expect(summary.closest('details')).not.toHaveAttribute('open');
+      await user.click(summary);
+      const generalList = screen.getByRole('list', { name: '一般的な用語の一覧' });
+      expect(within(generalList).getByText('Snowflake')).toBeInTheDocument();
+      expect(within(generalList).getByText('AI の既知度: 5/5')).toBeInTheDocument();
+      expect(within(generalList).getByText('AI の既知度: 4/5')).toBeInTheDocument();
+    });
+    it('一般的な用語がなければ、折りたたみを出さない', () => {
+      renderPanel({ data: data([term()]) });
+      expect(screen.queryByText(/一般的な用語/)).not.toBeInTheDocument();
+    });
+    it('一般的な用語だけのときは、確認が必要な候補がないことを知らせる', () => {
+      renderPanel({ data: data([general('Snowflake', 'k2')]) });
+      expect(screen.getByText('確認が必要な用語候補はありません。')).toBeInTheDocument();
+      expect(screen.getByText('一般的な用語（1 件）')).toBeInTheDocument();
+    });
+    it('折りたたみの中の用語も、承認できる', async () => {
+      const user = userEvent.setup();
+      const { onAct } = renderPanel({ data: data([general('Snowflake', 'k2')]) });
+      await user.click(screen.getByText('一般的な用語（1 件）'));
+      await user.click(screen.getByRole('button', { name: '「Snowflake」を承認' }));
+      expect(onAct).toHaveBeenCalledWith('k2', { action: 'approve', teamId: 'a' });
+    });
+    it('開いた状態でもアクセシビリティ違反がない', async () => {
+      const user = userEvent.setup();
+      const { container } = renderPanel({ data: data([term(), general('Snowflake', 'k2')]) });
+      await user.click(screen.getByText('一般的な用語（1 件）'));
+      expect(await axe(container)).toHaveNoViolations();
+    });
+  });
   it('編集済みの表記を優先して表示する', () => {
     renderPanel({ data: data([term({ editedTerm: 'ゼロトラスト型' })]) });
     expect(screen.getByText('ゼロトラスト型')).toBeInTheDocument();

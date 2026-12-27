@@ -29,8 +29,9 @@ import {
 } from '../utils/error-handler.js';
 import { ERROR_CODES } from '../utils/error-codes.js';
 import { computeEligibleTeams } from '../utils/eligible-teams.js';
-import { getScreenTextConfig } from '../utils/screen-text-config.js';
 import { rankTerms, type TermPriority } from '../utils/term-ranking.js';
+import { isGeneralTerm } from '../utils/term-familiarity.js';
+import { getScreenTextConfig } from '../utils/screen-text-config.js';
 import {
   cleanOptionalField,
   computeTermKey,
@@ -55,6 +56,13 @@ export interface ScreenTermView {
   category?: string;
   status: ScreenTermStatus;
   priority: TermPriority;
+  /** The model's rating of how well it knows the term (1..5); absent when not rated. */
+  familiarity?: number;
+  /**
+   * True for a candidate the model already knows well (see `isGeneralTerm`). The screen folds
+   * these away; approving one is still possible.
+   */
+  isGeneral: boolean;
   lineCount: number;
   intervals: TermInterval[];
   /** Teams (among the caller's eligible teams) that already approved the term. */
@@ -102,7 +110,13 @@ async function toEligibleTeamViews(teamIds: string[]): Promise<EligibleTeamView[
     .sort((a, b) => a.name.localeCompare(b.name));
 }
 
-function toView(term: ScreenTerm, priority: TermPriority, eligibleTeamIds: ReadonlySet<string>): ScreenTermView {
+function toView(
+  term: ScreenTerm,
+  priority: TermPriority,
+  eligibleTeamIds: ReadonlySet<string>,
+  familiarity?: number
+): ScreenTermView {
+  const config = getScreenTextConfig();
   return {
     termKey: term.termKey,
     term: term.term,
@@ -111,6 +125,19 @@ function toView(term: ScreenTerm, priority: TermPriority, eligibleTeamIds: Reado
     category: term.category,
     status: term.status,
     priority,
+    ...(familiarity !== undefined ? { familiarity } : {}),
+    // Only open candidates are folded away; a term already approved or rejected stays where it is.
+    isGeneral:
+      term.status === 'CANDIDATE' &&
+      isGeneralTerm(
+        { text: term.term, familiarity, edited: term.editedTerm !== undefined && term.editedTerm !== term.term },
+        priority,
+        {
+          minFamiliarity: config.generalTermMinFamiliarity,
+          shortMinFamiliarity: config.generalShortTermMinFamiliarity,
+          shortMaxChars: config.generalShortTermMaxChars,
+        }
+      ),
     lineCount: term.lineCount,
     intervals: term.intervals,
     // Do not reveal which teams outside the caller's eligible teams approved the term.
@@ -131,16 +158,22 @@ async function loadTranscriptText(sessionId: string): Promise<string> {
   return segments.map((segment) => segment.originalText).join('\n');
 }
 
+interface EnsuredScreenTerms {
+  terms: ScreenTerm[];
+  /** termKey -> the model's familiarity score (1..5) from the published extraction. */
+  familiarity: Map<string, number>;
+}
+
 /**
  * Create the session's ScreenTerms from the published extraction output.
  * Idempotent: terms that already exist (any status) are left alone.
  */
-async function ensureScreenTerms(sessionId: string): Promise<ScreenTerm[]> {
+async function ensureScreenTerms(sessionId: string): Promise<EnsuredScreenTerms> {
   const existing = await screenTermRepository.listScreenTerms(sessionId);
 
   const mediaFileId = await resolveMediaFileIdForSession(sessionId, { allowScan: true });
   const media = mediaFileId ? await mediaFileRepository.getById(mediaFileId) : null;
-  if (!media?.screenTextActiveJobId) return existing;
+  if (!media?.screenTextActiveJobId) return { terms: existing, familiarity: new Map() };
 
   const sources = await screenTextRepository.listScreenTermSources(
     media.mediaFileId,
@@ -167,7 +200,13 @@ async function ensureScreenTerms(sessionId: string): Promise<ScreenTerm[]> {
     // A concurrent request may have created it first; either way it exists afterwards.
     if (await screenTermRepository.createScreenTerm(term)) created.push(term);
   }
-  return [...existing, ...created];
+  // The score comes from the published extraction, not from the session copy, so a re-extraction
+  // (or a session created before the score existed) is picked up without touching the copies.
+  const familiarity = new Map<string, number>();
+  for (const source of sources) {
+    if (source.familiarity !== undefined) familiarity.set(source.termKey, source.familiarity);
+  }
+  return { terms: [...existing, ...created], familiarity };
 }
 
 function requireTermsReviewer(user: AuthUser): void {
@@ -187,7 +226,7 @@ export async function listScreenTermsForSession(
   requireTermsReviewer(user);
   await checkSessionAccess(user, sessionId);
 
-  const [terms, eligibleTeamIds, transcriptText] = await Promise.all([
+  const [{ terms, familiarity }, eligibleTeamIds, transcriptText] = await Promise.all([
     ensureScreenTerms(sessionId),
     resolveEligibleTeamIds(user, sessionId),
     loadTranscriptText(sessionId),
@@ -199,7 +238,9 @@ export async function listScreenTermsForSession(
     transcriptText
   );
   const views = ranked
-    .map((entry) => toView(entry.item.screenTerm, entry.priority, eligibleSet))
+    .map((entry) =>
+      toView(entry.item.screenTerm, entry.priority, eligibleSet, familiarity.get(entry.item.screenTerm.termKey))
+    )
     // rankTerms already orders by priority; keep that order within each status.
     .sort((a, b) => STATUS_ORDER[a.status] - STATUS_ORDER[b.status]);
 
@@ -231,7 +272,7 @@ export async function updateScreenTerm(
   }
 
   // Make sure the session's candidates exist (a term can be acted on right after extraction).
-  await ensureScreenTerms(sessionId);
+  const { familiarity } = await ensureScreenTerms(sessionId);
   const current = await screenTermRepository.getScreenTerm(sessionId, termKey);
   if (!current) {
     throw notFoundError('Screen term not found', undefined, ERROR_CODES.SCREEN_TERM_NOT_FOUND);
@@ -263,7 +304,7 @@ export async function updateScreenTerm(
     await loadTranscriptText(sessionId)
   );
   return {
-    term: toView(updated, ranked.priority, eligibleSet),
+    term: toView(updated, ranked.priority, eligibleSet, familiarity.get(updated.termKey)),
     ...(glossaryTermCreated !== undefined ? { glossaryTermCreated } : {}),
   };
 }

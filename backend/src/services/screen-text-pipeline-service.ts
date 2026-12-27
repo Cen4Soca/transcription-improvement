@@ -44,6 +44,7 @@ import {
 } from '../utils/screen-line-aggregation.js';
 import { computeTermKey } from '../utils/glossary-term.js';
 import { normalizeForMatch } from '../utils/term-ranking.js';
+import { parseFamiliarity } from '../utils/term-familiarity.js';
 import { resolveBedrockRegion } from '../utils/bedrock-region.js';
 import { inferenceControlParams } from '../utils/bedrock-model-features.js';
 import type { ScreenLine, ScreenTermSource, ScreenTextStats, TermInterval } from '../types/screen-text.js';
@@ -500,14 +501,30 @@ export async function aggregate(input: AggregateInput): Promise<AggregateOutput>
 // Step 4: extract terms
 // ============================================================
 
-/** Maximum characters of screen text sent to the model per call. */
-const TERM_CHUNK_CHARS = 12000;
+/**
+ * Maximum characters of screen text sent to the model per call. Smaller chunks give the model
+ * less to skim: on a dev recording (794 lines), 4,000 characters found more organisation-specific
+ * terms and returned the same terms on 95% of runs, against 88% for 12,000 (temperature 0,
+ * 3 runs each), at about 1.6x the time (21 s against 13 s).
+ */
+const TERM_CHUNK_CHARS = 4000;
 const MAX_TERMS_PER_CHUNK = 100;
 const MAX_INTERVALS_PER_TERM = 20;
 
-export interface TermExtractionProvider {
-  extractTerms(screenText: string): Promise<string[]>;
+/** One extracted term, with the model's own rating of how well it knows the term. */
+export interface TermEntry {
+  term: string;
+  /** 1..5 (see the rubric in `buildTermPrompt`); undefined when the model did not answer. */
+  familiarity?: number;
+  reason?: string;
 }
+
+export interface TermExtractionProvider {
+  /** Plain strings are accepted too (no score). */
+  extractTerms(screenText: string): Promise<Array<string | TermEntry>>;
+}
+
+const MAX_REASON_CHARS = 100;
 
 export function buildTermPrompt(screenText: string): string {
   return (
@@ -515,31 +532,69 @@ export function buildTermPrompt(screenText: string): string {
     '文字起こしの校閲で、正しい表記の手がかりになる固有名詞、専門用語、製品名、サービス名、略語を抽出してください。\n' +
     '- メニュー名、ボタン名、ファイル操作など、アプリケーションのUI文言は含めないでください。\n' +
     '- 一般的な単語や、日付・数値だけの語は含めないでください。\n' +
-    `- 出力は文字列だけのJSON配列（例: ["用語A","用語B"]）にし、説明は付けないでください。最大${MAX_TERMS_PER_CHUNK}件。\n\n` +
+    '- チケット番号、管理番号、表・項目・ファイルの番号のような識別子（例: INC0012359、F205、A60）は含めないでください。製品名やサービス名の一部の数字（例: S3、Db2、Microsoft 365）は含めてかまいません。\n' +
+    '- 各用語について、あなた自身がその用語を、この画面の文脈での意味でどのくらい知っているかを、次の基準で1〜5の整数で答えてください。\n' +
+    '  5: 世界的に有名で、意味が一つに決まる（例: AWS, Google, Slack）\n' +
+    '  4: 広く知られた製品名・技術用語・公的機関名（例: MFA, QuickSight, 日本郵便）\n' +
+    '  3: 業界では知られているが、意味や表記が揺れうる\n' +
+    '  2: 特定の組織や業界の用語の可能性が高い\n' +
+    '  1: 組織固有で、一般には知られていない（社内のシステム名、部署名、プロジェクト名など）\n' +
+    '  短い略語は、一般的な意味を知っていても、この組織では別の意味かもしれません。確信がなければ低く答えてください。\n' +
+    `- 出力はJSON配列だけにし、説明は付けないでください。形式: [{"term":"用語A","familiarity":5,"reason":"理由を20字程度で"}]。最大${MAX_TERMS_PER_CHUNK}件。\n\n` +
     `画面の文字:\n${screenText}`
   );
 }
 
-/** Parse the model output: the first JSON array of strings, tolerant of code fences. */
-export function parseTermList(output: string): string[] {
+/**
+ * Parse the model output: the first JSON array, tolerant of code fences. Each element is either
+ * a string or an object `{ term, familiarity?, reason? }`; anything else is skipped.
+ */
+export function parseTermEntries(output: string): TermEntry[] {
   const start = output.indexOf('[');
   const end = output.lastIndexOf(']');
   if (start === -1 || end <= start) return [];
+  let parsed: unknown;
   try {
-    const parsed: unknown = JSON.parse(output.slice(start, end + 1));
-    if (!Array.isArray(parsed)) return [];
-    return parsed.filter((item): item is string => typeof item === 'string');
+    parsed = JSON.parse(output.slice(start, end + 1));
   } catch {
     return [];
   }
+  if (!Array.isArray(parsed)) return [];
+  const entries: TermEntry[] = [];
+  for (const item of parsed as unknown[]) {
+    if (typeof item === 'string') {
+      entries.push({ term: item });
+    } else if (item && typeof item === 'object' && typeof (item as { term?: unknown }).term === 'string') {
+      const record = item as { term: string; familiarity?: unknown; reason?: unknown };
+      const reason = typeof record.reason === 'string' ? record.reason.trim().slice(0, MAX_REASON_CHARS) : '';
+      entries.push({
+        term: record.term,
+        familiarity: parseFamiliarity(record.familiarity),
+        ...(reason ? { reason } : {}),
+      });
+    }
+  }
+  return entries;
 }
 
-/** Keep plausible terms: 2-100 characters, not just digits / punctuation. */
+/** The terms only (kept for callers that do not need the scores). */
+export function parseTermList(output: string): string[] {
+  return parseTermEntries(output).map((entry) => entry.term);
+}
+
+/**
+ * A ticket or record number: a short letter prefix and a long run of digits (INC0012359, REQ-000123).
+ * Shorter codes such as F205 are left to the prompt, because product names look the same (M365).
+ */
+const RECORD_NUMBER = /^[A-Za-z]{1,5}[-_#]?\d{5,}$/;
+
+/** Keep plausible terms: 2-100 characters, not just digits / punctuation, not a record number. */
 export function cleanTerm(raw: string): string | null {
   const term = raw.trim();
   const length = Array.from(term).length;
   if (length < 2 || length > 100) return null;
   if (/^[\d\s.,:/\-_%年月日時分秒]+$/.test(term)) return null;
+  if (RECORD_NUMBER.test(term)) return null;
   return term;
 }
 
@@ -559,7 +614,7 @@ export function chunkScreenText(texts: string[], maxChars: number = TERM_CHUNK_C
 }
 
 const defaultTermProvider: TermExtractionProvider = {
-  async extractTerms(screenText: string): Promise<string[]> {
+  async extractTerms(screenText: string): Promise<TermEntry[]> {
     const response = await getBedrock().send(
       new InvokeModelCommand({
         modelId: BEDROCK_MODEL_ID,
@@ -567,7 +622,8 @@ const defaultTermProvider: TermExtractionProvider = {
         accept: 'application/json',
         body: JSON.stringify({
           anthropic_version: 'bedrock-2023-05-31',
-          max_tokens: 2048,
+          // Up to 100 terms, each with a score and a short reason, must fit or the JSON is cut off.
+          max_tokens: 8192,
           ...inferenceControlParams(BEDROCK_MODEL_ID),
           messages: [{ role: 'user', content: buildTermPrompt(screenText) }],
         }),
@@ -580,7 +636,7 @@ const defaultTermProvider: TermExtractionProvider = {
       .filter((block) => block.type === 'text' && typeof block.text === 'string')
       .map((block) => block.text ?? '')
       .join('\n');
-    return parseTermList(text);
+    return parseTermEntries(text);
   },
 };
 
@@ -607,17 +663,27 @@ export async function extractTerms(
   if (lines.length === 0) return { termCount: 0, termExtractionFailed: false };
 
   const chunks = chunkScreenText(lines.map((l) => l.text));
-  const found = new Map<string, string>(); // termKey -> term
+  const found = new Map<string, TermEntry>(); // termKey -> term (+ score)
   let failed = false;
 
   for (const chunk of chunks) {
     try {
       const terms = await provider.extractTerms(chunk);
       for (const raw of terms.slice(0, MAX_TERMS_PER_CHUNK)) {
-        const term = cleanTerm(raw);
+        const entry: TermEntry = typeof raw === 'string' ? { term: raw } : raw;
+        const term = cleanTerm(entry.term);
         if (!term) continue;
         const key = computeTermKey(term);
-        if (!found.has(key)) found.set(key, term);
+        const previous = found.get(key);
+        if (!previous) {
+          found.set(key, { ...entry, term });
+        } else if (
+          entry.familiarity !== undefined &&
+          (previous.familiarity === undefined || entry.familiarity < previous.familiarity)
+        ) {
+          // The same term seen in another chunk: keep the lower score, so nothing is hidden on one optimistic answer.
+          found.set(key, { ...previous, familiarity: entry.familiarity, reason: entry.reason });
+        }
       }
     } catch (error: unknown) {
       failed = true;
@@ -626,7 +692,7 @@ export async function extractTerms(
   }
 
   const sources: ScreenTermSource[] = [];
-  for (const [termKey, term] of found) {
+  for (const [termKey, { term, familiarity, reason }] of found) {
     const needle = normalizeForMatch(term);
     const matching = lines.filter((l) => normalizeForMatch(l.textKey).includes(needle));
     if (matching.length === 0) continue; // the model rewrote the text; not grounded on screen
@@ -640,6 +706,8 @@ export async function extractTerms(
       term,
       intervals,
       lineCount: matching.length,
+      ...(familiarity !== undefined ? { familiarity } : {}),
+      ...(reason ? { familiarityReason: reason } : {}),
     });
   }
 

@@ -58,6 +58,12 @@ export interface ScreenTextConfig {
   suggestionContextPaddingSeconds: number;
   /** Demonstrative resolutions below this model confidence (0..1) are dropped. */
   referenceMinConfidence: number;
+  /** A term scored at least this (1..5) is "general" and is folded away in the review screen. */
+  generalTermMinFamiliarity: number;
+  /** A short term (see generalShortTermMaxChars) needs at least this score to count as general. */
+  generalShortTermMinFamiliarity: number;
+  /** Terms of at most this many characters are judged by the stricter score. */
+  generalShortTermMaxChars: number;
 }
 
 export const DEFAULT_SCREEN_TEXT_CONFIG: Readonly<ScreenTextConfig> = Object.freeze({
@@ -88,6 +94,11 @@ export const DEFAULT_SCREEN_TEXT_CONFIG: Readonly<ScreenTextConfig> = Object.fre
   suggestionGlossaryMaxTerms: 50,
   suggestionContextPaddingSeconds: 5,
   referenceMinConfidence: 0.7,
+  // 3 = "known in the industry, but the meaning or spelling can vary" and above is folded away.
+  generalTermMinFamiliarity: 3,
+  // Short terms are often abbreviations that mean something else in this organisation (SOL, ICD).
+  generalShortTermMinFamiliarity: 4,
+  generalShortTermMaxChars: 5,
 });
 
 interface NumberRule {
@@ -152,5 +163,8 @@ export function getScreenTextConfig(
     suggestionGlossaryMaxTerms: readNumber(env, 'SUGGESTION_GLOSSARY_MAX_TERMS', d.suggestionGlossaryMaxTerms, { min: 1, max: 500, integer: true }),
     suggestionContextPaddingSeconds: readNumber(env, 'SUGGESTION_CONTEXT_PADDING_SECONDS', d.suggestionContextPaddingSeconds, { min: 0, max: 120, integer: false }),
     referenceMinConfidence: readNumber(env, 'SUGGESTION_REFERENCE_MIN_CONFIDENCE', d.referenceMinConfidence, { min: 0, max: 1, integer: false }),
+    generalTermMinFamiliarity: readNumber(env, 'SCREEN_TERM_GENERAL_MIN_FAMILIARITY', d.generalTermMinFamiliarity, { min: 1, max: 5, integer: true }),
+    generalShortTermMinFamiliarity: readNumber(env, 'SCREEN_TERM_GENERAL_SHORT_MIN_FAMILIARITY', d.generalShortTermMinFamiliarity, { min: 1, max: 5, integer: true }),
+    generalShortTermMaxChars: readNumber(env, 'SCREEN_TERM_GENERAL_SHORT_MAX_CHARS', d.generalShortTermMaxChars, { min: 0, max: 50, integer: true }),
   };
 }

@@ -43,6 +43,7 @@ import {
   ocrFrame,
   ocrKey,
   parseTermList,
+  parseTermEntries,
   setPipelineClients,
   setProcessRunner,
   type ProcessRunner,
@@ -92,6 +93,32 @@ describe('term helpers', () => {
     expect(parseTermList('結果: ["A社"] 以上です')).toEqual(['A社']);
   });
 
+  it('parses terms with a familiarity score and a reason, and accepts plain strings too', () => {
+    const output =
+      '```json\n[{"term":"AWS","familiarity":5,"reason":"世界的に有名"},{"term":"GNKK","familiarity":"1"},"B製品",{"term":"X","familiarity":9,"reason":"  "}]\n```';
+    expect(parseTermEntries(output)).toEqual([
+      { term: 'AWS', familiarity: 5, reason: '世界的に有名' },
+      { term: 'GNKK', familiarity: 1 },
+      { term: 'B製品' },
+      { term: 'X', familiarity: undefined },
+    ]);
+    expect(parseTermList(output)).toEqual(['AWS', 'GNKK', 'B製品', 'X']);
+  });
+  it('skips elements that are neither a string nor an object with a term', () => {
+    expect(parseTermEntries('[3, null, {"name":"x"}, {"term":7}, {"term":"A社"}]')).toEqual([
+      { term: 'A社', familiarity: undefined },
+    ]);
+  });
+  it('truncates a long reason', () => {
+    const [entry] = parseTermEntries(`[{"term":"A","familiarity":3,"reason":"${'あ'.repeat(300)}"}]`);
+    expect(Array.from(entry.reason ?? '').length).toBe(100);
+  });
+  it('asks for the 1-5 rubric and the JSON object format, and to leave identifiers out', () => {
+    const prompt = buildTermPrompt('画面');
+    expect(prompt).toContain('INC0012359');
+    expect(prompt).toContain('"familiarity"');
+    for (const level of ['5:', '4:', '3:', '2:', '1:']) expect(prompt).toContain(level);
+  });
   it('returns nothing for unusable output', () => {
     expect(parseTermList('')).toEqual([]);
     expect(parseTermList('no array here')).toEqual([]);
@@ -105,6 +132,11 @@ describe('term helpers', () => {
     expect(cleanTerm('2027年12月')).toBeNull();
     expect(cleanTerm('123,456')).toBeNull();
     expect(cleanTerm('x'.repeat(101))).toBeNull();
+  });
+
+  it('drops ticket and record numbers but keeps product names with digits', () => {
+    for (const id of ['INC0012359', 'REQ-000123', 'CHG_12345', 'TKT#123456']) expect(cleanTerm(id)).toBeNull();
+    for (const name of ['S3', 'EC2', 'M365', 'Db2onCloud', 'F205', 'Windows 11']) expect(cleanTerm(name)).toBe(name);
   });
 
   it('splits screen text into chunks within the limit, never splitting a line', () => {
@@ -438,6 +470,34 @@ describe('extractTerms', () => {
     expect(snowflake.termKey).toMatch(/^[0-9a-f]{16}$/);
   });
 
+  it('stores the familiarity score and reason; the lower score wins when chunks disagree', async () => {
+    listLines.mockResolvedValue(lines);
+    const out = await extractTerms(
+      { mediaFileId: 'media-1', jobId: 'job-1' },
+      { extractTerms: async () => [{ term: 'Snowflake', familiarity: 4, reason: '有名' }, 'QuickSight'] }
+    );
+    expect(out.termCount).toBe(2);
+    const sources = putTermSources.mock.calls[0][0];
+    const snowflake = sources.find((s) => s.term === 'Snowflake')!;
+    expect(snowflake).toMatchObject({ familiarity: 4, familiarityReason: '有名' });
+    const quicksight = sources.find((s) => s.term === 'QuickSight')!;
+    expect(quicksight).not.toHaveProperty('familiarity');
+  });
+  it('keeps the lower score when the same term is rated in two chunks', async () => {
+    const long = Array.from({ length: 3 }, (_, i) => ({
+      ...lines[0],
+      text: `Snowflake ${'あ'.repeat(5900)}${i}`,
+      textKey: `Snowflake${'あ'.repeat(5900)}${i}`,
+    }));
+    listLines.mockResolvedValue(long);
+    const scores = [5, 2, 4];
+    let call = 0;
+    await extractTerms(
+      { mediaFileId: 'media-1', jobId: 'job-1' },
+      { extractTerms: async () => [{ term: 'Snowflake', familiarity: scores[call++] ?? 5 }] }
+    );
+    expect(putTermSources.mock.calls[0][0][0].familiarity).toBe(2);
+  });
   it('drops terms that do not appear on screen (the model rewrote them)', async () => {
     listLines.mockResolvedValue(lines);
     const out = await extractTerms(

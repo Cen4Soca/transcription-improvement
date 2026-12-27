@@ -117,6 +117,11 @@
     "showRejected": "却下した候補も表示する",
     "approved": "用語集に登録しました。",
     "alreadyExists": "すでに用語集にあるため、既存の用語を維持しました。",
-    "actionFailed": "操作に失敗しました: {{message}}"
+    "actionFailed": "操作に失敗しました: {{message}}",
+    "emptyExceptGeneral": "確認が必要な用語候補はありません。",
+    "generalSummary": "一般的な用語（{{count}} 件）",
+    "generalHint": "AI がすでによく知っていると判断した用語です。用語集に入れても、修正候補はほとんど変わりません。必要なら承認できます。",
+    "generalListAriaLabel": "一般的な用語の一覧",
+    "familiarity": "AI の既知度: {{score}}/5"
   }
 }

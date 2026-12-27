@@ -91,8 +91,9 @@ const leader = { userId: 'leader', email: 'l@x.com', displayName: 'L', role: 'TE
 const reviewer = { ...leader, userId: 'rev', role: 'REVIEWER' } as AuthUser;
 const admin = { ...leader, userId: 'adm', role: 'ADMIN' } as AuthUser;
 
-function source(term: string, intervals = 1, lineCount = 1): ScreenTermSource {
+function source(term: string, intervals = 1, lineCount = 1, familiarity?: number): ScreenTermSource {
   return {
+    ...(familiarity !== undefined ? { familiarity } : {}),
     mediaFileId: 'm1',
     jobId: 'job1',
     termKey: computeTermKey(term),
@@ -156,6 +157,52 @@ describe('listScreenTermsForSession', () => {
     expect(again.terms.map((t) => t.status)).toEqual(['CANDIDATE', 'REJECTED']);
   });
 
+  describe('一般的な用語（isGeneral）', () => {
+    const generalOf = async () => {
+      const view = await listScreenTermsForSession(leader, 'sess');
+      return Object.fromEntries(view.terms.map((t) => [t.term, t.isGeneral]));
+    };
+    it('点数が基準以上の用語だけを一般的とする。6文字以上は3点、5文字以下は4点から', async () => {
+      state.sources = [
+        source('Snowflake', 1, 1, 3), // 9 chars, 3 -> general
+        source('Slack', 1, 1, 3), // 5 chars, 3 -> not enough for a short term
+        source('Teams', 1, 1, 4), // 5 chars, 4 -> general
+        source('GNKK', 1, 1, 1), // organisation specific
+        source('ゼロトラスト'), // no score
+      ];
+      expect(await generalOf()).toEqual({
+        Snowflake: true,
+        Slack: false,
+        Teams: true,
+        GNKK: false,
+        ゼロトラスト: false,
+      });
+    });
+    it('点数は、最新の抽出結果から取る（セッションに作成済みの候補にも効く）', async () => {
+      state.sources = [source('Snowflake')];
+      expect(await generalOf()).toEqual({ Snowflake: false });
+      state.sources = [source('Snowflake', 1, 1, 5)];
+      expect(await generalOf()).toEqual({ Snowflake: true });
+    });
+    it('誤認識の疑い（優先度 高）の用語は、点数が高くても一般的としない', async () => {
+      state.sources = [source('売上予測', 3, 1, 5)]; // 3 intervals -> HIGH
+      expect(await generalOf()).toEqual({ 売上予測: false });
+    });
+    it('承認済み・却下済み、表記を編集した候補は、一般的としない', async () => {
+      state.sources = [source('Snowflake', 1, 1, 5), source('QuickSight', 1, 1, 5), source('Redshift', 1, 1, 5)];
+      await listScreenTermsForSession(leader, 'sess');
+      state.screenTerms.get(computeTermKey('Snowflake'))!.status = 'APPROVED';
+      state.screenTerms.get(computeTermKey('QuickSight'))!.status = 'REJECTED';
+      state.screenTerms.get(computeTermKey('Redshift'))!.editedTerm = 'Amazon Redshift';
+      expect(await generalOf()).toEqual({ Snowflake: false, QuickSight: false, Redshift: false });
+    });
+    it('点数を一覧に含める（ない用語は含めない）', async () => {
+      state.sources = [source('Snowflake', 1, 1, 4), source('ゼロトラスト')];
+      const view = await listScreenTermsForSession(leader, 'sess');
+      expect(view.terms.find((t) => t.term === 'Snowflake')?.familiarity).toBe(4);
+      expect(view.terms.find((t) => t.term === 'ゼロトラスト')).not.toHaveProperty('familiarity');
+    });
+  });
   it('メディアに公開済みの抽出結果がなければ、空の一覧', async () => {
     state.media = { mediaFileId: 'm1' };
     const view = await listScreenTermsForSession(leader, 'sess');

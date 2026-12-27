@@ -15882,7 +15882,7 @@ exports.handler = async (event, context) => {
               {
                 "Ref": "AWS::URLSuffix",
               },
-              "/cdk-hnb659fds-assets-123456789012-ap-northeast-1/b3ab11326037c4dcbc30a33e6ab4f00bfac775f9a7ce3b6ec2ce30cef334f2c7.json",
+              "/cdk-hnb659fds-assets-123456789012-ap-northeast-1/2ff7434aeb93fccc165cd1d0688f594fa19357e4fe3b1ba57d1e745bebc608c5.json",
             ],
           ],
         },

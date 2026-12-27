@@ -247,7 +247,9 @@ export class ScreenTextPipeline extends Construct {
       functionName: 'transcription-review-screen-text-extract-terms',
       entry: entry('screen-text-extract-terms'),
       description: 'Screen text pipeline: extract proper nouns and technical terms with Bedrock',
-      timeoutSeconds: 300,
+      // Each chunk now also returns a familiarity score and a reason per term (about 5x the output),
+      // and a long video has several chunks that run one after another.
+      timeoutSeconds: 600,
       memorySize: 512,
       environment: { ...baseEnv, BEDROCK_MODEL_ID: props.bedrockModelId },
     });
@@ -337,7 +339,7 @@ export class ScreenTextPipeline extends Construct {
       payload: sfn.TaskInput.fromObject(idFields),
       payloadResponseOnly: true,
       resultPath: '$.terms',
-      taskTimeout: sfn.Timeout.duration(cdk.Duration.minutes(6)),
+      taskTimeout: sfn.Timeout.duration(cdk.Duration.minutes(11)),
     });
     // A term-extraction failure must not fail the run (Requirement 5.7).
     const termsSkipped = new sfn.Pass(this, 'TermsSkipped', {

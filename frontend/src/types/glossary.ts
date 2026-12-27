@@ -83,6 +83,10 @@ export interface ScreenTerm {
   category?: string;
   status: ScreenTermStatus;
   priority: ScreenTermPriority;
+  /** AI がその用語をどのくらい知っているか（1〜5）。評価がなければ無い。 */
+  familiarity?: number;
+  /** AI がすでによく知っている用語（一覧では折りたたむ）。 */
+  isGeneral: boolean;
   lineCount: number;
   intervals: ScreenTermInterval[];
   /** 承認できるチームのうち、すでに承認したチーム。 */

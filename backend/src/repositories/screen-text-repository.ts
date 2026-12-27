@@ -67,6 +67,8 @@ function termSourceToItem(source: ScreenTermSource): Record<string, unknown> {
     term: source.term,
     intervals: source.intervals,
     lineCount: source.lineCount,
+    ...(source.familiarity !== undefined ? { familiarity: source.familiarity } : {}),
+    ...(source.familiarityReason ? { familiarityReason: source.familiarityReason } : {}),
   };
 }
 

@@ -117,6 +117,11 @@
     "showRejected": "Show rejected candidates too",
     "approved": "Added to the glossary.",
     "alreadyExists": "The term is already in the glossary, so the existing one was kept.",
-    "actionFailed": "The operation failed: {{message}}"
+    "actionFailed": "The operation failed: {{message}}",
+    "emptyExceptGeneral": "No term candidates need review.",
+    "generalSummary": "General terms ({{count}})",
+    "generalHint": "The AI judged that it already knows these terms well, so adding them to the glossary changes few suggestions. You can still approve one if you need to.",
+    "generalListAriaLabel": "List of general terms",
+    "familiarity": "AI familiarity: {{score}}/5"
   }
 }

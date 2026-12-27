@@ -67,6 +67,14 @@ export interface ScreenTermSource {
   intervals: TermInterval[];
   /** Number of ScreenLine records that contain the term. */
   lineCount: number;
+  /**
+   * How well the model says it knows the term with the meaning it has in this context
+   * (1 = organisation specific ... 5 = world famous, unambiguous). Absent for terms
+   * extracted before this was recorded or when the model did not answer.
+   */
+  familiarity?: number;
+  /** The model's one-line reason for `familiarity` (kept so a wrong score can be traced). */
+  familiarityReason?: string;
 }
 
 export type ScreenTermStatus = 'CANDIDATE' | 'APPROVED' | 'REJECTED';

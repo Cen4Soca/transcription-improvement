@@ -65,7 +65,7 @@ flowchart LR
 |---|---|---|---|
 | MediaFile（既存に属性追加） | `MEDIA#{mediaFileId}` | `METADATA` | `ocrEnabled`、`screenTextStatus`、`screenTextJobId`（最新の実行）、`screenTextActiveJobId`（公開中の世代）、`screenTextExecutionArn`、`screenTextErrorCode`、`screenTextUpdatedAt`、`screenTextStats`（候補数・採用数・間引き有無・行数・失敗フレーム数・所要秒） |
 | ScreenLine | `MEDIA#{mediaFileId}` | `SCREENLINE#{jobId}#{startPad}#{hash8}` | `text`、`textKey`（空白除去）、`startSec`、`endSec`、`confidence` |
-| ScreenTermSource（抽出直後の用語） | `MEDIA#{mediaFileId}` | `TERMSRC#{jobId}#{termKey}` | `term`、`intervals`（最大20件の開始・終了）、`lineCount` |
+| ScreenTermSource（抽出直後の用語） | `MEDIA#{mediaFileId}` | `TERMSRC#{jobId}#{termKey}` | `term`、`intervals`（最大20件の開始・終了）、`lineCount`、`familiarity`（1〜5、任意）、`familiarityReason`（任意） |
 | ScreenTerm（セッションごとの状態） | `SESSION#{sessionId}` | `SCREENTERM#{termKey}` | `term`、`status`（`CANDIDATE`/`APPROVED`/`REJECTED`）、`approvedTeamIds`、`lineCount`、`intervals`、`mediaFileId`、`updatedBy`、`updatedAt` |
 | GlossaryTerm | `TEAM#{teamId}` | `GLOSSARY#{termKey}` | `term`、`reading`、`category`、`note`、`source`（`SCREEN`/`CSV`/`MANUAL`）、`approvedBy`、`createdAt`、`updatedAt` |
 
@@ -183,10 +183,10 @@ export function aggregateScreenLines(frames: OcrFrame[], durationSec: number, op
 
 ## 7. 用語抽出（R5）
 
-`extract-terms` が、ScreenLine を開始時刻順に、1回あたり 12,000 文字以内でまとめて Bedrock に渡す。
+`extract-terms` が、ScreenLine を開始時刻順に、1回あたり 4,000 文字以内でまとめて Bedrock に渡す（`temperature: 0`）。dev の録画（794 行）で3回ずつ比べると、12,000 文字では毎回同じ用語が出る割合が 88%、4,000 文字では 95% で、組織固有の用語も多く拾えた。時間は約 1.6 倍（13 秒 → 21 秒）。
 
 - モデルは既存の `BEDROCK_MODEL_ID`（JP ジオ推論プロファイル）。リージョンは、既存の `resolveBedrockRegion` で導出する。画像は渡さない（R5.2）。
-- プロンプトの要点: 固有名詞、専門用語、製品名、略語を抽出する。アプリケーションのメニューや、UI の文言、一般的な語、日付や数値だけの語は含めない。出力は JSON の文字列配列（最大100件）。
+- プロンプトの要点: 固有名詞、専門用語、製品名、略語を抽出する。アプリケーションのメニューや、UI の文言、一般的な語、日付や数値だけの語、チケット番号・管理番号・表やファイルの番号のような識別子は含めない（製品名の一部の数字は含めてよい）。コードでも、英字1〜5文字に5桁以上の数字が続く番号（INC0012359 など）を除外する。各用語に、モデル自身の既知度（1〜5。5: 世界的に有名で意味が一つ、4: 広く知られた製品名・技術用語・公的機関名、3: 業界では知られるが意味や表記が揺れうる、2: 特定の組織・業界の用語らしい、1: 組織固有。短い略語は確信がなければ低く）と理由を付けさせる。出力は JSON の `[{"term","familiarity","reason"}]`（最大100件）。出力が増えるため、`max_tokens` は 8192、Lambda のタイムアウトは 600 秒、タスクのタイムアウトは 11 分とする。文字列だけの要素も受け付ける（既知度なし）。同じ用語が複数の塊で評価されたときは、低いほうを採る（R8.13）。
 - 出力は、コードブロックの除去と JSON の検証を行う。壊れた出力は、その塊を失敗として記録し、残りを続ける。
 - 全体で重複を除き（`termKey`）、各用語について、表示区間（最大20件）と、その用語を含む ScreenLine の数を数えて、ScreenTermSource に保存する（R5.4、R5.5、R5.6）。
 - Bedrock の失敗は、用語抽出だけの失敗として `screenTextStats` に記録し、ジョブは `COMPLETED` にする（R5.7）。
@@ -201,6 +201,15 @@ export function aggregateScreenLines(frames: OcrFrame[], durationSec: number, op
 | 低 | 完全一致も似た表記も、本文にない |
 
 実装は `utils/term-ranking.ts` の純粋関数。
+
+### 7.2 一般的な用語の折りたたみ（R8.13〜R8.16）
+一覧の取得時に、ScreenTermSource の既知度（セッションの ScreenTerm ではなく、公開済みの最新の抽出結果から引く）とチームの設定で `isGeneral` を計算する（保存しない）。実装は `utils/term-familiarity.ts` の純粋関数 `isGeneralTerm`。
+| 条件 | `isGeneral` |
+|---|---|
+| 既知度なし、または優先度が高、または表記を編集済み、または状態が未処理でない | false |
+| 文字数（コードポイント）が `generalShortTermMaxChars`（既定5）以下で、既知度が `generalShortTermMinFamiliarity`（既定4）以上 | true |
+| それより長く、既知度が `generalTermMinFamiliarity`（既定3）以上 | true |
+設定は環境変数 `SCREEN_TERM_GENERAL_MIN_FAMILIARITY`、`SCREEN_TERM_GENERAL_SHORT_MIN_FAMILIARITY`、`SCREEN_TERM_GENERAL_SHORT_MAX_CHARS`（`screen-text-config.ts`）。画面は、`isGeneral` の候補を「一般的な用語（N 件）」の折りたたみに入れ、既知度を併記する。再抽出しない限り、既知度のない動画（この機能の前に抽出したもの）は折りたたまれない。
 
 ## 8. バックエンドの構成
 
@@ -233,7 +242,7 @@ export function aggregateScreenLines(frames: OcrFrame[], durationSec: number, op
 `screen-text-repository.ts`（ScreenLine、ScreenTermSource）、`screen-term-repository.ts`、`glossary-repository.ts`。MediaFile の属性は `media-file-repository.ts` に追加する。
 
 ### 8.4 ユーティリティ（`backend/src/utils/`、純粋関数）
-`frame-thinning.ts`、`frame-extraction.ts`、`screen-line-aggregation.ts`、`term-ranking.ts`、`glossary-csv.ts`（取り込みの解析、エクスポートのエスケープ）、`eligible-teams.ts`、`screen-text-config.ts`（環境変数から設定値を読む）。
+`frame-thinning.ts`、`frame-extraction.ts`、`screen-line-aggregation.ts`、`term-ranking.ts`、`term-familiarity.ts`、`glossary-csv.ts`（取り込みの解析、エクスポートのエスケープ）、`eligible-teams.ts`、`screen-text-config.ts`（環境変数から設定値を読む）。
 
 ### 8.5 型・エラー・監査
 - 型は `types/index.ts` と `types/media-file.ts` に追加する。
@@ -372,6 +381,7 @@ export function computeEligibleTeams(
 - `computeEligibleTeams`: 部分集合、Admin の扱い、空の積集合。
 - `glossary-csv`: 書き出し → 読み込みの往復、数式の先頭文字のエスケープ、重複の扱い。
 - `term-ranking`: 優先度の単調性。
+- `term-familiarity`: 既知度が高いほど折りたたまれやすい（単調性）。優先度が高い・編集済み・既知度なしは折りたたまれない。短い用語は、同じ既知度の長い用語より折りたたまれにくい。
 
 ユニットテスト: 各サービス（認可、チーム分離、重複防止、後からの実行の検証順）、各ハンドラー（AWS SDK は `vi.mock()`）、`suggestion-service` の文脈の組み立て（画面内テキストと用語集の上限、失敗時の継続）、`deletion-service` の連動。フロントは、各コンポーネントとフックのテスト + `vitest-axe`。CDK は、新しい構成要素のスナップショットと主要なアサーション（ルール、ステートマシン、ライフサイクル、IAM）。
 
