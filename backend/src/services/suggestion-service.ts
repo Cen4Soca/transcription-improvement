@@ -604,6 +604,11 @@ function buildBedrockPrompt(originalText: string, context?: string): string {
   return (
     '以下は音声の文字起こし結果の1セグメントです。' +
     `誤変換や誤字脱字を修正した候補を最大${BEDROCK_MAX_CANDIDATES}件提案してください。` +
+    // Filler removal applies to every candidate. The example anchors the expected
+    // behavior: fillers and the punctuation left around them are dropped.
+    '全ての候補で、「えー」「えーと」「えっと」「あのー」「そのー」などのフィラー（言い淀み）は削除してください。' +
+    '例: 「えー、これから会議を、えっと始めます」→「これから会議を始めます」。' +
+    'フィラー以外の語句は意味を変えないでください。' +
     '各候補は修正後のテキストのみを1行ずつ出力し、番号・記号・説明は付けないでください。' +
     `\n\n文字起こしテキスト: ${originalText}${contextLine}`
   );
