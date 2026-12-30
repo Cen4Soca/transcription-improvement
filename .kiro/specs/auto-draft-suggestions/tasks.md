@@ -1,0 +1,32 @@
+# 実装計画: 文字起こし完了時の AI 下書き自動生成
+
+- [ ] 1. バックエンド: 生成ロジック（`backend/src/services/draft-suggestion-service.ts`）
+  - [ ] 1.1 単一用プロンプトの指示文を定数に切り出し、バッチ用と共有する（`suggestion-service.ts`）
+  - [ ] 1.2 バッチの組み立て（30 件、時間順）とプロンプト生成
+  - [ ] 1.3 応答の JSON 解析と検証（id 一致、同一テキスト、長さ比、空文字）
+  - [ ] 1.4 用語集の解決（`computeEligibleTeams` + `job.startedBy`、バッチ用の用語上限）
+  - [ ] 1.5 下書きの保存（`draftText` / `draftBaseHash` / `draftVersion` / `draftGeneratedAt`、条件付き更新、既存分のスキップ）
+  - [ ] 1.6 `DRAFTJOB` の記録（状態、試行回数、件数）と二重起動の防止
+  - [ ] 1.7 ユニットテストとプロパティテスト（生成処理が Correction を作らないこと）
+- [ ] 2. バックエンド: ハンドラーと連携
+  - [ ] 2.1 `generate-draft-suggestions` ハンドラー（SQS トリガー、失敗時の再配信）
+  - [ ] 2.2 `process-job-complete` からの生成メッセージ送信（失敗しても完了処理は成功）
+  - [ ] 2.3 `get-segments` に `draftText` を追加（ハッシュ一致時のみ、内部属性は返さない）
+  - [ ] 2.4 エラーコード・ログの整備（新しい失敗パターンは `ERROR_CODES` に追加）
+- [ ] 3. インフラ（CDK）
+  - [ ] 3.1 SQS キュー、DLQ、Lambda（timeout 900 秒、可視性タイムアウトはそれより長く）、権限（Bedrock、DynamoDB、SQS）
+  - [ ] 3.2 `process-job-complete` へのキュー送信権限と環境変数
+  - [ ] 3.3 `DRAFT_SUGGESTIONS_ENABLED` スイッチ（cdk.json のコンテキスト）
+  - [ ] 3.4 DLQ のアラーム（監視スタック）
+  - [ ] 3.5 CDK テスト
+- [ ] 4. フロントエンド
+  - [ ] 4.1 `Segment` 型に `draftText?` を追加（`frontend/src/types/`）
+  - [ ] 4.2 編集開始時の入力欄の初期値（自分の Correction がなければ下書き。`originalText` は元のまま）
+  - [ ] 4.3 行のマーカー表示（i18n: `review` namespace に ja / en の両方）
+  - [ ] 4.4 コンポーネントテスト（`vitest-axe` の違反ゼロ）
+- [ ] 5. 保守用スクリプト（`infra/scripts/backfill-draft-suggestions.ts`）
+  - [ ] 5.1 対象の抽出、`--dryrun` / `--execute` / `--env` / `--session-id` / `--limit`
+  - [ ] 5.2 ユニットテスト、`package.json` のスクリプト登録
+- [ ] 6. 全体の動作確認
+  - [ ] 6.1 バックエンド・フロントエンド・infra の全テストと型チェック
+  - [ ] 6.2 dev 環境での確認（design.md §8 の手順。デプロイが必要）
