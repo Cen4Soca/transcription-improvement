@@ -354,5 +354,10 @@
     "submit": "分割する",
     "speakerRevertNotice": "前半の話者は元の話者（{{original}}）になります。現在の表示（{{current}}）はあなたの個人の変更のため、分割後には引き継がれません。必要なら分割後に話者を変更し直してください。",
     "noSpeaker": "なし"
+  },
+  "draft": {
+    "markerLabel": "下書き",
+    "markerTitle": "AI の下書きがあります。編集を開始すると入力欄に入ります",
+    "markerAriaLabel": "AI の下書きあり"
   }
 }

@@ -354,5 +354,10 @@
     "submit": "Split",
     "speakerRevertNotice": "The first part gets the original speaker ({{original}}). The speaker currently shown ({{current}}) is your personal change and is not carried over. Change the speaker again after the split if needed.",
     "noSpeaker": "none"
+  },
+  "draft": {
+    "markerLabel": "Draft",
+    "markerTitle": "An AI draft is available. It fills the input when you start editing",
+    "markerAriaLabel": "AI draft available"
   }
 }

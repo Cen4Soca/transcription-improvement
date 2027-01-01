@@ -541,6 +541,16 @@ export function SegmentEditor({
                   {t('segmentEditor.uncorrected')}
                 </span>
               )}
+              {segment.draftText && segment.consensusStatus !== 'CONFIRMED' && !isCorrected && (
+                <span
+                  className="text-xs font-medium text-blue-700 whitespace-nowrap"
+                  role="img"
+                  title={t('draft.markerTitle')}
+                  aria-label={t('draft.markerAriaLabel')}
+                >
+                  {t('draft.markerLabel')}
+                </span>
+              )}
               <span className="text-sm text-gray-900 leading-relaxed">
                 {highlightText(segment.originalText, searchQuery ?? '')}
               </span>

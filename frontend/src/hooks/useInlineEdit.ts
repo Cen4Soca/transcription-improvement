@@ -16,7 +16,7 @@ export interface UseInlineEditReturn {
   /** 現在編集中のSegment一覧 */
   editingEntries: Map<string, InlineEditEntry>;
   /** 編集を開始する */
-  startEdit: (segmentId: string, originalText: string) => void;
+  startEdit: (segmentId: string, originalText: string, initialText?: string) => void;
   /** 編集テキストを更新する */
   updateEditText: (segmentId: string, text: string) => void;
   /** 編集を確定する（変更なしの場合はnullを返す） */
@@ -45,13 +45,13 @@ export function useInlineEdit(): UseInlineEditReturn {
     new Map()
   );
 
-  const startEdit = useCallback((segmentId: string, originalText: string) => {
+  const startEdit = useCallback((segmentId: string, originalText: string, initialText?: string) => {
     setEditingEntries((prev) => {
       const next = new Map(prev);
       next.set(segmentId, {
         segmentId,
         originalText,
-        editText: originalText,
+        editText: initialText ?? originalText,
       });
       return next;
     });

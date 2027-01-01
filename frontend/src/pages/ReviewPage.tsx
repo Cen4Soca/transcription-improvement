@@ -262,6 +262,17 @@ export function ReviewPage({
     () => correctedSegmentIds ?? new Set<string>(),
     [correctedSegmentIds]
   );
+  // Seed the input with the AI draft only when the reviewer has no correction of their own.
+  // The draft is not a Correction: originalText stays the original text.
+  const startEditWithDraft = useCallback(
+    (segmentId: string, originalText: string) => {
+      const segment = segments.find((s) => s.segmentId === segmentId);
+      const hasOwnCorrection = correctedIds.has(segmentId) || Boolean(displayCorrections?.has(segmentId));
+      const draft = hasOwnCorrection ? undefined : segment?.draftText;
+      inlineEdit.startEdit(segmentId, originalText, draft);
+    },
+    [segments, correctedIds, displayCorrections, inlineEdit]
+  );
   const search = useSearch(segments, correctedIds);
 
   const editingActive = inlineEdit.editingCount > 0;
@@ -583,8 +594,8 @@ export function ReviewPage({
     if (!segment) return;
     // 確定済み（CONFIRMED）セグメントは読み取り専用のため編集を開始しない。
     if (segment.consensusStatus === 'CONFIRMED') return;
-    inlineEdit.startEdit(focusedSegmentId, segment.originalText);
-  }, [focusedSegmentId, sortedSegments, inlineEdit]);
+    startEditWithDraft(focusedSegmentId, segment.originalText);
+  }, [focusedSegmentId, sortedSegments, startEditWithDraft]);
 
   // --- キーボードショートカット (Req 11.1, 校閲効率化で全配線) ---
   const searchBarRef = useRef<SearchBarHandle>(null);
@@ -1250,7 +1261,7 @@ export function ReviewPage({
               displayCorrections={displayCorrections}
               correctedSegmentIds={correctedIds}
               editTexts={editTexts}
-              onStartEdit={editingEnabled ? inlineEdit.startEdit : undefined}
+              onStartEdit={editingEnabled ? startEditWithDraft : undefined}
               onUpdateText={editingEnabled ? inlineEdit.updateEditText : undefined}
               onConfirmEdit={editingEnabled ? handleConfirmEdit : undefined}
               onCancelEdit={editingEnabled ? inlineEdit.cancelEdit : undefined}
