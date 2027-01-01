@@ -113,6 +113,14 @@ describe('parseBatchResponse', () => {
   });
 });
 
+describe('shared filler and meaning instruction', () => {
+  it('removes sentence-initial interjections, keeps meaningful なんか/まあ, and forbids guessing numbers', () => {
+    expect(FILLER_AND_MEANING_INSTRUCTION).toContain('「あ、」「あの、」');
+    expect(FILLER_AND_MEANING_INSTRUCTION).toContain('「なんか」「まあ」は削除しないで');
+    expect(FILLER_AND_MEANING_INSTRUCTION).toContain('数字や固有名詞');
+    expect(FILLER_AND_MEANING_INSTRUCTION).toContain('推測で補ったり変更したりしない');
+  });
+});
 describe('buildBatchPrompt (changed segments only)', () => {
   it('asks for the changed segments only, and [] when nothing changed', () => {
     const prompt = buildBatchPrompt([seg('a', 'こんにちは')]);

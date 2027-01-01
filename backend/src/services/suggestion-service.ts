@@ -249,9 +249,11 @@ export const CORRECTION_TARGET_INSTRUCTION = '誤変換や誤字脱字を修正'
  * anchors the expected behavior: fillers and the punctuation left around them are dropped.
  */
 export const FILLER_AND_MEANING_INSTRUCTION =
-  '「えー」「えーと」「えっと」「あのー」「そのー」などのフィラー（言い淀み）は削除してください。' +
+  '「えー」「えーと」「えっと」「あのー」「そのー」などのフィラー（言い淀み）と、文頭の短い間投詞「あ、」「あの、」は削除してください。' +
   '例: 「えー、これから会議を、えっと始めます」→「これから会議を始めます」。' +
-  'フィラー以外の語句は意味を変えないでください。';
+  '文中で意味を持つ「なんか」「まあ」は削除しないでください。' +
+  'フィラー以外の語句は意味を変えないでください。' +
+  '音声を聞かないと確認できない数字や固有名詞は、推測で補ったり変更したりしないでください。';
 /** Marker appended to the target segment line so Claude can locate the segment under review. */
 const TARGET_SEGMENT_MARKER = '  ← 修正対象のセグメント';
 
