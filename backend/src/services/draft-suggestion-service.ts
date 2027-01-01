@@ -138,8 +138,9 @@ export function buildBatchPrompt(
   const glossaryBlock = glossarySection ? `\n\n${glossarySection}` : '';
   return (
     '以下は音声の文字起こし結果のセグメントを時間順に並べたJSON配列です。前後のセグメントは文脈として参照してください。' +
-    `各セグメントについて、${CORRECTION_TARGET_INSTRUCTION}した結果を1つずつ出力してください。` +
+    `各セグメントについて、${CORRECTION_TARGET_INSTRUCTION}した結果を出力してください。` +
     `全てのセグメントで、${FILLER_AND_MEANING_INSTRUCTION}` +
+    '修正の必要がないセグメントは出力に含めないでください（修正したセグメントだけを出力します）。修正したセグメントが1つもない場合は [] だけを出力してください。' +
     '出力は [{"id":"入力のid","text":"修正後のテキスト"}] の形式のJSON配列のみとし、説明やコードブロックは付けないでください。' +
     'idは入力のものをそのまま使ってください。' +
     `${glossaryBlock}\n\n入力: ${input}`
@@ -147,7 +148,8 @@ export function buildBatchPrompt(
 }
 
 /**
- * Parse the batch response into id -> text.
+ * Parse the batch response into id -> text. Only the segments the model changed
+ * are present; a segment that is absent from the response is treated as unchanged.
  * @returns null when the output is not a JSON array of {id, text} or contains an
  *          id that is not part of the batch (the caller retries the batch).
  */
@@ -176,6 +178,26 @@ export function parseBatchResponse(
   return result;
 }
 
+/** Why a draft was not stored. */
+export type DraftDiscardReason = 'unchanged' | 'empty' | 'lengthRatio';
+export type DraftDiscardCounts = Record<DraftDiscardReason, number>;
+/**
+ * Check one draft (design.md §4.4).
+ * @returns the text to store, or the reason it must be discarded.
+ */
+export function checkDraft(
+  originalText: string,
+  draft: string,
+  config: Pick<DraftConfig, 'minLengthRatio' | 'maxLengthRatio'>
+): { text: string } | { reason: DraftDiscardReason } {
+  const original = originalText.trim();
+  const candidate = draft.trim();
+  if (candidate === '') return { reason: 'empty' };
+  if (candidate === original) return { reason: 'unchanged' };
+  const ratio = candidate.length / original.length;
+  if (ratio < config.minLengthRatio || ratio > config.maxLengthRatio) return { reason: 'lengthRatio' };
+  return { text: candidate };
+}
 /**
  * Validate one draft (design.md §4.4).
  * @returns the text to store, or null when the draft must be discarded.
@@ -185,14 +207,9 @@ export function validateDraft(
   draft: string,
   config: Pick<DraftConfig, 'minLengthRatio' | 'maxLengthRatio'>
 ): string | null {
-  const original = originalText.trim();
-  const candidate = draft.trim();
-  if (candidate === '' || candidate === original) return null;
-  const ratio = candidate.length / original.length;
-  if (ratio < config.minLengthRatio || ratio > config.maxLengthRatio) return null;
-  return candidate;
+  const checked = checkDraft(originalText, draft, config);
+  return 'text' in checked ? checked.text : null;
 }
-
 /** Sends one prompt to the model and returns the text output. */
 export interface DraftModelProvider {
   generate(prompt: string): Promise<string>;
@@ -267,6 +284,9 @@ async function mapLimit<T>(
   await Promise.all(workers);
 }
 
+function emptyDiscardCounts(): DraftDiscardCounts {
+  return { unchanged: 0, empty: 0, lengthRatio: 0 };
+}
 export interface GenerateDraftsParams {
   sessionId: string;
   /** userId of the user who started the transcription job (job.startedBy). */
@@ -284,8 +304,10 @@ export interface GenerateDraftsResult {
   generated: number;
   failed: number;
   skipped: number;
-  /** Responses whose drafts were discarded by validation. */
+  /** Segments that got no draft: unchanged by the model, or discarded by validation. */
   discarded: number;
+  /** Breakdown of `discarded` by reason. */
+  discardedByReason: DraftDiscardCounts;
 }
 
 /**
@@ -306,12 +328,13 @@ export async function generateDraftSuggestions(
   if (!acquired) {
     const existing = await getDraftJob(sessionId);
     const status = existing?.status === 'RUNNING' ? 'BUSY' : 'SKIPPED';
-    return { status, generated: 0, failed: 0, skipped: 0, discarded: 0 };
+    return { status, generated: 0, failed: 0, skipped: 0, discarded: 0, discardedByReason: emptyDiscardCounts() };
   }
 
   let generated = 0;
   let failed = 0;
   let discarded = 0;
+  const discardedByReason = emptyDiscardCounts();
   let skipped = 0;
   try {
     const segments = await listDraftTargetSegments(sessionId);
@@ -348,11 +371,16 @@ export async function generateDraftSuggestions(
       const toSave: Array<{ segment: DraftTargetSegment; text: string }> = [];
       for (const segment of batch) {
         const raw = drafts.get(segment.segmentId);
-        const text = raw === undefined ? null : validateDraft(segment.originalText, raw, config);
-        if (text === null) {
+        // A segment missing from the response was left unchanged by the model.
+        const checked =
+          raw === undefined
+            ? ({ reason: 'unchanged' } as const)
+            : checkDraft(segment.originalText, raw, config);
+        if ('reason' in checked) {
           discarded += 1;
+          discardedByReason[checked.reason] += 1;
         } else {
-          toSave.push({ segment, text });
+          toSave.push({ segment, text: checked.text });
         }
       }
       await mapLimit(toSave, SAVE_CONCURRENCY, async ({ segment, text }) => {
@@ -392,7 +420,16 @@ export async function generateDraftSuggestions(
     now: now(),
   });
   console.log(
-    JSON.stringify({ msg: 'draft-generation-finished', sessionId, status, generated, failed, skipped, discarded })
+    JSON.stringify({
+      msg: 'draft-generation-finished',
+      sessionId,
+      status,
+      generated,
+      failed,
+      skipped,
+      discarded,
+      discardedByReason,
+    })
   );
-  return { status, generated, failed, skipped, discarded };
+  return { status, generated, failed, skipped, discarded, discardedByReason };
 }

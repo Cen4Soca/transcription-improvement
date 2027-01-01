@@ -24,6 +24,7 @@ import {
   parseBatchResponse,
   selectDraftTargets,
   validateDraft,
+  checkDraft,
   DEFAULT_DRAFT_BATCH_SIZE,
   type DraftModelProvider,
 } from './draft-suggestion-service.js';
@@ -111,6 +112,23 @@ describe('parseBatchResponse', () => {
   });
 });
 
+describe('buildBatchPrompt (changed segments only)', () => {
+  it('asks for the changed segments only, and [] when nothing changed', () => {
+    const prompt = buildBatchPrompt([seg('a', 'こんにちは')]);
+    expect(prompt).toContain('修正したセグメントだけを出力');
+    expect(prompt).toContain('[] だけを出力');
+  });
+});
+describe('checkDraft', () => {
+  it('reports the reason a draft is discarded', () => {
+    const original = 'a'.repeat(10);
+    expect(checkDraft(original, original, config)).toEqual({ reason: 'unchanged' });
+    expect(checkDraft(original, '  ', config)).toEqual({ reason: 'empty' });
+    expect(checkDraft(original, 'a', config)).toEqual({ reason: 'lengthRatio' });
+    expect(checkDraft(original, 'b'.repeat(16), config)).toEqual({ reason: 'lengthRatio' });
+    expect(checkDraft('aaaaaaaaaa', ' bbbbbbbb ', config)).toEqual({ text: 'bbbbbbbb' });
+  });
+});
 describe('validateDraft', () => {
   it('discards identical, empty and out-of-range drafts', () => {
     const original = 'a'.repeat(10);
@@ -188,6 +206,45 @@ describe('generateDraftSuggestions', () => {
     expect(provider.generate).not.toHaveBeenCalled();
   });
 
+  it('treats segments missing from the response as unchanged and counts discards by reason', async () => {
+    vi.mocked(listDraftTargetSegments).mockResolvedValue([
+      seg('a', 'えーと、議題は予算です'),
+      seg('b', '問題ありません'),
+      seg('c', 'えー、それでは次の議題に移ります'),
+      seg('d', 'うーん、そうですね、ちょっとどうでしょうか'),
+    ]);
+    const provider: DraftModelProvider = {
+      // a: changed, b: omitted (unchanged), c: same text (unchanged), d: empty
+      generate: vi.fn().mockResolvedValue(
+        JSON.stringify([
+          { id: 'a', text: '議題は予算です' },
+          { id: 'c', text: 'えー、それでは次の議題に移ります' },
+          { id: 'd', text: '' },
+        ])
+      ),
+    };
+    const result = await generateDraftSuggestions({ sessionId: 's', startedBy: 'u', provider });
+    expect(result).toMatchObject({
+      status: 'COMPLETED',
+      generated: 1,
+      failed: 0,
+      discarded: 3,
+      discardedByReason: { unchanged: 2, empty: 1, lengthRatio: 0 },
+    });
+    expect(saveSegmentDraft).toHaveBeenCalledTimes(1);
+  });
+  it('logs the discard breakdown when generation finishes', async () => {
+    vi.mocked(listDraftTargetSegments).mockResolvedValue([seg('a', '問題ありません')]);
+    const log = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    const provider: DraftModelProvider = { generate: vi.fn().mockResolvedValue('[]') };
+    await generateDraftSuggestions({ sessionId: 's', startedBy: 'u', provider });
+    const line = log.mock.calls.map((c) => String(c[0])).find((m) => m.includes('draft-generation-finished'));
+    log.mockRestore();
+    expect(JSON.parse(line ?? '{}')).toMatchObject({
+      discarded: 1,
+      discardedByReason: { unchanged: 1, empty: 0, lengthRatio: 0 },
+    });
+  });
   it('retries a batch once on unparsable output, then marks it failed (PARTIAL)', async () => {
     const texts = Array.from({ length: 31 }, (_, i) => seg(`s${i}`, `テキスト${i}番目です`));
     vi.mocked(listDraftTargetSegments).mockResolvedValue(texts);
