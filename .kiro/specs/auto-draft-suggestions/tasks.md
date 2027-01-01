@@ -19,11 +19,11 @@
   - [x] 3.3 `DRAFT_SUGGESTIONS_ENABLED` スイッチ（cdk.json のコンテキスト）
   - [x] 3.4 DLQ のアラーム（監視スタック）
   - [x] 3.5 CDK テスト
-- [ ] 4. フロントエンド
-  - [ ] 4.1 `Segment` 型に `draftText?` を追加（`frontend/src/types/`）
-  - [ ] 4.2 編集開始時の入力欄の初期値（自分の Correction がなければ下書き。`originalText` は元のまま）
-  - [ ] 4.3 行のマーカー表示（i18n: `review` namespace に ja / en の両方）
-  - [ ] 4.4 コンポーネントテスト（`vitest-axe` の違反ゼロ）
+- [x] 4. フロントエンド
+  - [x] 4.1 `Segment` 型に `draftText?` を追加（`frontend/src/types/`）
+  - [x] 4.2 編集開始時の入力欄の初期値（自分の Correction がなければ下書き。`originalText` は元のまま）
+  - [x] 4.3 行のマーカー表示（i18n: `review` namespace に ja / en の両方）
+  - [x] 4.4 コンポーネントテスト（`vitest-axe` の違反ゼロ）
 - [ ] 5. 保守用スクリプト（`infra/scripts/backfill-draft-suggestions.ts`）
   - [ ] 5.1 対象の抽出、`--dryrun` / `--execute` / `--env` / `--session-id` / `--limit`
   - [ ] 5.2 ユニットテスト、`package.json` のスクリプト登録
