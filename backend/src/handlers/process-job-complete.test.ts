@@ -28,11 +28,15 @@ vi.mock('@aws-sdk/client-s3', () => ({
   GetObjectCommand: vi.fn().mockImplementation(function (params) { return params; }),
 }));
 
+vi.mock('../utils/draft-queue.js', () => ({
+  sendDraftGenerationMessage: vi.fn(),
+}));
 import * as transcriptionJobRepository from '../repositories/transcription-job-repository.js';
 import * as mediaFileRepository from '../repositories/media-file-repository.js';
 import * as sessionRepository from '../repositories/session-repository.js';
 import { suggestSessionName } from '../services/session-name-suggestion-service.js';
 import { docClient } from '../utils/dynamodb-client.js';
+import { sendDraftGenerationMessage } from '../utils/draft-queue.js';
 import {
   handler,
   setS3Client,
@@ -130,6 +134,19 @@ describe('process-job-complete handler', () => {
     mockedUpdateStatus.mockResolvedValue(undefined);
     mockedMediaUpdateStatus.mockResolvedValue(undefined);
     mockedDocClientSend.mockResolvedValue({} as any);
+  });
+
+  it('requests draft generation after completion with the session and starter', async () => {
+    await handler(createEvent());
+    expect(sendDraftGenerationMessage).toHaveBeenCalledWith({
+      sessionId: expect.any(String),
+      startedBy: 'user-001',
+    });
+  });
+
+  it('does not request draft generation for a FAILED job', async () => {
+    await handler(createEvent({ TranscriptionJobStatus: 'FAILED', FailureReason: 'x' }));
+    expect(sendDraftGenerationMessage).not.toHaveBeenCalled();
   });
 
   it('returns early when job is not found', async () => {

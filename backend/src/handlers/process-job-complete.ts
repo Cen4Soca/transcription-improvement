@@ -5,6 +5,7 @@ import * as transcriptionJobRepository from '../repositories/transcription-job-r
 import * as mediaFileRepository from '../repositories/media-file-repository.js';
 import * as sessionRepository from '../repositories/session-repository.js';
 import { suggestSessionName } from '../services/session-name-suggestion-service.js';
+import { sendDraftGenerationMessage } from '../utils/draft-queue.js';
 import { formatStartTimeForSK } from '../utils/format-start-time.js';
 
 // --- Interfaces ---
@@ -405,6 +406,9 @@ export async function handler(event: TranscribeJobEvent): Promise<void> {
   // Auto-name the session from the transcript. Non-fatal: failures keep the
   // default name (the transcribe job name).
   await applySuggestedSessionName(sessionId, job.transcribeJobName);
+  // Request AI draft generation in a separate Lambda (via SQS). Never throws:
+  // a send failure must not fail the transcription completion.
+  await sendDraftGenerationMessage({ sessionId, startedBy: job.startedBy });
 
   console.log(`Job ${job.jobId} marked as COMPLETED. SessionId: ${sessionId}`);
 }

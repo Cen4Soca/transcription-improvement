@@ -9,6 +9,7 @@ import { validationError, internalError } from '../utils/error-handler.js';
 import { ERROR_CODES } from '../utils/error-codes.js';
 import { checkSessionAccess } from '../services/access-control-service.js';
 import { docClient, TABLE_NAME } from '../utils/dynamodb-client.js';
+import { hashOriginalText } from '../services/draft-suggestion-service.js';
 
 export interface SegmentResponse {
   segmentId: string;
@@ -23,6 +24,22 @@ export interface SegmentResponse {
   deleted?: boolean;
   /** Set on a segment created by a split: the segmentId it was split from. */
   splitFrom?: string;
+  /** AI draft for the input field. Present only while it matches the current originalText. */
+  draftText?: string;
+}
+
+/**
+ * Return the stored AI draft only when it was generated from the current
+ * originalText (draftBaseHash matches). The hash, version and timestamp are
+ * internal attributes and are never returned.
+ */
+function draftTextOf(item: Record<string, unknown>): string | undefined {
+  const draftText = item['draftText'];
+  const baseHash = item['draftBaseHash'];
+  const originalText = item['originalText'];
+  if (typeof draftText !== 'string' || draftText === '') return undefined;
+  if (typeof baseHash !== 'string' || typeof originalText !== 'string') return undefined;
+  return baseHash === hashOriginalText(originalText) ? draftText : undefined;
 }
 
 /**
@@ -80,6 +97,7 @@ export async function handler(
           // The deletion marker is internal: expose the flag, not the marker text.
           consensusText: deleted ? undefined : (item['consensusText'] as string | undefined),
           ...(deleted ? { deleted: true } : {}),
+          ...(draftTextOf(item) !== undefined ? { draftText: draftTextOf(item) } : {}),
           ...(typeof item['splitFrom'] === 'string' ? { splitFrom: item['splitFrom'] as string } : {}),
         };
       });
