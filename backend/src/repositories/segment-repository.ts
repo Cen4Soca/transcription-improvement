@@ -1,4 +1,4 @@
-import { QueryCommand, TransactWriteCommand } from '@aws-sdk/lib-dynamodb';
+import { QueryCommand, TransactWriteCommand, UpdateCommand } from '@aws-sdk/lib-dynamodb';
 import { formatStartTimeForSK } from '../utils/format-start-time.js';
 import { DELETED_SENTINEL } from '../utils/deleted-sentinel.js';
 import { docClient, TABLE_NAME } from '../utils/dynamodb-client.js';
@@ -267,6 +267,96 @@ export async function unsplitSegmentRecord(params: {
     return true;
   } catch (error: unknown) {
     if (error instanceof Error && error.name === 'TransactionCanceledException') {
+      return false;
+    }
+    throw error;
+  }
+}
+
+/** Segment projection used by draft generation, including the stored draft markers. */
+export interface DraftTargetSegment {
+  sk: string;
+  segmentId: string;
+  startTime: number;
+  originalText: string;
+  speakerLabel?: string;
+  /** Hash of the originalText the stored draft was generated from. */
+  draftBaseHash?: string;
+  /** Prompt version the stored draft was generated with. */
+  draftVersion?: string;
+}
+
+/**
+ * List the segments of a session that are candidates for draft generation,
+ * in time order. Segments replaced by a split and segments confirmed as
+ * deleted are excluded. Empty-text filtering is left to the caller.
+ */
+export async function listDraftTargetSegments(sessionId: string): Promise<DraftTargetSegment[]> {
+  const items: Record<string, unknown>[] = [];
+  let exclusiveStartKey: Record<string, unknown> | undefined;
+  do {
+    const result = await docClient.send(
+      new QueryCommand({
+        TableName: TABLE_NAME,
+        KeyConditionExpression: 'PK = :pk AND begins_with(SK, :prefix)',
+        ExpressionAttributeValues: {
+          ':pk': `SESSION#${sessionId}`,
+          ':prefix': 'SEGMENT#',
+        },
+        ScanIndexForward: true,
+        ...(exclusiveStartKey ? { ExclusiveStartKey: exclusiveStartKey } : {}),
+      })
+    );
+    items.push(...((result.Items ?? []) as Record<string, unknown>[]));
+    exclusiveStartKey = result.LastEvaluatedKey as Record<string, unknown> | undefined;
+  } while (exclusiveStartKey);
+
+  return items
+    .filter((item) => !item['splitInto'] && item['deleted'] !== true)
+    .map((item) => ({
+      sk: item['SK'] as string,
+      segmentId: (item['segmentId'] as string) ?? '',
+      startTime: (item['startTime'] as number) ?? 0,
+      originalText: (item['originalText'] as string) ?? '',
+      ...(item['speakerLabel'] ? { speakerLabel: item['speakerLabel'] as string } : {}),
+      ...(typeof item['draftBaseHash'] === 'string' ? { draftBaseHash: item['draftBaseHash'] } : {}),
+      ...(typeof item['draftVersion'] === 'string' ? { draftVersion: item['draftVersion'] } : {}),
+    }));
+}
+
+/**
+ * Store an AI draft on a segment. Conditional on the segment still existing so
+ * a segment removed during generation is not resurrected.
+ *
+ * @returns false when the segment no longer exists.
+ */
+export async function saveSegmentDraft(params: {
+  sessionId: string;
+  sk: string;
+  draftText: string;
+  draftBaseHash: string;
+  draftVersion: string;
+  draftGeneratedAt: string;
+}): Promise<boolean> {
+  try {
+    await docClient.send(
+      new UpdateCommand({
+        TableName: TABLE_NAME,
+        Key: { PK: `SESSION#${params.sessionId}`, SK: params.sk },
+        UpdateExpression:
+          'SET draftText = :text, draftBaseHash = :hash, draftVersion = :version, draftGeneratedAt = :at',
+        ConditionExpression: 'attribute_exists(PK)',
+        ExpressionAttributeValues: {
+          ':text': params.draftText,
+          ':hash': params.draftBaseHash,
+          ':version': params.draftVersion,
+          ':at': params.draftGeneratedAt,
+        },
+      })
+    );
+    return true;
+  } catch (error: unknown) {
+    if (error instanceof Error && error.name === 'ConditionalCheckFailedException') {
       return false;
     }
     throw error;

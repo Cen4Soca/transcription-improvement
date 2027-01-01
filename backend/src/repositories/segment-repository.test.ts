@@ -320,3 +320,21 @@ describe('splitSegmentRecord on a segment that came from a split', () => {
     expect(putY!['Put']!.Item!['splitFrom']).toBe('h1');
   });
 });
+
+describe('saveSegmentDraft', () => {
+  it('updates draft attributes conditionally and reports a missing segment as false', async () => {
+    const { saveSegmentDraft } = await import('./segment-repository.js');
+    const { docClient } = await import('../utils/dynamodb-client.js');
+    const params = {
+      sessionId: 's1', sk: 'SEGMENT#0#a', draftText: 't', draftBaseHash: 'h', draftVersion: 'v1', draftGeneratedAt: 'now',
+    };
+    vi.mocked(docClient.send).mockResolvedValueOnce({} as never);
+    expect(await saveSegmentDraft(params)).toBe(true);
+    const input = (vi.mocked(docClient.send).mock.calls.at(-1)?.[0] as { input: Record<string, any> }).input;
+    expect(input.ConditionExpression).toBe('attribute_exists(PK)');
+    expect(input.Key).toEqual({ PK: 'SESSION#s1', SK: 'SEGMENT#0#a' });
+
+    vi.mocked(docClient.send).mockRejectedValueOnce(Object.assign(new Error('x'), { name: 'ConditionalCheckFailedException' }));
+    expect(await saveSegmentDraft(params)).toBe(false);
+  });
+});
