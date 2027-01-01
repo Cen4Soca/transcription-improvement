@@ -201,5 +201,9 @@
   "SEGMENT_ALREADY_SPLIT": "This segment was split and can no longer be edited. The list was refreshed.",
   "SEGMENT_NOT_SPLIT": "This segment is not a part of a split.",
   "SEGMENT_UNSPLIT_NOT_ALLOWED": "The split cannot be undone because a part of it has corrections, is confirmed, deleted or split again.",
-  "SEGMENT_UNSPLIT_FAILED": "Failed to undo the split."
+  "SEGMENT_UNSPLIT_FAILED": "Failed to undo the split.",
+  "DRAFT_MESSAGE_INVALID": "The draft generation request is invalid.",
+  "DRAFT_QUEUE_SEND_FAILED": "Failed to send the draft generation request.",
+  "DRAFT_GENERATION_INCOMPLETE": "Drafts could not be generated for some segments.",
+  "DRAFT_GENERATION_FAILED": "Failed to generate drafts."
 }

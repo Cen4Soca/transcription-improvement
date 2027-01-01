@@ -201,5 +201,9 @@
   "SEGMENT_ALREADY_SPLIT": "このセグメントは分割されたため操作できません。一覧を更新しました。",
   "SEGMENT_NOT_SPLIT": "このセグメントは分割されたものではありません。",
   "SEGMENT_UNSPLIT_NOT_ALLOWED": "分割後のセグメントに修正・確定・削除・再分割があるため、分割を取り消せません。",
-  "SEGMENT_UNSPLIT_FAILED": "分割の取り消しに失敗しました。"
+  "SEGMENT_UNSPLIT_FAILED": "分割の取り消しに失敗しました。",
+  "DRAFT_MESSAGE_INVALID": "下書き生成の依頼が不正です。",
+  "DRAFT_QUEUE_SEND_FAILED": "下書き生成の依頼を送信できませんでした。",
+  "DRAFT_GENERATION_INCOMPLETE": "一部のセグメントの下書きを生成できませんでした。",
+  "DRAFT_GENERATION_FAILED": "下書きの生成に失敗しました。"
 }
