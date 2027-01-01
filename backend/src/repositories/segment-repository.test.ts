@@ -338,3 +338,32 @@ describe('saveSegmentDraft', () => {
     expect(await saveSegmentDraft(params)).toBe(false);
   });
 });
+
+describe('getSessionSegments pagination', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it('follows LastEvaluatedKey and combines the segments of every page', async () => {
+    const { docClient } = await import('../utils/dynamodb-client.js');
+    const lastKey = { PK: 'SESSION#s1', SK: 'SEGMENT#0001' };
+    vi.mocked(docClient.send)
+      .mockResolvedValueOnce({
+        Items: [{ segmentId: 'seg1', startTime: 0, originalText: 'first' }],
+        LastEvaluatedKey: lastKey,
+      } as never)
+      .mockResolvedValueOnce({
+        Items: [{ segmentId: 'seg2', startTime: 1, originalText: 'second' }],
+      } as never);
+
+    const segments = await getSessionSegments('s1');
+
+    expect(segments.map((s) => s.segmentId)).toEqual(['seg1', 'seg2']);
+    expect(docClient.send).toHaveBeenCalledTimes(2);
+    expect(
+      (vi.mocked(docClient.send).mock.calls[1]![0] as unknown as { input: Record<string, unknown> }).input[
+        'ExclusiveStartKey'
+      ]
+    ).toEqual(lastKey);
+  });
+});

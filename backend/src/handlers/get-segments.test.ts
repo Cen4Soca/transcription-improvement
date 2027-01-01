@@ -71,3 +71,25 @@ describe('get-segments draftText', () => {
     expect(segments[1]).not.toHaveProperty('draftText');
   });
 });
+
+describe('get-segments pagination', () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  it('follows LastEvaluatedKey and returns the segments of every page in order', async () => {
+    const lastKey = { PK: 'SESSION#s1', SK: 'SEGMENT#0001' };
+    mockedSend
+      .mockResolvedValueOnce({
+        Items: [item({ segmentId: 'seg1' }), item({ segmentId: 'seg2' })],
+        LastEvaluatedKey: lastKey,
+      } as never)
+      .mockResolvedValueOnce({ Items: [item({ segmentId: 'seg3' })] } as never);
+
+    const segments = await getSegments();
+
+    expect(segments.map((s) => s['segmentId'])).toEqual(['seg1', 'seg2', 'seg3']);
+    expect(mockedSend).toHaveBeenCalledTimes(2);
+    expect((mockedSend.mock.calls[1]![0] as { input: Record<string, unknown> }).input['ExclusiveStartKey']).toEqual(
+      lastKey
+    );
+  });
+});

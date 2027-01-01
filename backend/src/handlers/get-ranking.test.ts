@@ -219,6 +219,38 @@ describe('GET /ranking handler', () => {
     expect(body.data.currentUser.score).toBe(2.0);
   });
 
+  it('sums the COUNT of every page when computing the rank (1 MB Query limit)', async () => {
+    mockSend.mockResolvedValueOnce({ Item: null }); // settings
+    mockSend.mockResolvedValueOnce({ Items: sampleRankingItems, Count: 3 });
+    mockSend.mockResolvedValueOnce({
+      Items: [
+        {
+          PK: 'RANKING#ALL',
+          SK: 'SCORE#9999999998.0000#user-x',
+          userId: 'user-x',
+          displayName: 'Xavier',
+          answerCount: 5,
+          accuracyRate: 40.0,
+          score: 2.0,
+        },
+      ],
+    });
+    const lastKey = { PK: 'RANKING#ALL', SK: 'SCORE#9999999990.0000#user-y' };
+    mockSend.mockResolvedValueOnce({ Count: 3, LastEvaluatedKey: lastKey });
+    mockSend.mockResolvedValueOnce({ Count: 4 });
+
+    const result = await handler(createEvent({ userId: 'user-x', displayName: 'Xavier' }));
+
+    expect(result.statusCode).toBe(200);
+    const body = JSON.parse(result.body as string);
+    expect(body.data.currentUser.rank).toBe(8);
+    const countCalls = mockSend.mock.calls
+      .map((c) => c[0] as Record<string, unknown>)
+      .filter((cmd) => cmd['Select'] === 'COUNT');
+    expect(countCalls).toHaveLength(2);
+    expect(countCalls[1]!['ExclusiveStartKey']).toEqual(lastKey);
+  });
+
   it('returns null currentUser when user has no ranking entry', async () => {
     mockSend.mockResolvedValueOnce({ Item: null }); // settings
     mockSend.mockResolvedValueOnce({ Items: sampleRankingItems, Count: 3 });

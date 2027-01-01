@@ -393,6 +393,45 @@ describe('access-control-service', () => {
     });
   });
 
+  describe('getAccessibleSessionIds pagination', () => {
+    it('follows LastEvaluatedKey for team and direct assignments', async () => {
+      const reviewer = createUser({ role: 'REVIEWER' });
+      const teamKey = { PK: 'TEAM#team-A', SK: 'ASSIGNMENT#session-1' };
+      const userKey = { PK: 'USER#user-123', SK: 'ASSIGNMENT#session-3' };
+      mockSend.mockImplementation(((command: { input: Record<string, any> }) => {
+        const input = command.input;
+        const values = input['ExpressionAttributeValues'] ?? {};
+        if (input['IndexName'] === 'GSI1') {
+          return Promise.resolve({ Items: [{ GSI1PK: 'USER#user-123', GSI1SK: 'TEAM#team-A' }] });
+        }
+        if (values[':pk'] === 'TEAM#team-A') {
+          return Promise.resolve(
+            input['ExclusiveStartKey']
+              ? { Items: [{ SK: 'ASSIGNMENT#session-2' }] }
+              : { Items: [{ SK: 'ASSIGNMENT#session-1' }], LastEvaluatedKey: teamKey }
+          );
+        }
+        if (values[':pk'] === 'USER#user-123') {
+          return Promise.resolve(
+            input['ExclusiveStartKey']
+              ? { Items: [{ SK: 'ASSIGNMENT#session-4' }] }
+              : { Items: [{ SK: 'ASSIGNMENT#session-3' }], LastEvaluatedKey: userKey }
+          );
+        }
+        return Promise.resolve({ Items: [] });
+      }) as any);
+
+      const result = await getAccessibleSessionIds(reviewer);
+
+      expect([...(result ?? [])].sort()).toEqual(['session-1', 'session-2', 'session-3', 'session-4']);
+      const resumed = mockSend.mock.calls
+        .map((c) => (c[0] as any).input)
+        .filter((input) => input.ExclusiveStartKey)
+        .map((input) => input.ExclusiveStartKey);
+      expect(resumed).toEqual(expect.arrayContaining([teamKey, userKey]));
+    });
+  });
+
   describe('canAccessMediaFile', () => {
     it('allows ADMIN to access any media file without DB queries', async () => {
       const admin = createUser({ role: 'ADMIN', userId: 'admin-1' });

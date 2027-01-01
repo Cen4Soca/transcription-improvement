@@ -55,6 +55,7 @@ import { deleteMediaScreenTextObjects } from './screen-text-pipeline-service.js'
 import { recordAuditLog } from './audit-service.js';
 import { canAccessMediaFile } from './access-control-service.js';
 import { docClient } from '../utils/dynamodb-client.js';
+import { setBatchBackoffBaseMs } from '../utils/dynamodb-batch.js';
 import type { AuthUser } from '../utils/auth-middleware.js';
 
 const mockedGetById = vi.mocked(mediaFileRepository.getById);
@@ -747,6 +748,97 @@ describe('DeletionService', () => {
         (call) => call[0]?.input?.RequestItems
       );
       expect(batchWriteCalls.length).toBeGreaterThan(0);
+    });
+
+    describe('cascade delete of a large session', () => {
+      beforeEach(() => setBatchBackoffBaseMs(0));
+
+      function setupPages(pages: string[][]) {
+        let page = 0;
+        mockedDocClientSend.mockImplementation((command: any) => {
+          if (command.input?.ProjectionExpression === 'GSI1PK') {
+            return Promise.resolve({ Item: { GSI1PK: 'TEAM#team-001' } });
+          }
+          if (command.input?.ProjectionExpression === 'transcriptionJobId') {
+            return Promise.resolve({ Item: { transcriptionJobId: 'job-001' } });
+          }
+          if (command.input?.KeyConditionExpression) {
+            const sks = pages[page] ?? [];
+            const hasMore = page < pages.length - 1;
+            page += 1;
+            return Promise.resolve({
+              Items: sks.map((sk) => ({ PK: 'SESSION#session-001', SK: sk })),
+              LastEvaluatedKey: hasMore ? { PK: 'SESSION#session-001', SK: sks[sks.length - 1] } : undefined,
+            });
+          }
+          return Promise.resolve({});
+        });
+      }
+
+      it('reads every Query page (LastEvaluatedKey) and deletes all items', async () => {
+        const page1 = Array.from({ length: 30 }, (_, i) => `SEGMENT#a${i}`);
+        const page2 = Array.from({ length: 30 }, (_, i) => `CORRECTION#b${i}`);
+        setupPages([page1, page2]);
+        await deleteTranscription({ sessionId: 'session-001', userId: 'admin-001', userRole: 'ADMIN' });
+        const queryCalls = mockedDocClientSend.mock.calls.filter((c) => c[0]?.input?.KeyConditionExpression);
+        expect(queryCalls.length).toBe(2);
+        expect(queryCalls[1][0].input.ExclusiveStartKey).toEqual({
+          PK: 'SESSION#session-001',
+          SK: page1[page1.length - 1],
+        });
+        const deleted = mockedDocClientSend.mock.calls
+          .filter((c) => c[0]?.input?.RequestItems)
+          .flatMap((c) => Object.values(c[0].input.RequestItems).flat() as any[])
+          .map((r) => r.DeleteRequest.Key.SK);
+        expect(deleted.sort()).toEqual([...page1, ...page2].sort());
+      });
+
+      it('retries UnprocessedItems from BatchWriteItem', async () => {
+        setupPages([['METADATA', 'SEGMENT#s1']]);
+        const base = mockedDocClientSend.getMockImplementation()!;
+        let batchCalls = 0;
+        mockedDocClientSend.mockImplementation((command: any) => {
+          if (command.input?.RequestItems) {
+            batchCalls += 1;
+            if (batchCalls === 1) {
+              return Promise.resolve({
+                UnprocessedItems: {
+                  [Object.keys(command.input.RequestItems)[0]]: [
+                    { DeleteRequest: { Key: { PK: 'SESSION#session-001', SK: 'SEGMENT#s1' } } },
+                  ],
+                },
+              });
+            }
+            return Promise.resolve({});
+          }
+          return base(command);
+        });
+        await deleteTranscription({ sessionId: 'session-001', userId: 'admin-001', userRole: 'ADMIN' });
+        expect(batchCalls).toBe(2);
+      });
+
+      it('fails (and records a partial deletion) when items stay unprocessed', async () => {
+        setupPages([['METADATA']]);
+        const base = mockedDocClientSend.getMockImplementation()!;
+        mockedDocClientSend.mockImplementation((command: any) => {
+          if (command.input?.RequestItems) {
+            return Promise.resolve({
+              UnprocessedItems: {
+                [Object.keys(command.input.RequestItems)[0]]: [
+                  { DeleteRequest: { Key: { PK: 'SESSION#session-001', SK: 'METADATA' } } },
+                ],
+              },
+            });
+          }
+          return base(command);
+        });
+        await expect(
+          deleteTranscription({ sessionId: 'session-001', userId: 'admin-001', userRole: 'ADMIN' })
+        ).rejects.toThrow('unprocessed');
+        expect(mockedRecordAuditLog).toHaveBeenCalledWith(
+          expect.objectContaining({ operationType: 'PARTIAL_DELETION_FAILURE', resourceType: 'ReviewSession' })
+        );
+      });
     });
 
     it('records AuditLog with session name', async () => {
