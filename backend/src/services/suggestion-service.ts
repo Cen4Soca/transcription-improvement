@@ -222,7 +222,7 @@ async function getCorrectionHistoryCandidates(
  * 4.5 is the current fast, cost-effective choice that is actually enabled.
  * Must match the model ID granted in infra (`api-stack.ts` / `bedrock-comprehend.ts`).
  */
-const BEDROCK_MODEL_ID =
+export const BEDROCK_MODEL_ID =
   process.env.BEDROCK_MODEL_ID ?? 'jp.anthropic.claude-haiku-4-5-20251001-v1:0';
 
 /** Comprehend language code for the transcription domain (Japanese). */
@@ -239,6 +239,21 @@ const BEDROCK_MAX_CANDIDATES = 3;
  */
 const MAX_CONTEXT_LENGTH = 2000;
 
+/**
+ * Japanese correction instructions shared by the single-segment prompt
+ * (buildBedrockPrompt) and the batch draft prompt (draft-suggestion-service),
+ * so both stay in sync.
+ */
+/** What to correct: mis-conversions and typos. */
+export const CORRECTION_TARGET_INSTRUCTION = '誤変換や誤字脱字を修正';
+/**
+ * Filler removal and meaning preservation. Applies to every output. The example
+ * anchors the expected behavior: fillers and the punctuation left around them are dropped.
+ */
+export const FILLER_AND_MEANING_INSTRUCTION =
+  '「えー」「えーと」「えっと」「あのー」「そのー」などのフィラー（言い淀み）は削除してください。' +
+  '例: 「えー、これから会議を、えっと始めます」→「これから会議を始めます」。' +
+  'フィラー以外の語句は意味を変えないでください。';
 /** Marker appended to the target segment line so Claude can locate the segment under review. */
 const TARGET_SEGMENT_MARKER = '  ← 修正対象のセグメント';
 
@@ -247,7 +262,7 @@ const TARGET_SEGMENT_MARKER = '  ← 修正対象のセグメント';
 let bedrockClient: BedrockRuntimeClient | undefined;
 let comprehendClient: ComprehendClient | undefined;
 
-function getBedrockClient(): BedrockRuntimeClient {
+export function getBedrockClient(): BedrockRuntimeClient {
   if (!bedrockClient) {
     // Target the Bedrock endpoint in the inference profile's source region
     // (e.g. eu-central-1 for an `eu.` profile). Falls back to the SDK default
@@ -469,7 +484,7 @@ async function loadScreenLines(mediaFileId: string): Promise<ScreenLine[]> {
   });
 }
 
-async function loadGlossaryTerms(teamId: string): Promise<GlossaryTerm[]> {
+export async function loadGlossaryTerms(teamId: string): Promise<GlossaryTerm[]> {
   return cached(glossaryCache, teamId, () => glossaryRepository.listGlossaryTerms(teamId));
 }
 
@@ -478,7 +493,7 @@ async function loadGlossaryTerms(teamId: string): Promise<GlossaryTerm[]> {
  * assigned teams intersected with the user's teams (all assigned teams for ADMIN).
  * Without a user, no glossary is used.
  */
-async function resolveEligibleTeams(sessionId: string, user: AuthUser | undefined): Promise<string[]> {
+export async function resolveEligibleTeams(sessionId: string, user: AuthUser | undefined): Promise<string[]> {
   if (!user) return [];
   const admin = isAdmin(user);
   const [sessionTeamIds, userTeamIds] = await Promise.all([
@@ -603,12 +618,8 @@ function buildBedrockPrompt(originalText: string, context?: string): string {
   const contextLine = context ? `\n周辺の文脈: ${context}` : '';
   return (
     '以下は音声の文字起こし結果の1セグメントです。' +
-    `誤変換や誤字脱字を修正した候補を最大${BEDROCK_MAX_CANDIDATES}件提案してください。` +
-    // Filler removal applies to every candidate. The example anchors the expected
-    // behavior: fillers and the punctuation left around them are dropped.
-    '全ての候補で、「えー」「えーと」「えっと」「あのー」「そのー」などのフィラー（言い淀み）は削除してください。' +
-    '例: 「えー、これから会議を、えっと始めます」→「これから会議を始めます」。' +
-    'フィラー以外の語句は意味を変えないでください。' +
+    `${CORRECTION_TARGET_INSTRUCTION}した候補を最大${BEDROCK_MAX_CANDIDATES}件提案してください。` +
+    `全ての候補で、${FILLER_AND_MEANING_INSTRUCTION}` +
     '各候補は修正後のテキストのみを1行ずつ出力し、番号・記号・説明は付けないでください。' +
     `\n\n文字起こしテキスト: ${originalText}${contextLine}`
   );
