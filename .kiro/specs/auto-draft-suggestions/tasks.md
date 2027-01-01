@@ -24,9 +24,9 @@
   - [x] 4.2 編集開始時の入力欄の初期値（自分の Correction がなければ下書き。`originalText` は元のまま）
   - [x] 4.3 行のマーカー表示（i18n: `review` namespace に ja / en の両方）
   - [x] 4.4 コンポーネントテスト（`vitest-axe` の違反ゼロ）
-- [ ] 5. 保守用スクリプト（`infra/scripts/backfill-draft-suggestions.ts`）
-  - [ ] 5.1 対象の抽出、`--dryrun` / `--execute` / `--env` / `--session-id` / `--limit`
-  - [ ] 5.2 ユニットテスト、`package.json` のスクリプト登録
+- [x] 5. 保守用スクリプト（`infra/scripts/backfill-draft-suggestions.ts`）
+  - [x] 5.1 対象の抽出、`--dryrun` / `--execute` / `--env` / `--session-id` / `--limit`
+  - [x] 5.2 ユニットテスト、`package.json` のスクリプト登録
 - [ ] 6. 全体の動作確認
   - [ ] 6.1 バックエンド・フロントエンド・infra の全テストと型チェック
   - [ ] 6.2 dev 環境での確認（design.md §8 の手順。デプロイが必要）
