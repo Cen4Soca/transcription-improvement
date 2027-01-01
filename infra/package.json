@@ -13,11 +13,13 @@
     "deploy:foundation": "cdk deploy *-FoundationStack",
     "backfill:review-assignments": "ts-node scripts/backfill-review-assignments.ts",
     "backfill:team-assignments": "ts-node scripts/backfill-team-assignments.ts",
+    "backfill:draft-suggestions": "ts-node scripts/backfill-draft-suggestions.ts",
     "diff": "cdk diff --all",
     "synth": "cdk synth --all"
   },
   "dependencies": {
     "@aws-sdk/client-dynamodb": "^3.600.0",
+    "@aws-sdk/client-sqs": "^3.1200.0",
     "@aws-sdk/lib-dynamodb": "^3.600.0",
     "aws-cdk-lib": "^2.277.0",
     "constructs": "^10.3.0",
