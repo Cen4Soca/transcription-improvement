@@ -6,6 +6,7 @@ import {
   SCREEN_TEXT_STATE_MACHINE_NAME,
   SCREEN_TEXT_START_DLQ_QUEUE_NAME,
 } from '../lib/constructs/screen-text-pipeline';
+import { DRAFT_DLQ_QUEUE_NAME } from '../lib/constructs/draft-suggestion-nested-stack';
 
 describe('MonitoringStack - on-screen text pipeline alarms', () => {
   let template: Template;
@@ -55,13 +56,27 @@ describe('MonitoringStack - on-screen text pipeline alarms', () => {
     });
   });
 
+  it('alarms when the draft generation dead-letter queue is not empty', () => {
+    template.hasResourceProperties('AWS::CloudWatch::Alarm', {
+      AlarmName: 'TestMonitoringStack-DraftSuggestionsDlq',
+      Namespace: 'AWS/SQS',
+      MetricName: 'ApproximateNumberOfMessagesVisible',
+      Dimensions: [{ Name: 'QueueName', Value: DRAFT_DLQ_QUEUE_NAME }],
+      Threshold: 0,
+      ComparisonOperator: 'GreaterThanThreshold',
+      Statistic: 'Maximum',
+      TreatMissingData: 'notBreaching',
+    });
+    template.hasOutput('DraftSuggestionsDlqAlarmArn', Match.anyValue());
+  });
+
   it('keeps the existing alarms', () => {
     for (const name of ['LambdaErrorRate', 'DynamoDbThrottle', 'ApiGateway4xxRate', 'ApiGateway5xxRate']) {
       template.hasResourceProperties('AWS::CloudWatch::Alarm', {
         AlarmName: `TestMonitoringStack-${name}`,
       });
     }
-    template.resourceCountIs('AWS::CloudWatch::Alarm', 6);
+    template.resourceCountIs('AWS::CloudWatch::Alarm', 7);
   });
 
   it('exports the new alarm ARNs', () => {

@@ -1,6 +1,7 @@
 import * as cdk from 'aws-cdk-lib';
 import * as cloudwatch from 'aws-cdk-lib/aws-cloudwatch';
 import { Construct } from 'constructs';
+import { DRAFT_DLQ_QUEUE_NAME } from '../constructs/draft-suggestion-nested-stack';
 import { screenTextStateMachineArn, SCREEN_TEXT_START_DLQ_QUEUE_NAME } from '../constructs/screen-text-pipeline';
 
 export interface MonitoringStackProps extends cdk.StackProps {
@@ -29,6 +30,7 @@ export class MonitoringStack extends cdk.Stack {
   public readonly apiGateway5xxAlarm: cloudwatch.Alarm;
   public readonly screenTextPipelineFailureAlarm: cloudwatch.Alarm;
   public readonly screenTextStartDlqAlarm: cloudwatch.Alarm;
+  public readonly draftSuggestionsDlqAlarm: cloudwatch.Alarm;
 
   constructor(scope: Construct, id: string, props: MonitoringStackProps) {
     super(scope, id, props);
@@ -226,6 +228,24 @@ export class MonitoringStack extends cdk.Stack {
       treatMissingData: cloudwatch.TreatMissingData.NOT_BREACHING,
     });
 
+    // A message in the DLQ means AI draft generation for a completed job failed three times.
+    // Re-send it with infra/scripts/backfill-draft-suggestions.ts or redrive the queue.
+    this.draftSuggestionsDlqAlarm = new cloudwatch.Alarm(this, 'DraftSuggestionsDlqAlarm', {
+      alarmName: `${id}-DraftSuggestionsDlq`,
+      alarmDescription: 'AI draft generation failed after all retries (DLQ not empty)',
+      metric: new cloudwatch.Metric({
+        namespace: 'AWS/SQS',
+        metricName: 'ApproximateNumberOfMessagesVisible',
+        dimensionsMap: { QueueName: DRAFT_DLQ_QUEUE_NAME },
+        statistic: 'Maximum',
+        period: cdk.Duration.minutes(5),
+      }),
+      threshold: 0,
+      evaluationPeriods: 1,
+      comparisonOperator: cloudwatch.ComparisonOperator.GREATER_THAN_THRESHOLD,
+      treatMissingData: cloudwatch.TreatMissingData.NOT_BREACHING,
+    });
+
     // --- CloudFormation Outputs ---
     new cdk.CfnOutput(this, 'LambdaErrorRateAlarmArn', {
       value: this.lambdaErrorAlarm.alarmArn,
@@ -253,6 +273,10 @@ export class MonitoringStack extends cdk.Stack {
     new cdk.CfnOutput(this, 'ScreenTextStartDlqAlarmArn', {
       value: this.screenTextStartDlqAlarm.alarmArn,
       exportName: `${id}-ScreenTextStartDlqAlarmArn`,
+    });
+    new cdk.CfnOutput(this, 'DraftSuggestionsDlqAlarmArn', {
+      value: this.draftSuggestionsDlqAlarm.alarmArn,
+      exportName: `${id}-DraftSuggestionsDlqAlarmArn`,
     });
   }
 }

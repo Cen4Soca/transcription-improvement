@@ -127,6 +127,7 @@ const monitoringStack = new MonitoringStack(app, `${env}-MonitoringStack`, {
     'transcription-review-process-job-complete',
     'transcription-review-consensus-aggregation',
     'transcription-review-malware-scan',
+    'transcription-review-generate-draft-suggestions',
   ],
   lambdaErrorRatePercent: alarmLambdaErrorRatePercent,
   dynamoThrottleCount: alarmDynamoThrottleCount,
