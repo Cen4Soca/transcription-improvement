@@ -1,13 +1,13 @@
 # 実装計画: 文字起こし完了時の AI 下書き自動生成
 
-- [ ] 1. バックエンド: 生成ロジック（`backend/src/services/draft-suggestion-service.ts`）
-  - [ ] 1.1 単一用プロンプトの指示文を定数に切り出し、バッチ用と共有する（`suggestion-service.ts`）
-  - [ ] 1.2 バッチの組み立て（30 件、時間順）とプロンプト生成
-  - [ ] 1.3 応答の JSON 解析と検証（id 一致、同一テキスト、長さ比、空文字）
-  - [ ] 1.4 用語集の解決（`computeEligibleTeams` + `job.startedBy`、バッチ用の用語上限）
-  - [ ] 1.5 下書きの保存（`draftText` / `draftBaseHash` / `draftVersion` / `draftGeneratedAt`、条件付き更新、既存分のスキップ）
-  - [ ] 1.6 `DRAFTJOB` の記録（状態、試行回数、件数）と二重起動の防止
-  - [ ] 1.7 ユニットテストとプロパティテスト（生成処理が Correction を作らないこと）
+- [x] 1. バックエンド: 生成ロジック（`backend/src/services/draft-suggestion-service.ts`）
+  - [x] 1.1 単一用プロンプトの指示文を定数に切り出し、バッチ用と共有する（`suggestion-service.ts`）
+  - [x] 1.2 バッチの組み立て（30 件、時間順）とプロンプト生成
+  - [x] 1.3 応答の JSON 解析と検証（id 一致、同一テキスト、長さ比、空文字）
+  - [x] 1.4 用語集の解決（`computeEligibleTeams` + `job.startedBy`、バッチ用の用語上限）
+  - [x] 1.5 下書きの保存（`draftText` / `draftBaseHash` / `draftVersion` / `draftGeneratedAt`、条件付き更新、既存分のスキップ）
+  - [x] 1.6 `DRAFTJOB` の記録（状態、試行回数、件数）と二重起動の防止
+  - [x] 1.7 ユニットテストとプロパティテスト（生成処理が Correction を作らないこと）
 - [ ] 2. バックエンド: ハンドラーと連携
   - [ ] 2.1 `generate-draft-suggestions` ハンドラー（SQS トリガー、失敗時の再配信）
   - [ ] 2.2 `process-job-complete` からの生成メッセージ送信（失敗しても完了処理は成功）
