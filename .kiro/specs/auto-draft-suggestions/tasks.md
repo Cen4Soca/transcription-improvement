@@ -13,12 +13,12 @@
   - [x] 2.2 `process-job-complete` からの生成メッセージ送信（失敗しても完了処理は成功）
   - [x] 2.3 `get-segments` に `draftText` を追加（ハッシュ一致時のみ、内部属性は返さない）
   - [x] 2.4 エラーコード・ログの整備（新しい失敗パターンは `ERROR_CODES` に追加）
-- [ ] 3. インフラ（CDK）
-  - [ ] 3.1 SQS キュー、DLQ、Lambda（timeout 900 秒、可視性タイムアウトはそれより長く）、権限（Bedrock、DynamoDB、SQS）
-  - [ ] 3.2 `process-job-complete` へのキュー送信権限と環境変数
-  - [ ] 3.3 `DRAFT_SUGGESTIONS_ENABLED` スイッチ（cdk.json のコンテキスト）
-  - [ ] 3.4 DLQ のアラーム（監視スタック）
-  - [ ] 3.5 CDK テスト
+- [x] 3. インフラ（CDK）
+  - [x] 3.1 SQS キュー、DLQ、Lambda（timeout 900 秒、可視性タイムアウトはそれより長く）、権限（Bedrock、DynamoDB、SQS）
+  - [x] 3.2 `process-job-complete` へのキュー送信権限と環境変数
+  - [x] 3.3 `DRAFT_SUGGESTIONS_ENABLED` スイッチ（cdk.json のコンテキスト）
+  - [x] 3.4 DLQ のアラーム（監視スタック）
+  - [x] 3.5 CDK テスト
 - [ ] 4. フロントエンド
   - [ ] 4.1 `Segment` 型に `draftText?` を追加（`frontend/src/types/`）
   - [ ] 4.2 編集開始時の入力欄の初期値（自分の Correction がなければ下書き。`originalText` は元のまま）
