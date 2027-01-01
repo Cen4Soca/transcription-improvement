@@ -23,7 +23,8 @@ function parseMessage(body: string): DraftGenerationMessage | null {
 /**
  * SQS trigger (draft generation queue, batch size 1).
  * Generates AI drafts for every segment of a session that has none yet.
- * A PARTIAL / FAILED run or an unexpected error throws, so SQS redelivers the
+ * A PARTIAL / FAILED run, a live run by another invocation (BUSY; SQS retries
+ * after the lease expires) or an unexpected error throws, so SQS redelivers the
  * message; the redelivery only processes segments without a draft. After
  * maxReceiveCount the message goes to the DLQ. Invalid messages are dropped
  * (redelivery cannot fix them). Drafts are never Corrections.
@@ -62,7 +63,7 @@ export async function handler(event: SQSEvent, context?: Context): Promise<void>
       );
       throw error;
     }
-    if (result.status === 'PARTIAL' || result.status === 'FAILED') {
+    if (result.status === 'PARTIAL' || result.status === 'FAILED' || result.status === 'BUSY') {
       console.error(
         JSON.stringify({
           msg: 'draft-generation-incomplete',

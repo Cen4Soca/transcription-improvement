@@ -7,6 +7,7 @@ vi.mock('../repositories/segment-repository.js', () => ({
 vi.mock('../repositories/draft-job-repository.js', () => ({
   tryAcquireDraftJob: vi.fn(),
   finishDraftJob: vi.fn(),
+  getDraftJob: vi.fn(),
 }));
 vi.mock('../repositories/user-repository.js', () => ({ getUserById: vi.fn() }));
 vi.mock('./suggestion-service.js', async () => {
@@ -33,7 +34,7 @@ import {
   resolveEligibleTeams,
 } from './suggestion-service.js';
 import { listDraftTargetSegments, saveSegmentDraft } from '../repositories/segment-repository.js';
-import { finishDraftJob, tryAcquireDraftJob } from '../repositories/draft-job-repository.js';
+import { finishDraftJob, getDraftJob, tryAcquireDraftJob } from '../repositories/draft-job-repository.js';
 import { getUserById } from '../repositories/user-repository.js';
 
 const config = getDraftConfig({});
@@ -133,8 +134,17 @@ describe('generateDraftSuggestions', () => {
     vi.mocked(finishDraftJob).mockResolvedValue(undefined);
   });
 
+  it('returns BUSY without generating when a live RUNNING run holds the lease (redelivery)', async () => {
+    vi.mocked(tryAcquireDraftJob).mockResolvedValue(false);
+    vi.mocked(getDraftJob).mockResolvedValue({ status: 'RUNNING' } as never);
+    const provider: DraftModelProvider = { generate: vi.fn() };
+    const result = await generateDraftSuggestions({ sessionId: 's', startedBy: 'u', provider });
+    expect(result.status).toBe('BUSY');
+    expect(provider.generate).not.toHaveBeenCalled();
+  });
   it('does nothing when the job cannot be acquired', async () => {
     vi.mocked(tryAcquireDraftJob).mockResolvedValue(false);
+    vi.mocked(getDraftJob).mockResolvedValue({ status: 'COMPLETED' } as never);
     const provider: DraftModelProvider = { generate: vi.fn() };
     const result = await generateDraftSuggestions({ sessionId: 's', startedBy: 'u', provider });
     expect(result.status).toBe('SKIPPED');

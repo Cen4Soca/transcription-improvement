@@ -41,12 +41,12 @@ describe('generate-draft-suggestions handler', () => {
     expect(deadline).toBeGreaterThanOrEqual(before + 900_000 - 60_000);
   });
 
-  it('succeeds for SKIPPED (another live run or already completed)', async () => {
+  it('succeeds for SKIPPED (already completed)', async () => {
     mockedGenerate.mockResolvedValue({ status: 'SKIPPED', ...done, generated: 0 });
     await expect(handler(sqsEvent(validBody))).resolves.toBeUndefined();
   });
 
-  it.each(['PARTIAL', 'FAILED'] as const)('throws on %s so SQS redelivers', async (status) => {
+  it.each(['PARTIAL', 'FAILED', 'BUSY'] as const)('throws on %s so SQS redelivers', async (status) => {
     mockedGenerate.mockResolvedValue({ status, ...done, failed: 2 });
     await expect(handler(sqsEvent(validBody))).rejects.toThrow('Draft generation did not complete.');
   });

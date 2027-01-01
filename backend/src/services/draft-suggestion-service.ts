@@ -16,6 +16,7 @@ import {
 } from '../repositories/segment-repository.js';
 import {
   finishDraftJob,
+  getDraftJob,
   tryAcquireDraftJob,
   type DraftJobStatus,
 } from '../repositories/draft-job-repository.js';
@@ -44,8 +45,12 @@ export const DEFAULT_DRAFT_MAX_LENGTH_RATIO = 1.5;
 export const DEFAULT_DRAFT_BATCH_GLOSSARY_MAX_TERMS = 50;
 /** Prompt version stored with each draft; bump to invalidate drafts from older prompts. */
 export const DEFAULT_DRAFT_PROMPT_VERSION = 'v1';
-/** A RUNNING record older than this is treated as a crashed run (Lambda timeout 900s + margin). */
-export const DRAFT_JOB_LEASE_MS = 16 * 60 * 1000;
+/**
+ * A RUNNING record older than this is treated as a crashed run. Lambda timeout
+ * (900 s) + margin, and shorter than the queue visibility timeout (960 s), so the
+ * lease has expired by the time SQS redelivers the message of a crashed run.
+ */
+export const DRAFT_JOB_LEASE_MS = 930 * 1000;
 /** Parallel DynamoDB updates while storing drafts. */
 const SAVE_CONCURRENCY = 10;
 /** Output token ceiling for one batch response. */
@@ -274,8 +279,8 @@ export interface GenerateDraftsParams {
 }
 
 export interface GenerateDraftsResult {
-  /** SKIPPED: another live run, or already COMPLETED. */
-  status: DraftJobStatus | 'SKIPPED';
+  /** SKIPPED: already COMPLETED. BUSY: another live run holds the lease (retry later). */
+  status: DraftJobStatus | 'SKIPPED' | 'BUSY';
   generated: number;
   failed: number;
   skipped: number;
@@ -299,7 +304,9 @@ export async function generateDraftSuggestions(
 
   const acquired = await tryAcquireDraftJob({ sessionId, now: now(), leaseMs: DRAFT_JOB_LEASE_MS });
   if (!acquired) {
-    return { status: 'SKIPPED', generated: 0, failed: 0, skipped: 0, discarded: 0 };
+    const existing = await getDraftJob(sessionId);
+    const status = existing?.status === 'RUNNING' ? 'BUSY' : 'SKIPPED';
+    return { status, generated: 0, failed: 0, skipped: 0, discarded: 0 };
   }
 
   let generated = 0;
