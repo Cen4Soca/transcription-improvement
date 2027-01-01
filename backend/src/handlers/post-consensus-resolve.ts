@@ -14,12 +14,13 @@ import type {
   APIGatewayProxyEventV2WithJWTAuthorizer,
   APIGatewayProxyResultV2,
 } from 'aws-lambda';
-import { PutCommand, QueryCommand, UpdateCommand } from '@aws-sdk/lib-dynamodb';
+import { PutCommand, UpdateCommand } from '@aws-sdk/lib-dynamodb';
 import { extractUser, requireRole } from '../utils/auth-middleware.js';
 import { successResponse, errorResponse } from '../utils/response-builder.js';
 import { validationError, notFoundError, internalError } from '../utils/error-handler.js';
 import { ERROR_CODES } from '../utils/error-codes.js';
 import { docClient, TABLE_NAME } from '../utils/dynamodb-client.js';
+import { queryAllItems } from '../utils/dynamodb-batch.js';
 import { isDeletionConsensus } from '../utils/consensus-votes.js';
 import { getSessionById } from '../repositories/session-repository.js';
 import { assertSessionEditable } from '../utils/session-guard.js';
@@ -165,20 +166,18 @@ interface SegmentRecord {
  * Returns the segment record with its PK/SK for subsequent updates.
  */
 async function getSegment(sessionId: string, segmentId: string): Promise<SegmentRecord | null> {
-  const result = await docClient.send(
-    new QueryCommand({
-      TableName: TABLE_NAME,
-      KeyConditionExpression: 'PK = :pk AND begins_with(SK, :prefix)',
-      FilterExpression: 'segmentId = :segmentId',
-      ExpressionAttributeValues: {
-        ':pk': `SESSION#${sessionId}`,
-        ':prefix': 'SEGMENT#',
-        ':segmentId': segmentId,
-      },
-    })
-  );
+  const items = await queryAllItems({
+    TableName: TABLE_NAME,
+    KeyConditionExpression: 'PK = :pk AND begins_with(SK, :prefix)',
+    FilterExpression: 'segmentId = :segmentId',
+    ExpressionAttributeValues: {
+      ':pk': `SESSION#${sessionId}`,
+      ':prefix': 'SEGMENT#',
+      ':segmentId': segmentId,
+    },
+  });
 
-  const item = result.Items?.[0];
+  const item = items[0];
   if (!item) {
     return null;
   }

@@ -2,13 +2,13 @@ import type {
   APIGatewayProxyEventV2WithJWTAuthorizer,
   APIGatewayProxyResultV2,
 } from 'aws-lambda';
-import { QueryCommand } from '@aws-sdk/lib-dynamodb';
 import { extractUser } from '../utils/auth-middleware.js';
 import { successResponse, errorResponse } from '../utils/response-builder.js';
 import { validationError, internalError } from '../utils/error-handler.js';
 import { ERROR_CODES } from '../utils/error-codes.js';
 import { checkSessionAccess } from '../services/access-control-service.js';
-import { docClient, TABLE_NAME } from '../utils/dynamodb-client.js';
+import { TABLE_NAME } from '../utils/dynamodb-client.js';
+import { queryAllItems } from '../utils/dynamodb-batch.js';
 import { hashOriginalText } from '../services/draft-suggestion-service.js';
 
 export interface SegmentResponse {
@@ -69,20 +69,18 @@ export async function handler(
     await checkSessionAccess(user, sessionId);
 
     try {
-      const result = await docClient.send(
-        new QueryCommand({
-          TableName: TABLE_NAME,
-          KeyConditionExpression: 'PK = :pk AND begins_with(SK, :prefix)',
-          ExpressionAttributeValues: {
-            ':pk': `SESSION#${sessionId}`,
-            ':prefix': 'SEGMENT#',
-          },
-          ScanIndexForward: true,
-        })
-      );
+      const items = await queryAllItems({
+        TableName: TABLE_NAME,
+        KeyConditionExpression: 'PK = :pk AND begins_with(SK, :prefix)',
+        ExpressionAttributeValues: {
+          ':pk': `SESSION#${sessionId}`,
+          ':prefix': 'SEGMENT#',
+        },
+        ScanIndexForward: true,
+      });
 
       // A segment replaced by a split is kept for history only; hide it.
-      const visibleItems = (result.Items ?? []).filter((item) => !item['splitInto']);
+      const visibleItems = items.filter((item) => !item['splitInto']);
       const segments: SegmentResponse[] = visibleItems.map((item) => {
         const deleted = item['deleted'] === true;
         return {

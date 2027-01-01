@@ -1,5 +1,6 @@
-import { PutCommand, QueryCommand } from '@aws-sdk/lib-dynamodb';
+import { PutCommand } from '@aws-sdk/lib-dynamodb';
 import { docClient, TABLE_NAME } from '../utils/dynamodb-client.js';
+import { queryAllItems } from '../utils/dynamodb-batch.js';
 
 /**
  * Cache of filler-detection results, one item per chunk of segments.
@@ -23,34 +24,24 @@ export async function getFillerChunkResults(
   sessionId: string
 ): Promise<Map<string, string[]>> {
   const results = new Map<string, string[]>();
-  let startKey: Record<string, unknown> | undefined;
-
-  do {
-    const page = await docClient.send(
-      new QueryCommand({
-        TableName: TABLE_NAME,
-        KeyConditionExpression: 'PK = :pk AND begins_with(SK, :prefix)',
-        ExpressionAttributeValues: {
-          ':pk': `SESSION#${sessionId}`,
-          ':prefix': FILLER_SK_PREFIX,
-        },
-        ExclusiveStartKey: startKey,
-      })
-    );
-
-    for (const item of page.Items ?? []) {
-      const sk = item['SK'] as string;
-      const flagged = item['fillerSegmentIds'];
-      if (Array.isArray(flagged)) {
-        results.set(
-          sk.slice(FILLER_SK_PREFIX.length),
-          flagged.filter((id): id is string => typeof id === 'string')
-        );
-      }
+  const items = await queryAllItems({
+    TableName: TABLE_NAME,
+    KeyConditionExpression: 'PK = :pk AND begins_with(SK, :prefix)',
+    ExpressionAttributeValues: {
+      ':pk': `SESSION#${sessionId}`,
+      ':prefix': FILLER_SK_PREFIX,
+    },
+  });
+  for (const item of items) {
+    const sk = item['SK'] as string;
+    const flagged = item['fillerSegmentIds'];
+    if (Array.isArray(flagged)) {
+      results.set(
+        sk.slice(FILLER_SK_PREFIX.length),
+        flagged.filter((id): id is string => typeof id === 'string')
+      );
     }
-    startKey = page.LastEvaluatedKey;
-  } while (startKey);
-
+  }
   return results;
 }
 

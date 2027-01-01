@@ -1,5 +1,5 @@
 import { S3Client, DeleteObjectCommand } from '@aws-sdk/client-s3';
-import { QueryCommand, BatchWriteCommand } from '@aws-sdk/lib-dynamodb';
+import { queryAllItems, batchWriteAll } from '../utils/dynamodb-batch.js';
 import { docClient, TABLE_NAME } from '../utils/dynamodb-client.js';
 import { AppError, forbiddenError, notFoundError } from '../utils/error-handler.js';
 import { ERROR_CODES } from '../utils/error-codes.js';
@@ -501,49 +501,28 @@ async function deleteTranscriptionJobsForMedia(mediaFileId: string): Promise<voi
 
 /**
  * Cascade delete all records associated with a session.
- * Deletes: SESSION# METADATA, SEGMENT#*, CORRECTION#*, CONSENSUS#* records.
+ * Deletes: SESSION# METADATA, SEGMENT#*, CORRECTION#*, CONSENSUS#* records, and any
+ * other item under the same partition (e.g. the draft generation job record).
+ *
+ * A single Query returns at most 1 MB, so every page is read (LastEvaluatedKey)
+ * before deleting; otherwise a large session (many segments and corrections) would
+ * be left partly undeleted. BatchWriteItem can also return UnprocessedItems
+ * (throttling), which are retried; if some still remain the function throws so the
+ * caller records PARTIAL_DELETION_FAILURE instead of reporting success.
  */
 async function cascadeDeleteSession(sessionId: string): Promise<void> {
-  // Query all items with PK=SESSION#{sessionId}
-  const result = await docClient.send(
-    new QueryCommand({
-      TableName: TABLE_NAME,
-      KeyConditionExpression: 'PK = :pk',
-      ExpressionAttributeValues: {
-        ':pk': `SESSION#${sessionId}`,
-      },
-      ProjectionExpression: 'PK, SK',
-    }),
+  const items = await queryAllItems({
+    TableName: TABLE_NAME,
+    KeyConditionExpression: 'PK = :pk',
+    ExpressionAttributeValues: {
+      ':pk': `SESSION#${sessionId}`,
+    },
+    ProjectionExpression: 'PK, SK',
+  });
+
+  await batchWriteAll(
+    items.map((item) => ({
+      DeleteRequest: { Key: { PK: item['PK'], SK: item['SK'] } },
+    })),
   );
-
-  const items = result.Items ?? [];
-
-  if (items.length === 0) {
-    return;
-  }
-
-  // BatchWrite has a limit of 25 items per request
-  const batches: Array<{ PK: string; SK: string }[]> = [];
-  for (let i = 0; i < items.length; i += 25) {
-    batches.push(
-      items.slice(i, i + 25).map((item) => ({
-        PK: item['PK'] as string,
-        SK: item['SK'] as string,
-      })),
-    );
-  }
-
-  for (const batch of batches) {
-    await docClient.send(
-      new BatchWriteCommand({
-        RequestItems: {
-          [TABLE_NAME]: batch.map((key) => ({
-            DeleteRequest: {
-              Key: { PK: key.PK, SK: key.SK },
-            },
-          })),
-        },
-      }),
-    );
-  }
 }

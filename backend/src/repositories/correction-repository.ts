@@ -1,5 +1,6 @@
 import { PutCommand, QueryCommand, UpdateCommand } from '@aws-sdk/lib-dynamodb';
 import { docClient, TABLE_NAME } from '../utils/dynamodb-client.js';
+import { queryAllItems } from '../utils/dynamodb-batch.js';
 
 export interface CorrectionRecord {
   correctionId: string;
@@ -174,19 +175,17 @@ export async function getCorrections(
   sessionId: string,
   userId: string
 ): Promise<CorrectionRecord[]> {
-  const result = await docClient.send(
-    new QueryCommand({
-      TableName: TABLE_NAME,
-      KeyConditionExpression: 'PK = :pk AND begins_with(SK, :prefix)',
-      ExpressionAttributeValues: {
-        ':pk': `SESSION#${sessionId}#USER#${userId}`,
-        ':prefix': 'CORRECTION#',
-      },
-      ScanIndexForward: true,
-    })
-  );
+  const items = await queryAllItems({
+    TableName: TABLE_NAME,
+    KeyConditionExpression: 'PK = :pk AND begins_with(SK, :prefix)',
+    ExpressionAttributeValues: {
+      ':pk': `SESSION#${sessionId}#USER#${userId}`,
+      ':prefix': 'CORRECTION#',
+    },
+    ScanIndexForward: true,
+  });
 
-  return (result.Items ?? []).map((item) => ({
+  return items.map((item) => ({
     correctionId: item['correctionId'] as string,
     sessionId: item['sessionId'] as string,
     segmentId: item['segmentId'] as string,
@@ -207,37 +206,30 @@ export async function getCorrections(
  */
 export async function getCorrectionsForSegment(segmentId: string): Promise<CorrectionRecord[]> {
   const records: CorrectionRecord[] = [];
-  let startKey: Record<string, unknown> | undefined;
-  do {
-    const result = await docClient.send(
-      new QueryCommand({
-        TableName: TABLE_NAME,
-        IndexName: 'GSI1',
-        KeyConditionExpression: 'GSI1PK = :gsi1pk AND begins_with(GSI1SK, :prefix)',
-        ExpressionAttributeValues: {
-          ':gsi1pk': `SEGMENT#${segmentId}`,
-          ':prefix': 'CORRECTION#',
-        },
-        ScanIndexForward: true,
-        ExclusiveStartKey: startKey,
-      })
-    );
-    for (const item of result.Items ?? []) {
-      records.push({
-        correctionId: item['correctionId'] as string,
-        sessionId: item['sessionId'] as string,
-        segmentId: item['segmentId'] as string,
-        userId: item['userId'] as string,
-        correctionType: item['correctionType'] as CorrectionRecord['correctionType'],
-        beforeText: item['beforeText'] as string,
-        afterText: item['afterText'] as string,
-        beforeSpeaker: item['beforeSpeaker'] as string | undefined,
-        afterSpeaker: item['afterSpeaker'] as string | undefined,
-        affectedSegmentCount: item['affectedSegmentCount'] as number | undefined,
-        createdAt: item['createdAt'] as string,
-      });
-    }
-    startKey = result.LastEvaluatedKey;
-  } while (startKey);
+  const items = await queryAllItems({
+    TableName: TABLE_NAME,
+    IndexName: 'GSI1',
+    KeyConditionExpression: 'GSI1PK = :gsi1pk AND begins_with(GSI1SK, :prefix)',
+    ExpressionAttributeValues: {
+      ':gsi1pk': `SEGMENT#${segmentId}`,
+      ':prefix': 'CORRECTION#',
+    },
+    ScanIndexForward: true,
+  });
+  for (const item of items) {
+    records.push({
+      correctionId: item['correctionId'] as string,
+      sessionId: item['sessionId'] as string,
+      segmentId: item['segmentId'] as string,
+      userId: item['userId'] as string,
+      correctionType: item['correctionType'] as CorrectionRecord['correctionType'],
+      beforeText: item['beforeText'] as string,
+      afterText: item['afterText'] as string,
+      beforeSpeaker: item['beforeSpeaker'] as string | undefined,
+      afterSpeaker: item['afterSpeaker'] as string | undefined,
+      affectedSegmentCount: item['affectedSegmentCount'] as number | undefined,
+      createdAt: item['createdAt'] as string,
+    });
+  }
   return records;
 }

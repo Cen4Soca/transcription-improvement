@@ -16,6 +16,7 @@
 
 import { DeleteCommand, PutCommand, QueryCommand } from '@aws-sdk/lib-dynamodb';
 import { docClient, TABLE_NAME } from '../utils/dynamodb-client.js';
+import { queryAllItems } from '../utils/dynamodb-batch.js';
 import {
   ALL_PERIODS,
   calculateScore,
@@ -76,20 +77,18 @@ export async function handler(event: ConsensusResultConfirmedEvent): Promise<voi
  * Uses GSI1 with PK=SEGMENT#{segmentId}.
  */
 async function getSegmentCorrections(segmentId: string): Promise<SegmentCorrection[]> {
-  const result = await docClient.send(
-    new QueryCommand({
-      TableName: TABLE_NAME,
-      IndexName: 'GSI1',
-      KeyConditionExpression: 'GSI1PK = :gsi1pk AND begins_with(GSI1SK, :prefix)',
-      ExpressionAttributeValues: {
-        ':gsi1pk': `SEGMENT#${segmentId}`,
-        ':prefix': 'CORRECTION#',
-      },
-      ScanIndexForward: true,
-    })
-  );
+  const items = await queryAllItems({
+    TableName: TABLE_NAME,
+    IndexName: 'GSI1',
+    KeyConditionExpression: 'GSI1PK = :gsi1pk AND begins_with(GSI1SK, :prefix)',
+    ExpressionAttributeValues: {
+      ':gsi1pk': `SEGMENT#${segmentId}`,
+      ':prefix': 'CORRECTION#',
+    },
+    ScanIndexForward: true,
+  });
 
-  return (result.Items ?? []).map((item) => ({
+  return items.map((item) => ({
     userId: item['userId'] as string,
     afterText: item['afterText'] as string,
     createdAt: item['createdAt'] as string,
@@ -200,20 +199,18 @@ async function getUserCorrectionsWithConsensus(
 
   // Get all sessions the user has corrections for
   // We query corrections by scanning GSI1 for the user's corrections
-  const sessionsResult = await docClient.send(
-    new QueryCommand({
-      TableName: TABLE_NAME,
-      IndexName: 'GSI1',
-      KeyConditionExpression: 'GSI1PK = :gsi1pk',
-      ExpressionAttributeValues: {
-        ':gsi1pk': `USER#${userId}`,
-      },
-    })
-  );
+  const sessionsItems = await queryAllItems({
+    TableName: TABLE_NAME,
+    IndexName: 'GSI1',
+    KeyConditionExpression: 'GSI1PK = :gsi1pk',
+    ExpressionAttributeValues: {
+      ':gsi1pk': `USER#${userId}`,
+    },
+  });
 
   // Find session IDs from team memberships and assignments
   const sessionIds = new Set<string>();
-  for (const item of sessionsResult.Items ?? []) {
+  for (const item of sessionsItems) {
     const sk = item['GSI1SK'] as string;
     if (sk?.startsWith('TEAM#')) {
       // This is a team membership — we need to find sessions via team assignments
@@ -252,18 +249,16 @@ async function getUserCorrectionsWithConsensus(
  * Get session IDs assigned to a team.
  */
 async function getTeamSessionIds(teamId: string): Promise<string[]> {
-  const result = await docClient.send(
-    new QueryCommand({
-      TableName: TABLE_NAME,
-      KeyConditionExpression: 'PK = :pk AND begins_with(SK, :prefix)',
-      ExpressionAttributeValues: {
-        ':pk': `TEAM#${teamId}`,
-        ':prefix': 'ASSIGNMENT#',
-      },
-    })
-  );
+  const items = await queryAllItems({
+    TableName: TABLE_NAME,
+    KeyConditionExpression: 'PK = :pk AND begins_with(SK, :prefix)',
+    ExpressionAttributeValues: {
+      ':pk': `TEAM#${teamId}`,
+      ':prefix': 'ASSIGNMENT#',
+    },
+  });
 
-  return (result.Items ?? []).map((item) => {
+  return items.map((item) => {
     const sk = item['SK'] as string;
     return sk.replace('ASSIGNMENT#', '');
   });
@@ -277,22 +272,20 @@ async function getUserSessionCorrections(
   userId: string,
   sessionId: string
 ): Promise<Array<{ segmentId: string; afterText: string }>> {
-  const result = await docClient.send(
-    new QueryCommand({
-      TableName: TABLE_NAME,
-      KeyConditionExpression: 'PK = :pk AND begins_with(SK, :prefix)',
-      ExpressionAttributeValues: {
-        ':pk': `SESSION#${sessionId}#USER#${userId}`,
-        ':prefix': 'CORRECTION#',
-      },
-      ScanIndexForward: false, // Latest first
-    })
-  );
+  const items = await queryAllItems({
+    TableName: TABLE_NAME,
+    KeyConditionExpression: 'PK = :pk AND begins_with(SK, :prefix)',
+    ExpressionAttributeValues: {
+      ':pk': `SESSION#${sessionId}#USER#${userId}`,
+      ':prefix': 'CORRECTION#',
+    },
+    ScanIndexForward: false, // Latest first
+  });
 
   // Deduplicate by segmentId — keep the latest voting correction per segment.
   // Speaker corrections (afterText '') are not answers and must not be scored.
   const latestBySegment = new Map<string, { segmentId: string; afterText: string }>();
-  for (const item of result.Items ?? []) {
+  for (const item of items) {
     const correctionType = (item['correctionType'] as string | undefined) ?? 'TEXT';
     if (correctionType !== 'TEXT' && correctionType !== 'DELETE') {
       continue;

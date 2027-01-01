@@ -2,14 +2,14 @@ import type {
   APIGatewayProxyEventV2WithJWTAuthorizer,
   APIGatewayProxyResultV2,
 } from 'aws-lambda';
-import { QueryCommand } from '@aws-sdk/lib-dynamodb';
 import { extractUser, requireRole } from '../utils/auth-middleware.js';
 import { successResponse, errorResponse } from '../utils/response-builder.js';
 import { validationError } from '../utils/error-handler.js';
 import { ERROR_CODES } from '../utils/error-codes.js';
 import { createModel, type ConfirmedSegment } from '../services/language-model-service.js';
 import { getTrainingLines } from '../services/screen-text-service.js';
-import { docClient, TABLE_NAME } from '../utils/dynamodb-client.js';
+import { TABLE_NAME } from '../utils/dynamodb-client.js';
+import { queryAllItems } from '../utils/dynamodb-batch.js';
 
 /**
  * POST /language-models
@@ -178,21 +178,19 @@ async function fetchConfirmedSegments(sessionIds: string[]): Promise<ConfirmedSe
   const allSegments: ConfirmedSegment[] = [];
 
   for (const sessionId of sessionIds) {
-    const result = await docClient.send(
-      new QueryCommand({
-        TableName: TABLE_NAME,
-        KeyConditionExpression: 'PK = :pk AND begins_with(SK, :prefix)',
-        FilterExpression: 'consensusStatus = :status',
-        ExpressionAttributeValues: {
-          ':pk': `SESSION#${sessionId}`,
-          ':prefix': 'SEGMENT#',
-          ':status': 'CONFIRMED',
-        },
-        ScanIndexForward: true,
-      })
-    );
+    const items = await queryAllItems({
+      TableName: TABLE_NAME,
+      KeyConditionExpression: 'PK = :pk AND begins_with(SK, :prefix)',
+      FilterExpression: 'consensusStatus = :status',
+      ExpressionAttributeValues: {
+        ':pk': `SESSION#${sessionId}`,
+        ':prefix': 'SEGMENT#',
+        ':status': 'CONFIRMED',
+      },
+      ScanIndexForward: true,
+    });
 
-    for (const item of result.Items ?? []) {
+    for (const item of items) {
       // Deleted segments (e.g. fillers) must not leak into training data.
       if (item['deleted'] === true) {
         continue;

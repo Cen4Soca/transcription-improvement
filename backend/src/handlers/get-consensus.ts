@@ -13,12 +13,12 @@ import type {
   APIGatewayProxyEventV2WithJWTAuthorizer,
   APIGatewayProxyResultV2,
 } from 'aws-lambda';
-import { QueryCommand } from '@aws-sdk/lib-dynamodb';
 import { extractUser, requireRole } from '../utils/auth-middleware.js';
 import { successResponse, errorResponse } from '../utils/response-builder.js';
 import { validationError, internalError } from '../utils/error-handler.js';
 import { ERROR_CODES } from '../utils/error-codes.js';
-import { docClient, TABLE_NAME } from '../utils/dynamodb-client.js';
+import { TABLE_NAME } from '../utils/dynamodb-client.js';
+import { queryAllItems } from '../utils/dynamodb-batch.js';
 import { latestVotesByUser } from '../utils/consensus-votes.js';
 
 export interface ConsensusSegment {
@@ -89,20 +89,18 @@ export async function handler(
  * Get all segments for a session from DynamoDB.
  */
 async function getSessionSegments(sessionId: string): Promise<ConsensusSegment[]> {
-  const result = await docClient.send(
-    new QueryCommand({
-      TableName: TABLE_NAME,
-      KeyConditionExpression: 'PK = :pk AND begins_with(SK, :prefix)',
-      ExpressionAttributeValues: {
-        ':pk': `SESSION#${sessionId}`,
-        ':prefix': 'SEGMENT#',
-      },
-      ScanIndexForward: true,
-    })
-  );
+  const items = await queryAllItems({
+    TableName: TABLE_NAME,
+    KeyConditionExpression: 'PK = :pk AND begins_with(SK, :prefix)',
+    ExpressionAttributeValues: {
+      ':pk': `SESSION#${sessionId}`,
+      ':prefix': 'SEGMENT#',
+    },
+    ScanIndexForward: true,
+  });
 
   // A segment replaced by a split is kept for history only; hide it.
-  return (result.Items ?? []).filter((item) => !item['splitInto']).map((item) => ({
+  return items.filter((item) => !item['splitInto']).map((item) => ({
     segmentId: item['segmentId'] as string,
     sessionId: item['sessionId'] as string,
     startTime: item['startTime'] as number,
@@ -120,21 +118,19 @@ async function getSessionSegments(sessionId: string): Promise<ConsensusSegment[]
  * Queries corrections via GSI1 and aggregates by answer text.
  */
 async function getReviewerAnswers(segmentId: string): Promise<ReviewerAnswer[]> {
-  const result = await docClient.send(
-    new QueryCommand({
-      TableName: TABLE_NAME,
-      IndexName: 'GSI1',
-      KeyConditionExpression: 'GSI1PK = :gsi1pk AND begins_with(GSI1SK, :prefix)',
-      ExpressionAttributeValues: {
-        ':gsi1pk': `SEGMENT#${segmentId}`,
-        ':prefix': 'CORRECTION#',
-      },
-      ScanIndexForward: true,
-    })
-  );
+  const items = await queryAllItems({
+    TableName: TABLE_NAME,
+    IndexName: 'GSI1',
+    KeyConditionExpression: 'GSI1PK = :gsi1pk AND begins_with(GSI1SK, :prefix)',
+    ExpressionAttributeValues: {
+      ':gsi1pk': `SEGMENT#${segmentId}`,
+      ':prefix': 'CORRECTION#',
+    },
+    ScanIndexForward: true,
+  });
 
   // One vote per reviewer: latest TEXT/DELETE correction (speaker changes never vote)
-  const votes = latestVotesByUser(result.Items ?? []);
+  const votes = latestVotesByUser(items);
 
   // Aggregate by answer text
   const answerMap = new Map<string, { count: number; userIds: string[] }>();

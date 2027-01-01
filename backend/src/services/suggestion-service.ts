@@ -1,4 +1,3 @@
-import { QueryCommand } from '@aws-sdk/lib-dynamodb';
 import {
   BedrockRuntimeClient,
   InvokeModelCommand,
@@ -9,7 +8,8 @@ import {
   DetectEntitiesCommand,
   type LanguageCode,
 } from '@aws-sdk/client-comprehend';
-import { docClient, TABLE_NAME } from '../utils/dynamodb-client.js';
+import { TABLE_NAME } from '../utils/dynamodb-client.js';
+import { queryAllItems } from '../utils/dynamodb-batch.js';
 import { resolveBedrockRegion } from '../utils/bedrock-region.js';
 import { inferenceControlParams } from '../utils/bedrock-model-features.js';
 import {
@@ -181,23 +181,21 @@ export function limitSuggestions(
 async function getCorrectionHistoryCandidates(
   segmentId: string
 ): Promise<SuggestionCandidate[]> {
-  const result = await docClient.send(
-    new QueryCommand({
-      TableName: TABLE_NAME,
-      IndexName: 'GSI1',
-      KeyConditionExpression: 'GSI1PK = :gsi1pk AND begins_with(GSI1SK, :prefix)',
-      ExpressionAttributeValues: {
-        ':gsi1pk': `SEGMENT#${segmentId}`,
-        ':prefix': 'CORRECTION#',
-      },
-      ScanIndexForward: false,
-    })
-  );
+  const items = await queryAllItems({
+    TableName: TABLE_NAME,
+    IndexName: 'GSI1',
+    KeyConditionExpression: 'GSI1PK = :gsi1pk AND begins_with(GSI1SK, :prefix)',
+    ExpressionAttributeValues: {
+      ':gsi1pk': `SEGMENT#${segmentId}`,
+      ':prefix': 'CORRECTION#',
+    },
+    ScanIndexForward: false,
+  });
 
   const seen = new Set<string>();
   const candidates: SuggestionCandidate[] = [];
 
-  for (const item of result.Items ?? []) {
+  for (const item of items) {
     const afterText = (item['afterText'] as string) ?? '';
     const trimmed = afterText.trim();
     if (trimmed !== '' && !seen.has(trimmed)) {

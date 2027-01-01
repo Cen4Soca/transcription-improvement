@@ -1,5 +1,6 @@
 import { DeleteCommand, GetCommand, PutCommand, QueryCommand, UpdateCommand } from '@aws-sdk/lib-dynamodb';
 import { docClient, TABLE_NAME } from '../utils/dynamodb-client.js';
+import { queryAllItems } from '../utils/dynamodb-batch.js';
 import {
   TranscriptionJob,
   TranscriptionJobStatus,
@@ -134,19 +135,17 @@ export async function updateStatus(
 export async function listByMediaFileId(
   mediaFileId: string
 ): Promise<TranscriptionJob[]> {
-  const result = await docClient.send(
-    new QueryCommand({
-      TableName: TABLE_NAME,
-      IndexName: 'GSI1',
-      KeyConditionExpression: 'GSI1PK = :gsi1pk AND begins_with(GSI1SK, :prefix)',
-      ExpressionAttributeValues: {
-        ':gsi1pk': TRANSCRIPTION_JOB_KEYS.gsi1pk(mediaFileId),
-        ':prefix': 'JOB#',
-      },
-    })
-  );
+  const items = await queryAllItems({
+    TableName: TABLE_NAME,
+    IndexName: 'GSI1',
+    KeyConditionExpression: 'GSI1PK = :gsi1pk AND begins_with(GSI1SK, :prefix)',
+    ExpressionAttributeValues: {
+      ':gsi1pk': TRANSCRIPTION_JOB_KEYS.gsi1pk(mediaFileId),
+      ':prefix': 'JOB#',
+    },
+  });
 
-  return (result.Items ?? []).map(mapItemToTranscriptionJob);
+  return items.map(mapItemToTranscriptionJob);
 }
 
 /**

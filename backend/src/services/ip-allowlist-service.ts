@@ -8,7 +8,6 @@
 
 import { v4 as uuidv4 } from 'uuid';
 import {
-  QueryCommand,
   PutCommand,
   DeleteCommand,
 } from '@aws-sdk/lib-dynamodb';
@@ -18,6 +17,7 @@ import {
   UpdateIPSetCommand,
 } from '@aws-sdk/client-wafv2';
 import { docClient, TABLE_NAME } from '../utils/dynamodb-client.js';
+import { queryAllItems } from '../utils/dynamodb-batch.js';
 import { validateCIDR } from '../utils/cidr-validator.js';
 import { validationError, internalError } from '../utils/error-handler.js';
 import { ERROR_CODES } from '../utils/error-codes.js';
@@ -45,18 +45,16 @@ export interface IPAllowlistEntry {
  * Retrieves all IP allowlist entries from DynamoDB.
  */
 export async function getAllEntries(): Promise<IPAllowlistEntry[]> {
-  const result = await docClient.send(
-    new QueryCommand({
-      TableName: TABLE_NAME,
-      KeyConditionExpression: 'PK = :pk AND begins_with(SK, :skPrefix)',
-      ExpressionAttributeValues: {
-        ':pk': 'IPALLOWLIST',
-        ':skPrefix': 'ENTRY#',
-      },
-    })
-  );
+  const items = await queryAllItems({
+    TableName: TABLE_NAME,
+    KeyConditionExpression: 'PK = :pk AND begins_with(SK, :skPrefix)',
+    ExpressionAttributeValues: {
+      ':pk': 'IPALLOWLIST',
+      ':skPrefix': 'ENTRY#',
+    },
+  });
 
-  return (result.Items ?? []).map(itemToEntry);
+  return items.map(itemToEntry);
 }
 
 /**

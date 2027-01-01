@@ -25,7 +25,7 @@ import type {
   APIGatewayProxyEventV2WithJWTAuthorizer,
   APIGatewayProxyResultV2,
 } from 'aws-lambda';
-import { PutCommand, QueryCommand, UpdateCommand } from '@aws-sdk/lib-dynamodb';
+import { PutCommand, UpdateCommand } from '@aws-sdk/lib-dynamodb';
 import { extractUser, isAdmin, requireRole } from '../utils/auth-middleware.js';
 import { successResponse, errorResponse } from '../utils/response-builder.js';
 import {
@@ -36,6 +36,7 @@ import {
 } from '../utils/error-handler.js';
 import { ERROR_CODES } from '../utils/error-codes.js';
 import { docClient, TABLE_NAME } from '../utils/dynamodb-client.js';
+import { queryAllItems } from '../utils/dynamodb-batch.js';
 import { latestVotesByUser, isDeletionConsensus } from '../utils/consensus-votes.js';
 import {
   getSessionById,
@@ -219,18 +220,16 @@ export async function handler(
  * Load all segments for a session (PK=SESSION#{sessionId}, SK begins_with SEGMENT#).
  */
 async function getSegments(sessionId: string): Promise<SegmentItem[]> {
-  const result = await docClient.send(
-    new QueryCommand({
-      TableName: TABLE_NAME,
-      KeyConditionExpression: 'PK = :pk AND begins_with(SK, :prefix)',
-      ExpressionAttributeValues: {
-        ':pk': `SESSION#${sessionId}`,
-        ':prefix': 'SEGMENT#',
-      },
-    })
-  );
+  const items = await queryAllItems({
+    TableName: TABLE_NAME,
+    KeyConditionExpression: 'PK = :pk AND begins_with(SK, :prefix)',
+    ExpressionAttributeValues: {
+      ':pk': `SESSION#${sessionId}`,
+      ':prefix': 'SEGMENT#',
+    },
+  });
 
-  return (result.Items ?? []).map((item) => ({
+  return items.map((item) => ({
     segmentId: item['segmentId'] as string,
     pk: item['PK'] as string,
     sk: item['SK'] as string,
@@ -244,21 +243,19 @@ async function getSegments(sessionId: string): Promise<SegmentItem[]> {
 async function getSegmentCorrections(
   segmentId: string
 ): Promise<Array<{ userId: string; afterText: string }>> {
-  const result = await docClient.send(
-    new QueryCommand({
-      TableName: TABLE_NAME,
-      IndexName: 'GSI1',
-      KeyConditionExpression: 'GSI1PK = :gsi1pk AND begins_with(GSI1SK, :prefix)',
-      ExpressionAttributeValues: {
-        ':gsi1pk': `SEGMENT#${segmentId}`,
-        ':prefix': 'CORRECTION#',
-      },
-      ScanIndexForward: true,
-    })
-  );
+  const items = await queryAllItems({
+    TableName: TABLE_NAME,
+    IndexName: 'GSI1',
+    KeyConditionExpression: 'GSI1PK = :gsi1pk AND begins_with(GSI1SK, :prefix)',
+    ExpressionAttributeValues: {
+      ':gsi1pk': `SEGMENT#${segmentId}`,
+      ':prefix': 'CORRECTION#',
+    },
+    ScanIndexForward: true,
+  });
 
   // One vote per reviewer: latest TEXT/DELETE correction (speaker changes never vote).
-  return latestVotesByUser(result.Items ?? []);
+  return latestVotesByUser(items);
 }
 
 /**

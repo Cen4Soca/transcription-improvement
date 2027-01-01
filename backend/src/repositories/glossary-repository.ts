@@ -14,12 +14,11 @@ import {
   DeleteCommand,
   GetCommand,
   PutCommand,
-  QueryCommand,
   TransactWriteCommand,
   UpdateCommand,
 } from '@aws-sdk/lib-dynamodb';
 import { docClient, TABLE_NAME } from '../utils/dynamodb-client.js';
-import { queryAllItems } from '../utils/dynamodb-batch.js';
+import { queryAllItems, queryCountAll } from '../utils/dynamodb-batch.js';
 import {
   GLOSSARY_KEYS,
   GLOSSARY_TERM_ENTITY_TYPE,
@@ -103,23 +102,12 @@ export async function listGlossaryTerms(teamId: string): Promise<GlossaryTerm[]>
 
 /** Number of terms of a team (strongly consistent, so the limit check is accurate). */
 export async function countGlossaryTerms(teamId: string): Promise<number> {
-  let count = 0;
-  let startKey: Record<string, unknown> | undefined;
-  do {
-    const result = await docClient.send(
-      new QueryCommand({
-        TableName: TABLE_NAME,
-        KeyConditionExpression: 'PK = :pk AND begins_with(SK, :prefix)',
-        ExpressionAttributeValues: { ':pk': GLOSSARY_KEYS.pk(teamId), ':prefix': GLOSSARY_KEYS.prefix },
-        Select: 'COUNT',
-        ConsistentRead: true,
-        ExclusiveStartKey: startKey,
-      })
-    );
-    count += result.Count ?? 0;
-    startKey = result.LastEvaluatedKey as Record<string, unknown> | undefined;
-  } while (startKey);
-  return count;
+  return queryCountAll({
+    TableName: TABLE_NAME,
+    KeyConditionExpression: 'PK = :pk AND begins_with(SK, :prefix)',
+    ExpressionAttributeValues: { ':pk': GLOSSARY_KEYS.pk(teamId), ':prefix': GLOSSARY_KEYS.prefix },
+    ConsistentRead: true,
+  });
 }
 
 export interface GlossaryFieldsUpdate {

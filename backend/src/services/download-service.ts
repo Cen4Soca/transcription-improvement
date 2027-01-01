@@ -1,5 +1,5 @@
-import { QueryCommand } from '@aws-sdk/lib-dynamodb';
-import { docClient, TABLE_NAME } from '../utils/dynamodb-client.js';
+import { TABLE_NAME } from '../utils/dynamodb-client.js';
+import { queryAllItems } from '../utils/dynamodb-batch.js';
 import { notFoundError } from '../utils/error-handler.js';
 import { ERROR_CODES } from '../utils/error-codes.js';
 import * as sessionRepository from '../repositories/session-repository.js';
@@ -229,19 +229,17 @@ export function generateDownloadFilename(
  * Returns segments with their consensus status and text.
  */
 async function getSessionSegments(sessionId: string): Promise<DownloadSegment[]> {
-  const result = await docClient.send(
-    new QueryCommand({
-      TableName: TABLE_NAME,
-      KeyConditionExpression: 'PK = :pk AND begins_with(SK, :prefix)',
-      ExpressionAttributeValues: {
-        ':pk': `SESSION#${sessionId}`,
-        ':prefix': 'SEGMENT#',
-      },
-      ScanIndexForward: true,
-    }),
-  );
+  const items = await queryAllItems({
+    TableName: TABLE_NAME,
+    KeyConditionExpression: 'PK = :pk AND begins_with(SK, :prefix)',
+    ExpressionAttributeValues: {
+      ':pk': `SESSION#${sessionId}`,
+      ':prefix': 'SEGMENT#',
+    },
+    ScanIndexForward: true,
+  });
 
-  return (result.Items ?? []).map((item) => ({
+  return items.map((item) => ({
     segmentId: item['segmentId'] as string,
     startTime: item['startTime'] as number,
     endTime: item['endTime'] as number,

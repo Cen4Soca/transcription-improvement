@@ -1,9 +1,9 @@
-import { QueryCommand } from '@aws-sdk/lib-dynamodb';
 import {
   BedrockRuntimeClient,
   InvokeModelCommand,
 } from '@aws-sdk/client-bedrock-runtime';
-import { docClient, TABLE_NAME } from '../utils/dynamodb-client.js';
+import { TABLE_NAME } from '../utils/dynamodb-client.js';
+import { queryAllItems } from '../utils/dynamodb-batch.js';
 import { resolveBedrockRegion } from '../utils/bedrock-region.js';
 import { inferenceControlParams } from '../utils/bedrock-model-features.js';
 
@@ -129,19 +129,17 @@ const defaultSessionNameProvider: SessionNameProvider = {
  * @returns The concatenated transcript text (possibly empty)
  */
 async function getTranscriptTextForSession(sessionId: string): Promise<string> {
-  const result = await docClient.send(
-    new QueryCommand({
-      TableName: TABLE_NAME,
-      KeyConditionExpression: 'PK = :pk AND begins_with(SK, :prefix)',
-      ExpressionAttributeValues: {
-        ':pk': `SESSION#${sessionId}`,
-        ':prefix': 'SEGMENT#',
-      },
-      ScanIndexForward: true,
-    })
-  );
+  const items = await queryAllItems({
+    TableName: TABLE_NAME,
+    KeyConditionExpression: 'PK = :pk AND begins_with(SK, :prefix)',
+    ExpressionAttributeValues: {
+      ':pk': `SESSION#${sessionId}`,
+      ':prefix': 'SEGMENT#',
+    },
+    ScanIndexForward: true,
+  });
 
-  const text = (result.Items ?? [])
+  const text = items
     // A segment replaced by a split would repeat the text of its two halves.
     .filter((item) => !item['splitInto'])
     .map((item) => (item['originalText'] as string | undefined) ?? '')

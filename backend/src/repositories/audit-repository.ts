@@ -13,11 +13,11 @@
  */
 
 import {
-  QueryCommand,
   PutCommand,
   BatchWriteCommand,
 } from '@aws-sdk/lib-dynamodb';
 import { docClient, TABLE_NAME } from '../utils/dynamodb-client.js';
+import { queryAllItems } from '../utils/dynamodb-batch.js';
 import type { AuditOperationType } from '../types/index.js';
 
 export type { AuditOperationType };
@@ -226,16 +226,14 @@ async function queryByActor(
     expressionValues[':end'] = `LOG#${endDate}\uffff`;
   }
 
-  const result = await docClient.send(
-    new QueryCommand({
-      TableName: TABLE_NAME,
-      IndexName: 'GSI1',
-      KeyConditionExpression: keyCondition,
-      ExpressionAttributeValues: expressionValues,
-    })
-  );
+  const items = await queryAllItems({
+    TableName: TABLE_NAME,
+    IndexName: 'GSI1',
+    KeyConditionExpression: keyCondition,
+    ExpressionAttributeValues: expressionValues,
+  });
 
-  return (result.Items ?? []).map(mapItemToAuditLog);
+  return items.map(mapItemToAuditLog);
 }
 
 /**
@@ -263,16 +261,14 @@ async function queryByOperationType(
     expressionValues[':end'] = `LOG#${endDate}\uffff`;
   }
 
-  const result = await docClient.send(
-    new QueryCommand({
-      TableName: TABLE_NAME,
-      IndexName: 'GSI2',
-      KeyConditionExpression: keyCondition,
-      ExpressionAttributeValues: expressionValues,
-    })
-  );
+  const items = await queryAllItems({
+    TableName: TABLE_NAME,
+    IndexName: 'GSI2',
+    KeyConditionExpression: keyCondition,
+    ExpressionAttributeValues: expressionValues,
+  });
 
-  return (result.Items ?? []).map(mapItemToAuditLog);
+  return items.map(mapItemToAuditLog);
 }
 
 /**
@@ -304,16 +300,13 @@ async function queryByDateRange(
       expressionValues[':end'] = `LOG#${endDate}\uffff`;
     }
 
-    const result = await docClient.send(
-      new QueryCommand({
-        TableName: TABLE_NAME,
-        KeyConditionExpression: keyCondition,
-        ExpressionAttributeValues: expressionValues,
-      })
-    );
+    const items = await queryAllItems({
+      TableName: TABLE_NAME,
+      KeyConditionExpression: keyCondition,
+      ExpressionAttributeValues: expressionValues,
+    });
 
-    const items = (result.Items ?? []).map(mapItemToAuditLog);
-    allItems.push(...items);
+    allItems.push(...items.map(mapItemToAuditLog));
   }
 
   return allItems;

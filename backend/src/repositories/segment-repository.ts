@@ -1,7 +1,8 @@
-import { QueryCommand, TransactWriteCommand, UpdateCommand } from '@aws-sdk/lib-dynamodb';
+import { TransactWriteCommand, UpdateCommand } from '@aws-sdk/lib-dynamodb';
 import { formatStartTimeForSK } from '../utils/format-start-time.js';
 import { DELETED_SENTINEL } from '../utils/deleted-sentinel.js';
 import { docClient, TABLE_NAME } from '../utils/dynamodb-client.js';
+import { queryAllItems } from '../utils/dynamodb-batch.js';
 
 /**
  * Lightweight projection of a transcription Segment used when building the
@@ -36,20 +37,18 @@ export interface SegmentSummary {
 export async function getSessionSegments(
   sessionId: string
 ): Promise<SegmentSummary[]> {
-  const result = await docClient.send(
-    new QueryCommand({
-      TableName: TABLE_NAME,
-      KeyConditionExpression: 'PK = :pk AND begins_with(SK, :prefix)',
-      ExpressionAttributeValues: {
-        ':pk': `SESSION#${sessionId}`,
-        ':prefix': 'SEGMENT#',
-      },
-      ScanIndexForward: true,
-    })
-  );
+  const items = await queryAllItems({
+    TableName: TABLE_NAME,
+    KeyConditionExpression: 'PK = :pk AND begins_with(SK, :prefix)',
+    ExpressionAttributeValues: {
+      ':pk': `SESSION#${sessionId}`,
+      ':prefix': 'SEGMENT#',
+    },
+    ScanIndexForward: true,
+  });
 
   // A segment replaced by a split is kept for history only; it is not part of the transcript.
-  return (result.Items ?? [])
+  return items
     .filter((item) => !item['splitInto'])
     .map((item) => {
       const speakerLabel = item['speakerLabel'] as string | undefined;
@@ -97,21 +96,19 @@ export async function getSegmentRecord(
   segmentId: string,
   options: { consistent?: boolean } = {}
 ): Promise<SegmentRecord | null> {
-  const result = await docClient.send(
-    new QueryCommand({
-      TableName: TABLE_NAME,
-      ...(options.consistent ? { ConsistentRead: true } : {}),
-      KeyConditionExpression: 'PK = :pk AND begins_with(SK, :prefix)',
-      FilterExpression: 'segmentId = :segmentId',
-      ExpressionAttributeValues: {
-        ':pk': `SESSION#${sessionId}`,
-        ':prefix': 'SEGMENT#',
-        ':segmentId': segmentId,
-      },
-    })
-  );
+  const items = await queryAllItems({
+    TableName: TABLE_NAME,
+    ...(options.consistent ? { ConsistentRead: true } : {}),
+    KeyConditionExpression: 'PK = :pk AND begins_with(SK, :prefix)',
+    FilterExpression: 'segmentId = :segmentId',
+    ExpressionAttributeValues: {
+      ':pk': `SESSION#${sessionId}`,
+      ':prefix': 'SEGMENT#',
+      ':segmentId': segmentId,
+    },
+  });
 
-  const item = result.Items?.[0];
+  const item = items[0];
   if (!item) {
     return null;
   }
@@ -292,25 +289,15 @@ export interface DraftTargetSegment {
  * deleted are excluded. Empty-text filtering is left to the caller.
  */
 export async function listDraftTargetSegments(sessionId: string): Promise<DraftTargetSegment[]> {
-  const items: Record<string, unknown>[] = [];
-  let exclusiveStartKey: Record<string, unknown> | undefined;
-  do {
-    const result = await docClient.send(
-      new QueryCommand({
-        TableName: TABLE_NAME,
-        KeyConditionExpression: 'PK = :pk AND begins_with(SK, :prefix)',
-        ExpressionAttributeValues: {
-          ':pk': `SESSION#${sessionId}`,
-          ':prefix': 'SEGMENT#',
-        },
-        ScanIndexForward: true,
-        ...(exclusiveStartKey ? { ExclusiveStartKey: exclusiveStartKey } : {}),
-      })
-    );
-    items.push(...((result.Items ?? []) as Record<string, unknown>[]));
-    exclusiveStartKey = result.LastEvaluatedKey as Record<string, unknown> | undefined;
-  } while (exclusiveStartKey);
-
+  const items = await queryAllItems({
+    TableName: TABLE_NAME,
+    KeyConditionExpression: 'PK = :pk AND begins_with(SK, :prefix)',
+    ExpressionAttributeValues: {
+      ':pk': `SESSION#${sessionId}`,
+      ':prefix': 'SEGMENT#',
+    },
+    ScanIndexForward: true,
+  });
   return items
     .filter((item) => !item['splitInto'] && item['deleted'] !== true)
     .map((item) => ({

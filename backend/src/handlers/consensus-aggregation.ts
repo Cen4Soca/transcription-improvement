@@ -14,6 +14,7 @@ import { getSegmentRecord } from '../repositories/segment-repository.js';
 import { PutCommand, QueryCommand, UpdateCommand } from '@aws-sdk/lib-dynamodb';
 import { EventBridgeClient, PutEventsCommand } from '@aws-sdk/client-eventbridge';
 import { docClient, TABLE_NAME } from '../utils/dynamodb-client.js';
+import { queryAllItems } from '../utils/dynamodb-batch.js';
 import { latestVotesByUser, isDeletionConsensus } from '../utils/consensus-votes.js';
 import {
   computeConsensus,
@@ -162,21 +163,19 @@ async function getSessionMetadata(sessionId: string): Promise<SessionMetadata | 
  * (deduplicates by userId, keeping the most recent).
  */
 async function getSegmentCorrections(segmentId: string): Promise<SegmentCorrection[]> {
-  const result = await docClient.send(
-    new QueryCommand({
-      TableName: TABLE_NAME,
-      IndexName: 'GSI1',
-      KeyConditionExpression: 'GSI1PK = :gsi1pk AND begins_with(GSI1SK, :prefix)',
-      ExpressionAttributeValues: {
-        ':gsi1pk': `SEGMENT#${segmentId}`,
-        ':prefix': 'CORRECTION#',
-      },
-      ScanIndexForward: true,
-    })
-  );
+  const items = await queryAllItems({
+    TableName: TABLE_NAME,
+    IndexName: 'GSI1',
+    KeyConditionExpression: 'GSI1PK = :gsi1pk AND begins_with(GSI1SK, :prefix)',
+    ExpressionAttributeValues: {
+      ':gsi1pk': `SEGMENT#${segmentId}`,
+      ':prefix': 'CORRECTION#',
+    },
+    ScanIndexForward: true,
+  });
 
   // One vote per reviewer: latest TEXT/DELETE correction (speaker changes never vote)
-  return latestVotesByUser(result.Items ?? []);
+  return latestVotesByUser(items);
 }
 
 /**
@@ -246,20 +245,18 @@ async function updateSegmentConsensusStatus(
   }
 
   // Find the segment's SK (we need to query for it since SK includes startTime)
-  const segmentResult = await docClient.send(
-    new QueryCommand({
-      TableName: TABLE_NAME,
-      KeyConditionExpression: 'PK = :pk AND begins_with(SK, :prefix)',
-      FilterExpression: 'segmentId = :segmentId',
-      ExpressionAttributeValues: {
-        ':pk': `SESSION#${sessionId}`,
-        ':prefix': 'SEGMENT#',
-        ':segmentId': segmentId,
-      },
-    })
-  );
+  const segmentItems = await queryAllItems({
+    TableName: TABLE_NAME,
+    KeyConditionExpression: 'PK = :pk AND begins_with(SK, :prefix)',
+    FilterExpression: 'segmentId = :segmentId',
+    ExpressionAttributeValues: {
+      ':pk': `SESSION#${sessionId}`,
+      ':prefix': 'SEGMENT#',
+      ':segmentId': segmentId,
+    },
+  });
 
-  const segmentItem = segmentResult.Items?.[0];
+  const segmentItem = segmentItems[0];
   if (!segmentItem) {
     console.error(`セグメントが見つかりません: ${segmentId}`);
     return;

@@ -1,5 +1,6 @@
-import { QueryCommand, BatchGetCommand, PutCommand, UpdateCommand, GetCommand, ScanCommand } from '@aws-sdk/lib-dynamodb';
+import { BatchGetCommand, PutCommand, UpdateCommand, GetCommand, ScanCommand } from '@aws-sdk/lib-dynamodb';
 import { docClient, TABLE_NAME } from '../utils/dynamodb-client.js';
+import { queryAllItems, queryCountAll } from '../utils/dynamodb-batch.js';
 
 export interface SessionRecord {
   sessionId: string;
@@ -57,21 +58,19 @@ export const SESSION_PAGE_SIZE = 50;
 export async function getSessionsByTeamId(
   teamId: string
 ): Promise<SessionRecord[]> {
-  const result = await docClient.send(
-    new QueryCommand({
-      TableName: TABLE_NAME,
-      IndexName: 'GSI1',
-      KeyConditionExpression:
-        'GSI1PK = :gsi1pk AND begins_with(GSI1SK, :prefix)',
-      ExpressionAttributeValues: {
-        ':gsi1pk': `TEAM#${teamId}`,
-        ':prefix': 'SESSION#',
-      },
-      ScanIndexForward: false,
-    })
-  );
+  const items = await queryAllItems({
+    TableName: TABLE_NAME,
+    IndexName: 'GSI1',
+    KeyConditionExpression:
+      'GSI1PK = :gsi1pk AND begins_with(GSI1SK, :prefix)',
+    ExpressionAttributeValues: {
+      ':gsi1pk': `TEAM#${teamId}`,
+      ':prefix': 'SESSION#',
+    },
+    ScanIndexForward: false,
+  });
 
-  return (result.Items ?? []).map(mapItemToSessionRecord);
+  return items.map(mapItemToSessionRecord);
 }
 
 /**
@@ -123,23 +122,21 @@ export async function getSessionsByIds(
  */
 export async function getAllSessions(): Promise<SessionRecord[]> {
   // Query all SESSION# items with SK=METADATA
-  const result = await docClient.send(
-    new QueryCommand({
-      TableName: TABLE_NAME,
-      IndexName: 'GSI1',
-      KeyConditionExpression:
-        'GSI1PK = :gsi1pk AND begins_with(GSI1SK, :prefix)',
-      ExpressionAttributeValues: {
-        ':gsi1pk': 'ALL_SESSIONS',
-        ':prefix': 'SESSION#',
-      },
-      ScanIndexForward: false,
-    })
-  );
+  const items = await queryAllItems({
+    TableName: TABLE_NAME,
+    IndexName: 'GSI1',
+    KeyConditionExpression:
+      'GSI1PK = :gsi1pk AND begins_with(GSI1SK, :prefix)',
+    ExpressionAttributeValues: {
+      ':gsi1pk': 'ALL_SESSIONS',
+      ':prefix': 'SESSION#',
+    },
+    ScanIndexForward: false,
+  });
 
   // If no items found via ALL_SESSIONS index, fall back to scanning by entity type
-  if (result.Items && result.Items.length > 0) {
-    return result.Items.map(mapItemToSessionRecord);
+  if (items && items.length > 0) {
+    return items.map(mapItemToSessionRecord);
   }
 
   // Fallback: use a scan with filter (less efficient but works without ALL_SESSIONS GSI entry)
@@ -319,21 +316,19 @@ export async function updateSessionSpeakerLabels(
 export async function getSegmentSpeakerLabels(
   sessionId: string
 ): Promise<string[]> {
-  const result = await docClient.send(
-    new QueryCommand({
-      TableName: TABLE_NAME,
-      KeyConditionExpression: 'PK = :pk AND begins_with(SK, :prefix)',
-      ExpressionAttributeValues: {
-        ':pk': `SESSION#${sessionId}`,
-        ':prefix': 'SEGMENT#',
-      },
-      ScanIndexForward: true,
-    })
-  );
+  const items = await queryAllItems({
+    TableName: TABLE_NAME,
+    KeyConditionExpression: 'PK = :pk AND begins_with(SK, :prefix)',
+    ExpressionAttributeValues: {
+      ':pk': `SESSION#${sessionId}`,
+      ':prefix': 'SEGMENT#',
+    },
+    ScanIndexForward: true,
+  });
 
   const seen = new Set<string>();
   const labels: string[] = [];
-  for (const item of result.Items ?? []) {
+  for (const item of items) {
     const label = item['speakerLabel'] as string | undefined;
     if (label && !seen.has(label)) {
       seen.add(label);
@@ -513,18 +508,16 @@ export async function addParticipant(
 export async function getParticipants(
   sessionId: string
 ): Promise<ParticipantRecord[]> {
-  const result = await docClient.send(
-    new QueryCommand({
-      TableName: TABLE_NAME,
-      KeyConditionExpression: 'PK = :pk AND begins_with(SK, :prefix)',
-      ExpressionAttributeValues: {
-        ':pk': `SESSION#${sessionId}`,
-        ':prefix': 'PARTICIPANT#',
-      },
-    })
-  );
+  const items = await queryAllItems({
+    TableName: TABLE_NAME,
+    KeyConditionExpression: 'PK = :pk AND begins_with(SK, :prefix)',
+    ExpressionAttributeValues: {
+      ':pk': `SESSION#${sessionId}`,
+      ':prefix': 'PARTICIPANT#',
+    },
+  });
 
-  return (result.Items ?? []).map((item) => ({
+  return items.map((item) => ({
     sessionId: item['sessionId'] as string,
     userId: item['userId'] as string,
     joinedAt: item['joinedAt'] as string,
@@ -535,19 +528,14 @@ export async function getParticipants(
  * Count the participants of a session.
  */
 export async function countParticipants(sessionId: string): Promise<number> {
-  const result = await docClient.send(
-    new QueryCommand({
-      TableName: TABLE_NAME,
-      KeyConditionExpression: 'PK = :pk AND begins_with(SK, :prefix)',
-      ExpressionAttributeValues: {
-        ':pk': `SESSION#${sessionId}`,
-        ':prefix': 'PARTICIPANT#',
-      },
-      Select: 'COUNT',
-    })
-  );
-
-  return result.Count ?? 0;
+  return queryCountAll({
+    TableName: TABLE_NAME,
+    KeyConditionExpression: 'PK = :pk AND begins_with(SK, :prefix)',
+    ExpressionAttributeValues: {
+      ':pk': `SESSION#${sessionId}`,
+      ':prefix': 'PARTICIPANT#',
+    },
+  });
 }
 
 /**
@@ -557,21 +545,19 @@ export async function countParticipants(sessionId: string): Promise<number> {
 export async function getSessionIdsByParticipantUserId(
   userId: string
 ): Promise<string[]> {
-  const result = await docClient.send(
-    new QueryCommand({
-      TableName: TABLE_NAME,
-      IndexName: 'GSI2',
-      KeyConditionExpression:
-        'GSI2PK = :gsi2pk AND begins_with(GSI2SK, :prefix)',
-      ExpressionAttributeValues: {
-        ':gsi2pk': `USER#${userId}`,
-        ':prefix': 'PARTICIPANT#',
-      },
-      ScanIndexForward: false,
-    })
-  );
+  const items = await queryAllItems({
+    TableName: TABLE_NAME,
+    IndexName: 'GSI2',
+    KeyConditionExpression:
+      'GSI2PK = :gsi2pk AND begins_with(GSI2SK, :prefix)',
+    ExpressionAttributeValues: {
+      ':gsi2pk': `USER#${userId}`,
+      ':prefix': 'PARTICIPANT#',
+    },
+    ScanIndexForward: false,
+  });
 
-  return (result.Items ?? []).map((item) => item['sessionId'] as string);
+  return items.map((item) => item['sessionId'] as string);
 }
 
 /**

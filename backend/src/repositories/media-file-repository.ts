@@ -1,5 +1,6 @@
-import { DeleteCommand, GetCommand, PutCommand, QueryCommand, ScanCommand, UpdateCommand } from '@aws-sdk/lib-dynamodb';
+import { DeleteCommand, GetCommand, PutCommand, ScanCommand, UpdateCommand } from '@aws-sdk/lib-dynamodb';
 import { docClient, TABLE_NAME } from '../utils/dynamodb-client.js';
+import { queryAllItems } from '../utils/dynamodb-batch.js';
 import {
   MediaFile,
   MediaFileStatus,
@@ -174,20 +175,18 @@ export async function deleteById(mediaFileId: string): Promise<void> {
  * Uses GSI2 with GSI2PK=USER#{uploadedBy} and GSI2SK begins_with MEDIA#.
  */
 export async function listByUploader(uploadedBy: string): Promise<MediaFile[]> {
-  const result = await docClient.send(
-    new QueryCommand({
-      TableName: TABLE_NAME,
-      IndexName: 'GSI2',
-      KeyConditionExpression: 'GSI2PK = :gsi2pk AND begins_with(GSI2SK, :prefix)',
-      ExpressionAttributeValues: {
-        ':gsi2pk': MEDIA_FILE_KEYS.gsi2pk(uploadedBy),
-        ':prefix': 'MEDIA#',
-      },
-      ScanIndexForward: false,
-    })
-  );
+  const items = await queryAllItems({
+    TableName: TABLE_NAME,
+    IndexName: 'GSI2',
+    KeyConditionExpression: 'GSI2PK = :gsi2pk AND begins_with(GSI2SK, :prefix)',
+    ExpressionAttributeValues: {
+      ':gsi2pk': MEDIA_FILE_KEYS.gsi2pk(uploadedBy),
+      ':prefix': 'MEDIA#',
+    },
+    ScanIndexForward: false,
+  });
 
-  return (result.Items ?? []).map(mapItemToMediaFile);
+  return items.map(mapItemToMediaFile);
 }
 
 /**
@@ -222,20 +221,18 @@ export async function listAll(): Promise<MediaFile[]> {
  * Uses GSI1 with GSI1PK=TEAM#{teamId} and GSI1SK begins_with MEDIA#.
  */
 export async function listByTeam(teamId: string): Promise<MediaFile[]> {
-  const result = await docClient.send(
-    new QueryCommand({
-      TableName: TABLE_NAME,
-      IndexName: 'GSI1',
-      KeyConditionExpression: 'GSI1PK = :gsi1pk AND begins_with(GSI1SK, :prefix)',
-      ExpressionAttributeValues: {
-        ':gsi1pk': MEDIA_FILE_KEYS.gsi1pk(teamId),
-        ':prefix': 'MEDIA#',
-      },
-      ScanIndexForward: false,
-    })
-  );
+  const items = await queryAllItems({
+    TableName: TABLE_NAME,
+    IndexName: 'GSI1',
+    KeyConditionExpression: 'GSI1PK = :gsi1pk AND begins_with(GSI1SK, :prefix)',
+    ExpressionAttributeValues: {
+      ':gsi1pk': MEDIA_FILE_KEYS.gsi1pk(teamId),
+      ':prefix': 'MEDIA#',
+    },
+    ScanIndexForward: false,
+  });
 
-  return (result.Items ?? []).map(mapItemToMediaFile);
+  return items.map(mapItemToMediaFile);
 }
 
 /**

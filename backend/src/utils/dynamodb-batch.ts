@@ -56,8 +56,27 @@ export async function queryAllItems(
   let startKey: Record<string, unknown> | undefined;
   do {
     const result = await docClient.send(new QueryCommand({ ...input, ExclusiveStartKey: startKey }));
-    items.push(...((result.Items ?? []) as Record<string, unknown>[]));
-    startKey = result.LastEvaluatedKey as Record<string, unknown> | undefined;
+    items.push(...((result?.Items ?? []) as Record<string, unknown>[]));
+    startKey = result?.LastEvaluatedKey as Record<string, unknown> | undefined;
   } while (startKey);
   return items;
+}
+
+/**
+ * Run a Query with `Select: 'COUNT'` to completion and sum the per-page counts
+ * (a single COUNT query also stops at 1 MB of evaluated data).
+ */
+export async function queryCountAll(
+  input: Omit<QueryCommandInput, 'ExclusiveStartKey' | 'Select'>
+): Promise<number> {
+  let count = 0;
+  let startKey: Record<string, unknown> | undefined;
+  do {
+    const result = await docClient.send(
+      new QueryCommand({ ...input, Select: 'COUNT', ExclusiveStartKey: startKey })
+    );
+    count += result?.Count ?? 0;
+    startKey = result?.LastEvaluatedKey as Record<string, unknown> | undefined;
+  } while (startKey);
+  return count;
 }

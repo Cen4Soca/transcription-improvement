@@ -34,6 +34,7 @@ import { successResponse, errorResponse } from '../utils/response-builder.js';
 import { validationError, internalError } from '../utils/error-handler.js';
 import { ERROR_CODES } from '../utils/error-codes.js';
 import { docClient, TABLE_NAME } from '../utils/dynamodb-client.js';
+import { queryAllItems, queryCountAll } from '../utils/dynamodb-batch.js';
 import { getRankingSettings } from './admin-ranking-settings.js';
 import type { ScorePeriod } from '../services/score-service.js';
 
@@ -180,20 +181,22 @@ async function queryRankingEntries(
   period: ScorePeriod,
   limit?: number
 ): Promise<Array<{ userId: string; displayName: string; answerCount: number; accuracyRate: number; score: number }>> {
-  const result = await docClient.send(
-    new QueryCommand({
-      TableName: TABLE_NAME,
-      KeyConditionExpression: 'PK = :pk AND begins_with(SK, :prefix)',
-      ExpressionAttributeValues: {
-        ':pk': `RANKING#${period}`,
-        ':prefix': 'SCORE#',
-      },
-      ScanIndexForward: true, // Ascending SK = descending score (inverted)
-      ...(limit ? { Limit: limit } : {}),
-    })
-  );
+  const queryInput = {
+    TableName: TABLE_NAME,
+    KeyConditionExpression: 'PK = :pk AND begins_with(SK, :prefix)',
+    ExpressionAttributeValues: {
+      ':pk': `RANKING#${period}`,
+      ':prefix': 'SCORE#',
+    },
+    ScanIndexForward: true, // Ascending SK = descending score (inverted)
+  };
+  // A caller-supplied limit is a user-visible page size (top N): keep a single limited
+  // Query. Without a limit, read every page so the whole ranking is returned.
+  const items = limit
+    ? ((await docClient.send(new QueryCommand({ ...queryInput, Limit: limit }))).Items ?? [])
+    : await queryAllItems(queryInput);
 
-  return (result.Items ?? []).map((item) => ({
+  return items.map((item) => ({
     userId: item['userId'] as string,
     displayName: item['displayName'] as string,
     answerCount: item['answerCount'] as number,
@@ -252,19 +255,15 @@ async function queryUserRankingEntry(
  * This determines the user's rank.
  */
 async function countEntriesAbove(period: ScorePeriod, userSk: string): Promise<number> {
-  const result = await docClient.send(
-    new QueryCommand({
-      TableName: TABLE_NAME,
-      KeyConditionExpression: 'PK = :pk AND SK < :sk',
-      ExpressionAttributeValues: {
-        ':pk': `RANKING#${period}`,
-        ':sk': userSk,
-      },
-      Select: 'COUNT',
-    })
-  );
-
-  return (result.Count ?? 0) + 1;
+  const count = await queryCountAll({
+    TableName: TABLE_NAME,
+    KeyConditionExpression: 'PK = :pk AND SK < :sk',
+    ExpressionAttributeValues: {
+      ':pk': `RANKING#${period}`,
+      ':sk': userSk,
+    },
+  });
+  return count + 1;
 }
 
 /**
@@ -273,19 +272,17 @@ async function countEntriesAbove(period: ScorePeriod, userSk: string): Promise<n
  */
 async function getTeamMemberIds(userId: string): Promise<Set<string> | null> {
   // First, get the user's team memberships
-  const membershipResult = await docClient.send(
-    new QueryCommand({
-      TableName: TABLE_NAME,
-      IndexName: 'GSI1',
-      KeyConditionExpression: 'GSI1PK = :gsi1pk AND begins_with(GSI1SK, :prefix)',
-      ExpressionAttributeValues: {
-        ':gsi1pk': `USER#${userId}`,
-        ':prefix': 'TEAM#',
-      },
-    })
-  );
+  const membershipItems = await queryAllItems({
+    TableName: TABLE_NAME,
+    IndexName: 'GSI1',
+    KeyConditionExpression: 'GSI1PK = :gsi1pk AND begins_with(GSI1SK, :prefix)',
+    ExpressionAttributeValues: {
+      ':gsi1pk': `USER#${userId}`,
+      ':prefix': 'TEAM#',
+    },
+  });
 
-  const teamIds = (membershipResult.Items ?? []).map(
+  const teamIds = membershipItems.map(
     (item) => (item['PK'] as string).replace('TEAM#', '')
   );
 
@@ -298,18 +295,16 @@ async function getTeamMemberIds(userId: string): Promise<Set<string> | null> {
   memberIds.add(userId); // Always include self
 
   for (const teamId of teamIds) {
-    const membersResult = await docClient.send(
-      new QueryCommand({
-        TableName: TABLE_NAME,
-        KeyConditionExpression: 'PK = :pk AND begins_with(SK, :prefix)',
-        ExpressionAttributeValues: {
-          ':pk': `TEAM#${teamId}`,
-          ':prefix': 'MEMBER#',
-        },
-      })
-    );
+    const membersItems = await queryAllItems({
+      TableName: TABLE_NAME,
+      KeyConditionExpression: 'PK = :pk AND begins_with(SK, :prefix)',
+      ExpressionAttributeValues: {
+        ':pk': `TEAM#${teamId}`,
+        ':prefix': 'MEMBER#',
+      },
+    });
 
-    for (const item of membersResult.Items ?? []) {
+    for (const item of membersItems) {
       const memberId = (item['SK'] as string).replace('MEMBER#', '');
       memberIds.add(memberId);
     }

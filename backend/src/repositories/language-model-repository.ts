@@ -26,6 +26,7 @@ import {
   DeleteCommand,
 } from '@aws-sdk/lib-dynamodb';
 import { docClient, TABLE_NAME } from '../utils/dynamodb-client.js';
+import { queryAllItems } from '../utils/dynamodb-batch.js';
 import type { LanguageModelMetadata } from '../types/index.js';
 
 const GSI3_PARTITION = 'LANGUAGEMODEL';
@@ -127,37 +128,33 @@ export async function getModel(
 export async function queryByTeam(
   teamId: string
 ): Promise<LanguageModelMetadata[]> {
-  const result = await docClient.send(
-    new QueryCommand({
-      TableName: TABLE_NAME,
-      IndexName: 'GSI1',
-      KeyConditionExpression: 'GSI1PK = :pk AND begins_with(GSI1SK, :prefix)',
-      ExpressionAttributeValues: {
-        ':pk': KEYS.gsi1pk(teamId),
-        ':prefix': LANGUAGE_MODEL_GSI1_PREFIX,
-      },
-    })
-  );
+  const items = await queryAllItems({
+    TableName: TABLE_NAME,
+    IndexName: 'GSI1',
+    KeyConditionExpression: 'GSI1PK = :pk AND begins_with(GSI1SK, :prefix)',
+    ExpressionAttributeValues: {
+      ':pk': KEYS.gsi1pk(teamId),
+      ':prefix': LANGUAGE_MODEL_GSI1_PREFIX,
+    },
+  });
 
-  return (result.Items ?? []).map(mapItem);
+  return items.map(mapItem);
 }
 
 /**
  * List all language models across all teams using GSI3 (ADMIN only).
  */
 export async function queryAll(): Promise<LanguageModelMetadata[]> {
-  const result = await docClient.send(
-    new QueryCommand({
-      TableName: TABLE_NAME,
-      IndexName: 'GSI3',
-      KeyConditionExpression: 'GSI3PK = :pk',
-      ExpressionAttributeValues: {
-        ':pk': GSI3_PARTITION,
-      },
-    })
-  );
+  const items = await queryAllItems({
+    TableName: TABLE_NAME,
+    IndexName: 'GSI3',
+    KeyConditionExpression: 'GSI3PK = :pk',
+    ExpressionAttributeValues: {
+      ':pk': GSI3_PARTITION,
+    },
+  });
 
-  return (result.Items ?? []).map(mapItem);
+  return items.map(mapItem);
 }
 
 /**

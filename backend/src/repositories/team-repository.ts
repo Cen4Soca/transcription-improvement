@@ -7,6 +7,7 @@ import {
   BatchWriteCommand,
 } from '@aws-sdk/lib-dynamodb';
 import { docClient, TABLE_NAME } from '../utils/dynamodb-client.js';
+import { queryAllItems } from '../utils/dynamodb-batch.js';
 
 export interface TeamRecord {
   teamId: string;
@@ -104,19 +105,17 @@ export async function getAllTeams(): Promise<TeamRecord[]> {
  * Uses GSI1 with GSI1PK=USER#{userId} and GSI1SK begins_with TEAM#.
  */
 export async function getTeamsByUserId(userId: string): Promise<TeamRecord[]> {
-  const result = await docClient.send(
-    new QueryCommand({
-      TableName: TABLE_NAME,
-      IndexName: 'GSI1',
-      KeyConditionExpression: 'GSI1PK = :gsi1pk AND begins_with(GSI1SK, :prefix)',
-      ExpressionAttributeValues: {
-        ':gsi1pk': `USER#${userId}`,
-        ':prefix': 'TEAM#',
-      },
-    })
-  );
+  const items = await queryAllItems({
+    TableName: TABLE_NAME,
+    IndexName: 'GSI1',
+    KeyConditionExpression: 'GSI1PK = :gsi1pk AND begins_with(GSI1SK, :prefix)',
+    ExpressionAttributeValues: {
+      ':gsi1pk': `USER#${userId}`,
+      ':prefix': 'TEAM#',
+    },
+  });
 
-  const teamIds = (result.Items ?? []).map((item) => {
+  const teamIds = items.map((item) => {
     const gsi1sk = item['GSI1SK'] as string;
     return gsi1sk.replace('TEAM#', '');
   });
@@ -224,18 +223,16 @@ export async function deleteTeam(teamId: string): Promise<void> {
  * Get all members of a team.
  */
 export async function getTeamMembers(teamId: string): Promise<TeamMembershipRecord[]> {
-  const result = await docClient.send(
-    new QueryCommand({
-      TableName: TABLE_NAME,
-      KeyConditionExpression: 'PK = :pk AND begins_with(SK, :prefix)',
-      ExpressionAttributeValues: {
-        ':pk': `TEAM#${teamId}`,
-        ':prefix': 'MEMBER#',
-      },
-    })
-  );
+  const items = await queryAllItems({
+    TableName: TABLE_NAME,
+    KeyConditionExpression: 'PK = :pk AND begins_with(SK, :prefix)',
+    ExpressionAttributeValues: {
+      ':pk': `TEAM#${teamId}`,
+      ':prefix': 'MEMBER#',
+    },
+  });
 
-  return (result.Items ?? []).map((item) => ({
+  return items.map((item) => ({
     teamId,
     userId: (item['SK'] as string).replace('MEMBER#', ''),
     createdAt: item['createdAt'] as string,
@@ -294,18 +291,16 @@ export async function removeTeamMember(
 export async function getTeamAssignments(
   teamId: string
 ): Promise<TeamAssignmentRecord[]> {
-  const result = await docClient.send(
-    new QueryCommand({
-      TableName: TABLE_NAME,
-      KeyConditionExpression: 'PK = :pk AND begins_with(SK, :prefix)',
-      ExpressionAttributeValues: {
-        ':pk': `TEAM#${teamId}`,
-        ':prefix': 'ASSIGNMENT#',
-      },
-    })
-  );
+  const items = await queryAllItems({
+    TableName: TABLE_NAME,
+    KeyConditionExpression: 'PK = :pk AND begins_with(SK, :prefix)',
+    ExpressionAttributeValues: {
+      ':pk': `TEAM#${teamId}`,
+      ':prefix': 'ASSIGNMENT#',
+    },
+  });
 
-  return (result.Items ?? []).map((item) => ({
+  return items.map((item) => ({
     teamId,
     sessionId: (item['SK'] as string).replace('ASSIGNMENT#', ''),
     createdBy: item['createdBy'] as string,
@@ -629,23 +624,16 @@ export async function hasAnyTeamAssignment(sessionId: string): Promise<boolean> 
  */
 export async function getTeamIdsForSession(sessionId: string): Promise<string[]> {
   const ids: string[] = [];
-  let startKey: Record<string, unknown> | undefined;
-  do {
-    const result = await docClient.send(
-      new QueryCommand({
-        TableName: TABLE_NAME,
-        IndexName: 'GSI1',
-        KeyConditionExpression: 'GSI1PK = :pk AND begins_with(GSI1SK, :prefix)',
-        ExpressionAttributeValues: { ':pk': `SESSION#${sessionId}`, ':prefix': 'TEAM#' },
-        ExclusiveStartKey: startKey,
-      })
-    );
-    for (const item of result.Items ?? []) {
-      const teamId = (item['GSI1SK'] as string).replace('TEAM#', '');
-      if (!ids.includes(teamId)) ids.push(teamId);
-    }
-    startKey = result.LastEvaluatedKey as Record<string, unknown> | undefined;
-  } while (startKey);
+  const items = await queryAllItems({
+    TableName: TABLE_NAME,
+    IndexName: 'GSI1',
+    KeyConditionExpression: 'GSI1PK = :pk AND begins_with(GSI1SK, :prefix)',
+    ExpressionAttributeValues: { ':pk': `SESSION#${sessionId}`, ':prefix': 'TEAM#' },
+  });
+  for (const item of items) {
+    const teamId = (item['GSI1SK'] as string).replace('TEAM#', '');
+    if (!ids.includes(teamId)) ids.push(teamId);
+  }
   return ids;
 }
 
@@ -656,18 +644,16 @@ export async function getTeamIdsForSession(sessionId: string): Promise<string[]>
 export async function getReviewAssignmentsByUser(
   userId: string
 ): Promise<ReviewAssignmentRecord[]> {
-  const result = await docClient.send(
-    new QueryCommand({
-      TableName: TABLE_NAME,
-      KeyConditionExpression: 'PK = :pk AND begins_with(SK, :prefix)',
-      ExpressionAttributeValues: {
-        ':pk': `USER#${userId}`,
-        ':prefix': 'ASSIGNMENT#',
-      },
-    })
-  );
+  const items = await queryAllItems({
+    TableName: TABLE_NAME,
+    KeyConditionExpression: 'PK = :pk AND begins_with(SK, :prefix)',
+    ExpressionAttributeValues: {
+      ':pk': `USER#${userId}`,
+      ':prefix': 'ASSIGNMENT#',
+    },
+  });
 
-  return (result.Items ?? [])
+  return items
     .filter((item) => item['entityType'] === 'ReviewAssignment')
     .map((item) => ({
       userId,
