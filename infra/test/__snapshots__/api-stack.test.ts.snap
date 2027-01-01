@@ -2458,6 +2458,30 @@ exports.handler = async (event, context) => {
       },
       "Type": "AWS::IAM::Policy",
     },
+    "DraftSuggestionStackNestedStackDraftSuggestionStackNestedStackResource94F2E4D7": {
+      "DeletionPolicy": "Delete",
+      "Properties": {
+        "Parameters": {
+          "referencetoTestApiStackAppEventBus9358B1A0Ref": {
+            "Ref": "AppEventBusAEEA9E1B",
+          },
+        },
+        "TemplateURL": {
+          "Fn::Join": [
+            "",
+            [
+              "https://s3.ap-northeast-1.",
+              {
+                "Ref": "AWS::URLSuffix",
+              },
+              "/cdk-hnb659fds-assets-123456789012-ap-northeast-1/c8132d26c26fd9b44986bae466a960f81551b98492739fbd027f7f2c583b240a.json",
+            ],
+          ],
+        },
+      },
+      "Type": "AWS::CloudFormation::Stack",
+      "UpdateReplacePolicy": "Delete",
+    },
     "DynamicIpSet": {
       "Properties": {
         "Addresses": [],
@@ -15093,6 +15117,13 @@ exports.handler = async (event, context) => {
             "DATA_BUCKET_NAME": {
               "Fn::ImportValue": "TestFoundationStack:ExportsOutputRefDataBucketE3889A50250F5285",
             },
+            "DRAFT_QUEUE_URL": {
+              "Fn::GetAtt": [
+                "DraftSuggestionStackNestedStackDraftSuggestionStackNestedStackResource94F2E4D7",
+                "Outputs.TestApiStackDraftSuggestionStackDraftQueue2CDB4831Ref",
+              ],
+            },
+            "DRAFT_SUGGESTIONS_ENABLED": "true",
             "DYNAMODB_TABLE_NAME": {
               "Fn::ImportValue": "TestFoundationStack:ExportsOutputRefTranscriptionReviewApp385243817DCB972D",
             },
@@ -15263,6 +15294,16 @@ exports.handler = async (event, context) => {
               "Effect": "Allow",
               "Resource": {
                 "Fn::ImportValue": "TestFoundationStack:ExportsOutputFnGetAttAppKey51DFC408Arn13873993",
+              },
+            },
+            {
+              "Action": "sqs:SendMessage",
+              "Effect": "Allow",
+              "Resource": {
+                "Fn::GetAtt": [
+                  "DraftSuggestionStackNestedStackDraftSuggestionStackNestedStackResource94F2E4D7",
+                  "Outputs.TestApiStackDraftSuggestionStackDraftQueue2CDB4831Arn",
+                ],
               },
             },
             {

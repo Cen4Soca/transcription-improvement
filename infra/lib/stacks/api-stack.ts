@@ -19,6 +19,7 @@ import { resolveStalledThresholdDays } from '../constructs/stalled-threshold';
 import { resolveScreenTextSettings } from '../constructs/screen-text-pipeline';
 import { ScreenTextNestedStack } from '../constructs/screen-text-nested-stack';
 import { SegmentDeletionNestedStack } from '../constructs/segment-deletion-nested-stack';
+import { DraftSuggestionNestedStack, resolveDraftSuggestionsEnabled } from '../constructs/draft-suggestion-nested-stack';
 import type { ApiLambdaContext, CreateLambdaOptions } from './api-stack-lambda-context';
 import { createCloudFrontKeyPair, configureMediaUploadNotification } from './api-stack-custom-resources';
 import { createReviewLambdas } from './api-stack-lambdas-review';
@@ -152,6 +153,20 @@ export class ApiStack extends cdk.Stack {
       commonEnv,
     });
 
+    // AI draft generation (queue, DLQ, Lambda) also lives in a nested stack. The switch comes from
+    // cdk.json context `draftSuggestionsEnabled` (default true); set false to stop generation.
+    const draftSuggestionsEnabled = resolveDraftSuggestionsEnabled(
+      this.node.tryGetContext('draftSuggestionsEnabled')
+    );
+    const draftSuggestions = new DraftSuggestionNestedStack(this, 'DraftSuggestionStack', {
+      table: props.table,
+      kmsKey: props.kmsKey,
+      bedrockComprehend,
+      bedrockModelId,
+      commonEnv: screenTextEnv,
+      enabled: draftSuggestionsEnabled,
+    });
+
     // --- WAF IP Set for dynamic IP allowlist management ---
     const envName = this.node.tryGetContext('env') as string || 'dev';
     const wafIpSet = new cdk.aws_wafv2.CfnIPSet(this, 'DynamicIpSet', {
@@ -256,6 +271,8 @@ export class ApiStack extends cdk.Stack {
       bedrockModelId,
       bedrockComprehend,
       screenTextEnv,
+      draftQueue: draftSuggestions.queue,
+      draftSuggestionsEnabled,
     });
     const { processUploadFn, processJobCompleteFn } = transcriptionLambdas;
 

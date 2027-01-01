@@ -1,4 +1,5 @@
 import * as cdk from 'aws-cdk-lib';
+import type * as sqs from 'aws-cdk-lib/aws-sqs';
 import type { BedrockComprehend } from '../constructs/bedrock-comprehend';
 import { grantStopScreenTextExecutions } from '../constructs/screen-text-pipeline';
 import type { LambdaFunction } from '../constructs/lambda-function';
@@ -29,11 +30,15 @@ export interface TranscriptionOptions {
   bedrockModelId: string;
   bedrockComprehend: BedrockComprehend;
   screenTextEnv: Record<string, string>;
+  /** AI draft generation queue (process-job-complete sends one message per completed job). */
+  draftQueue: sqs.IQueue;
+  /** Value of DRAFT_SUGGESTIONS_ENABLED. */
+  draftSuggestionsEnabled: 'true' | 'false';
 }
 
 export function createTranscriptionLambdas(ctx: ApiLambdaContext, options: TranscriptionOptions): TranscriptionLambdas {
   const { stack, props, eventBus, handlersDir, commonEnv, createLambda } = ctx;
-  const { presignedUrlExpirySeconds, transcribeEnv, bedrockModelId, bedrockComprehend, screenTextEnv } = options;
+  const { presignedUrlExpirySeconds, transcribeEnv, bedrockModelId, bedrockComprehend, screenTextEnv, draftQueue, draftSuggestionsEnabled } = options;
 
     // --- New Transcription Workflow Lambda Functions ---
 
@@ -239,7 +244,12 @@ export function createTranscriptionLambdas(ctx: ApiLambdaContext, options: Trans
     const processJobCompleteFn = createLambda('ProcessJobComplete', {
       entry: handlersDir,
       description: 'EventBridge: Transcribe job completed → Process results',
-      environment: { ...commonEnv, BEDROCK_MODEL_ID: bedrockModelId },
+      environment: {
+        ...commonEnv,
+        BEDROCK_MODEL_ID: bedrockModelId,
+        DRAFT_QUEUE_URL: draftQueue.queueUrl,
+        DRAFT_SUGGESTIONS_ENABLED: draftSuggestionsEnabled,
+      },
       timeoutSeconds: 120,
     });
     // Needed for auto session-name suggestion on job completion.
@@ -247,6 +257,14 @@ export function createTranscriptionLambdas(ctx: ApiLambdaContext, options: Trans
     processJobCompleteFn.grantDynamoDbReadWrite(props.table.tableArn);
     processJobCompleteFn.grantS3ReadWrite(props.dataBucket.bucketArn);
     processJobCompleteFn.grantKmsAccess(props.kmsKey.keyArn);
+    // Enqueue AI draft generation (send only; the KMS access above covers the encrypted queue).
+    processJobCompleteFn.role.addToPolicy(
+      new cdk.aws_iam.PolicyStatement({
+        effect: cdk.aws_iam.Effect.ALLOW,
+        actions: ['sqs:SendMessage'],
+        resources: [draftQueue.queueArn],
+      })
+    );
     processJobCompleteFn.role.addToPolicy(
       new cdk.aws_iam.PolicyStatement({
         effect: cdk.aws_iam.Effect.ALLOW,
