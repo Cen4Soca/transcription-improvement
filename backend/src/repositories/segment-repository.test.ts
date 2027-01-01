@@ -339,6 +339,22 @@ describe('saveSegmentDraft', () => {
   });
 });
 
+describe('markSegmentDraftChecked', () => {
+  it('sets the markers, removes a stale draftText and reports a missing segment as false', async () => {
+    const { markSegmentDraftChecked } = await import('./segment-repository.js');
+    const { docClient } = await import('../utils/dynamodb-client.js');
+    const params = { sessionId: 's1', sk: 'SEGMENT#0#a', draftBaseHash: 'h', draftVersion: 'v1', draftGeneratedAt: 'now' };
+    vi.mocked(docClient.send).mockResolvedValueOnce({} as never);
+    expect(await markSegmentDraftChecked(params)).toBe(true);
+    const input = (vi.mocked(docClient.send).mock.calls.at(-1)?.[0] as { input: Record<string, any> }).input;
+    expect(input.UpdateExpression).toContain('REMOVE draftText');
+    expect(input.UpdateExpression).not.toContain('draftText =');
+    expect(input.ConditionExpression).toBe('attribute_exists(PK)');
+    expect(input.Key).toEqual({ PK: 'SESSION#s1', SK: 'SEGMENT#0#a' });
+    vi.mocked(docClient.send).mockRejectedValueOnce(Object.assign(new Error('x'), { name: 'ConditionalCheckFailedException' }));
+    expect(await markSegmentDraftChecked(params)).toBe(false);
+  });
+});
 describe('getSessionSegments pagination', () => {
   beforeEach(() => {
     vi.clearAllMocks();

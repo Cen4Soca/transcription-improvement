@@ -3,6 +3,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 vi.mock('../repositories/segment-repository.js', () => ({
   listDraftTargetSegments: vi.fn(),
   saveSegmentDraft: vi.fn(),
+  markSegmentDraftChecked: vi.fn(),
 }));
 vi.mock('../repositories/draft-job-repository.js', () => ({
   tryAcquireDraftJob: vi.fn(),
@@ -34,7 +35,7 @@ import {
   loadGlossaryTerms,
   resolveEligibleTeams,
 } from './suggestion-service.js';
-import { listDraftTargetSegments, saveSegmentDraft } from '../repositories/segment-repository.js';
+import { listDraftTargetSegments, saveSegmentDraft, markSegmentDraftChecked } from '../repositories/segment-repository.js';
 import { finishDraftJob, getDraftJob, tryAcquireDraftJob } from '../repositories/draft-job-repository.js';
 import { getUserById } from '../repositories/user-repository.js';
 
@@ -148,6 +149,7 @@ describe('generateDraftSuggestions', () => {
     vi.resetAllMocks();
     vi.mocked(tryAcquireDraftJob).mockResolvedValue(true);
     vi.mocked(saveSegmentDraft).mockResolvedValue(true);
+    vi.mocked(markSegmentDraftChecked).mockResolvedValue(true);
     vi.mocked(getUserById).mockResolvedValue(null);
     vi.mocked(finishDraftJob).mockResolvedValue(undefined);
   });
@@ -232,6 +234,40 @@ describe('generateDraftSuggestions', () => {
       discardedByReason: { unchanged: 2, empty: 1, lengthRatio: 0 },
     });
     expect(saveSegmentDraft).toHaveBeenCalledTimes(1);
+  });
+  it('records segments without a draft as checked, so a retry does not send them again', async () => {
+    const unchangedText = '問題ありません';
+    vi.mocked(listDraftTargetSegments).mockResolvedValue([
+      seg('a', 'えーと、議題は予算です'),
+      seg('b', unchangedText),
+    ]);
+    const provider: DraftModelProvider = {
+      generate: vi.fn().mockResolvedValue('[{"id":"a","text":"議題は予算です"}]'),
+    };
+    await generateDraftSuggestions({ sessionId: 's', startedBy: 'u', provider });
+    expect(markSegmentDraftChecked).toHaveBeenCalledTimes(1);
+    expect(markSegmentDraftChecked).toHaveBeenCalledWith(
+      expect.objectContaining({
+        sessionId: 's',
+        sk: 'SEGMENT#b',
+        draftBaseHash: hashOriginalText(unchangedText),
+        draftVersion: 'v1',
+      })
+    );
+    // On the retry, the checked segment is skipped like one with a draft.
+    const { targets, skipped } = selectDraftTargets(
+      [seg('b', unchangedText, { draftVersion: 'v1', draftBaseHash: hashOriginalText(unchangedText) })],
+      'v1'
+    );
+    expect(targets).toHaveLength(0);
+    expect(skipped).toBe(1);
+  });
+  it('does not record the segments of a failed batch as checked', async () => {
+    vi.mocked(listDraftTargetSegments).mockResolvedValue([seg('a', 'テキストです')]);
+    const provider: DraftModelProvider = { generate: vi.fn().mockResolvedValue('broken') };
+    const result = await generateDraftSuggestions({ sessionId: 's', startedBy: 'u', provider });
+    expect(result.failed).toBe(1);
+    expect(markSegmentDraftChecked).not.toHaveBeenCalled();
   });
   it('logs the discard breakdown when generation finishes', async () => {
     vi.mocked(listDraftTargetSegments).mockResolvedValue([seg('a', '問題ありません')]);

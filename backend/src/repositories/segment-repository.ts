@@ -349,3 +349,43 @@ export async function saveSegmentDraft(params: {
     throw error;
   }
 }
+
+/**
+ * Record that a segment was checked for a draft and none was stored (the model left
+ * it unchanged, or the draft was discarded by validation). Writes the same
+ * draftBaseHash / draftVersion markers as a stored draft but no draftText, and removes
+ * any stale draftText, so a retry of the run does not send the segment to the model
+ * again. Conditional on the segment still existing.
+ *
+ * @returns false when the segment no longer exists.
+ */
+export async function markSegmentDraftChecked(params: {
+  sessionId: string;
+  sk: string;
+  draftBaseHash: string;
+  draftVersion: string;
+  draftGeneratedAt: string;
+}): Promise<boolean> {
+  try {
+    await docClient.send(
+      new UpdateCommand({
+        TableName: TABLE_NAME,
+        Key: { PK: `SESSION#${params.sessionId}`, SK: params.sk },
+        UpdateExpression:
+          'SET draftBaseHash = :hash, draftVersion = :version, draftGeneratedAt = :at REMOVE draftText',
+        ConditionExpression: 'attribute_exists(PK)',
+        ExpressionAttributeValues: {
+          ':hash': params.draftBaseHash,
+          ':version': params.draftVersion,
+          ':at': params.draftGeneratedAt,
+        },
+      })
+    );
+    return true;
+  } catch (error: unknown) {
+    if (error instanceof Error && error.name === 'ConditionalCheckFailedException') {
+      return false;
+    }
+    throw error;
+  }
+}

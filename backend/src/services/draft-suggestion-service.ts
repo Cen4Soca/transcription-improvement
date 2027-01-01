@@ -12,6 +12,7 @@ import {
 import {
   listDraftTargetSegments,
   saveSegmentDraft,
+  markSegmentDraftChecked,
   type DraftTargetSegment,
 } from '../repositories/segment-repository.js';
 import {
@@ -96,7 +97,8 @@ export function hashOriginalText(text: string): string {
 
 /**
  * Pick the segments that still need a draft (design.md §4.1): non-empty text and
- * no stored draft for the same prompt version and original-text hash.
+ * no draft or "checked, no draft" marker for the same prompt version and
+ * original-text hash.
  */
 export function selectDraftTargets(
   segments: readonly DraftTargetSegment[],
@@ -369,6 +371,7 @@ export async function generateDraftSuggestions(
       }
 
       const toSave: Array<{ segment: DraftTargetSegment; text: string }> = [];
+      const toMarkChecked: DraftTargetSegment[] = [];
       for (const segment of batch) {
         const raw = drafts.get(segment.segmentId);
         // A segment missing from the response was left unchanged by the model.
@@ -379,10 +382,22 @@ export async function generateDraftSuggestions(
         if ('reason' in checked) {
           discarded += 1;
           discardedByReason[checked.reason] += 1;
+          toMarkChecked.push(segment);
         } else {
           toSave.push({ segment, text: checked.text });
         }
       }
+      // Segments that got no draft are recorded as checked so a retry does not send
+      // them to the model again. A failed batch is not recorded (it is retried).
+      await mapLimit(toMarkChecked, SAVE_CONCURRENCY, async (segment) => {
+        await markSegmentDraftChecked({
+          sessionId,
+          sk: segment.sk,
+          draftBaseHash: hashOriginalText(segment.originalText),
+          draftVersion: config.promptVersion,
+          draftGeneratedAt: now().toISOString(),
+        });
+      });
       await mapLimit(toSave, SAVE_CONCURRENCY, async ({ segment, text }) => {
         const saved = await saveSegmentDraft({
           sessionId,
