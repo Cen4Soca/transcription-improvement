@@ -8,11 +8,11 @@
   - [x] 1.5 下書きの保存（`draftText` / `draftBaseHash` / `draftVersion` / `draftGeneratedAt`、条件付き更新、既存分のスキップ）
   - [x] 1.6 `DRAFTJOB` の記録（状態、試行回数、件数）と二重起動の防止
   - [x] 1.7 ユニットテストとプロパティテスト（生成処理が Correction を作らないこと）
-- [ ] 2. バックエンド: ハンドラーと連携
-  - [ ] 2.1 `generate-draft-suggestions` ハンドラー（SQS トリガー、失敗時の再配信）
-  - [ ] 2.2 `process-job-complete` からの生成メッセージ送信（失敗しても完了処理は成功）
-  - [ ] 2.3 `get-segments` に `draftText` を追加（ハッシュ一致時のみ、内部属性は返さない）
-  - [ ] 2.4 エラーコード・ログの整備（新しい失敗パターンは `ERROR_CODES` に追加）
+- [x] 2. バックエンド: ハンドラーと連携
+  - [x] 2.1 `generate-draft-suggestions` ハンドラー（SQS トリガー、失敗時の再配信）
+  - [x] 2.2 `process-job-complete` からの生成メッセージ送信（失敗しても完了処理は成功）
+  - [x] 2.3 `get-segments` に `draftText` を追加（ハッシュ一致時のみ、内部属性は返さない）
+  - [x] 2.4 エラーコード・ログの整備（新しい失敗パターンは `ERROR_CODES` に追加）
 - [ ] 3. インフラ（CDK）
   - [ ] 3.1 SQS キュー、DLQ、Lambda（timeout 900 秒、可視性タイムアウトはそれより長く）、権限（Bedrock、DynamoDB、SQS）
   - [ ] 3.2 `process-job-complete` へのキュー送信権限と環境変数
