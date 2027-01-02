@@ -16,11 +16,23 @@ Amazon Transcribe が生成した文字起こし結果を人間の校閲者が�
 | `/ranking` | コントリビューターランキング | 全ロール |
 | `/admin` | 管理画面 | Admin |
 
+ルーティングの正は `frontend/src/App.tsx`。次のルートは本プランの E2E 対象外（専用の `e2e/tests/` 配下の spec がない。画面操作の記録は `e2e/manual/` が担う）。
+
+| ルート | ページ | 備考 |
+|--------|--------|------|
+| `/assigned` | 割り当て済みセッション一覧 | `e2e/tests/` に spec なし |
+| `/joinable` | 参加可能セッション一覧 | `e2e/tests/` に spec なし |
+| `/glossary` | 用語集 | `e2e/tests/` に spec なし |
+| `/consensus/:sessionId` | Consensus 確認 | `e2e/tests/` に spec なし |
+| `/profile` | プロフィール・表示言語 | `e2e/tests/` に spec なし |
+
 ### テスト環境
 
-- ベース URL: 環境変数 `BASE_URL` で設定
-- テストユーザー: Cognito に事前登録された 3 ロール分のユーザー
-- シードファイル: `frontend/src/App.tsx`
+- ベース URL: 環境変数 `BASE_URL` で設定（spec は `page.goto('./')` のように `baseURL` 相対で遷移する）
+- テストユーザー: Admin は Cognito に事前登録。TeamLeader / Reviewer は globalSetup が固定メールで作成し、以降の実行で再利用する
+- シードデータ: `e2e/seed/seed-data.ts`（`npm run seed`）。メディア付きセッションは `e2e/seed/seed-media-files.ts`（`npm run seed:media`）
+- 各テストの言語とタイムゾーン: `ja-JP` / `Asia/Tokyo`（`playwright.config.ts`）
+- テスト ID: 各 spec のテスト名の先頭番号と本書の番号が対応する。番号のない spec は、本書の 11 章以降で本書独自の ID を振る
 
 ---
 
@@ -32,11 +44,11 @@ Amazon Transcribe が生成した文字起こし結果を人間の校閲者が�
 
 | # | テストケース | 期待結果 |
 |---|-------------|---------|
-| 1.1 | 未認証ユーザーがアクセスすると認証確認メッセージが表示される | 「認証を確認しています...」メッセージが表示される |
-| 1.2 | メールアドレスとパスワードでログインできる | ログイン後にセッション一覧ページに遷移する |
+| 1.1 | 未認証ユーザーがアクセスするとログインフォームが表示される | 「ログイン」ボタン、「メールアドレス」「パスワード」入力欄が表示される |
+| 1.2 | メールアドレスとパスワードでログインできる | ログイン後にセッション一覧ページ（「校閲セッション一覧」）に遷移する |
 | 1.3 | 無効な認証情報でエラーメッセージが表示される | エラーアラートが表示される |
-| 1.4 | 初回ログインで新パスワード設定フォームが表示される | 「新しいパスワードを設定してください」メッセージとフォームが表示される |
-| 1.5 | MFA（TOTP）コード入力画面が表示される | 6 桁コード入力フォームが表示される |
+| 1.4 | 初回ログインで新パスワード設定フォームが表示される | FORCE_CHANGE_PASSWORD 状態の専用ユーザーでサインインすると、新パスワード設定フォームが表示される |
+| 1.5 | MFA（TOTP）コード入力画面が表示される | **skip**（MFA 有効ユーザーが環境にないため。前提が整い次第有効化する） |
 | 1.6 | ログイン中はボタンが無効化される | 「ログイン中...」テキストとdisabled状態 |
 
 ---
@@ -64,7 +76,7 @@ Amazon Transcribe が生成した文字起こし結果を人間の校閲者が�
 | 3.4 | ステータスフィルター「進行中」で絞り込みできる | IN_PROGRESS ステータスのセッションのみ表示 |
 | 3.5 | ステータスフィルター「完了」で絞り込みできる | COMPLETED ステータスのセッションのみ表示 |
 | 3.6 | セッションが作成日時の降順でソートされる | 最新のセッションが先頭に表示される |
-| 3.7 | ページネーションが正しく動作する | 50 件超のデータで「前へ」「次へ」ボタンが機能する |
+| 3.7 | ページネーションが正しく動作する | 複数ページ分のデータで「前へ」「次へ」が機能し、ページ移動ごとにサーバーから再取得される |
 | 3.8 | セッションをクリックすると校閲画面に遷移する | `/sessions/:sessionId` に遷移する |
 | 3.9 | 読み込み中スピナーが表示される | ローディング状態でスピナーが表示される |
 | 3.10 | エラー時にエラーメッセージが表示される | エラーメッセージが alert ロールで表示される |
@@ -79,11 +91,11 @@ Amazon Transcribe が生成した文字起こし結果を人間の校閲者が�
 | 4.1 | メディアプレーヤーと文字起こしエディタが表示される | 2 パネル構成で表示される |
 | 4.2 | レイアウトを左右分割から上下分割に切り替えできる | 「上下分割」ボタンクリックでレイアウト変更 |
 | 4.3 | レイアウトを上下分割から左右分割に切り替えできる | 「左右分割」ボタンクリックでレイアウト変更 |
-| 4.4 | メディア再生に連動してセグメントがハイライトされる | 再生位置に対応するセグメントが強調表示される |
-| 4.5 | セグメントクリックでメディアがシークする | クリックしたセグメントの開始位置にメディアが移動する |
+| 4.4 | セグメントが表示され再生位置ハイライト対象になる | セグメント一覧に `data-segment-id` 付きの項目が存在する（実音声の再生には依存しない） |
+| 4.5 | セグメントクリックで編集モードに入りハイライトされる | クリックした項目が `aria-current="true"` になり、「編集テキスト」が表示される |
 | 4.6 | セグメントのインライン編集ができる | セグメントをクリックして編集モードに入り、テキストを変更できる |
-| 4.7 | Admin/TeamLeader に「メディア削除」ボタンが表示される | 削除ボタンが表示される |
-| 4.8 | Admin/TeamLeader に「Transcription 削除」ボタンが表示される | 削除ボタンが表示される |
+| 4.7 | Admin に「メディア削除」ボタンが表示される | 削除ボタンが表示される |
+| 4.8 | Admin に「Transcription 削除」ボタンが表示される | 削除ボタンが表示される |
 | 4.9 | Reviewer に削除ボタンが表示されない | 削除ボタンが DOM に存在しない |
 | 4.10 | メディア削除確認ダイアログが表示される | ダイアログに警告メッセージが表示される |
 | 4.11 | メディア削除後に「メディアファイルは削除されました」通知が表示される | ステータスメッセージが表示され、プレーヤーが非表示になる |
@@ -116,7 +128,7 @@ Amazon Transcribe が生成した文字起こし結果を人間の校閲者が�
 | # | テストケース | 期待結果 |
 |---|-------------|---------|
 | 6.1 | Reviewer がアクセスすると「アクセス権限がありません」が表示される | アクセス拒否メッセージが表示される |
-| 6.2 | Admin/TeamLeader がモデル作成フォームにアクセスできる | フォームが表示される |
+| 6.2 | Admin がモデル作成フォームにアクセスできる（API はモック） | フォームが表示される |
 | 6.3 | モデル名が空の状態で送信するとバリデーションエラーが出る | 「モデル名を入力してください」エラー |
 | 6.4 | 不正な文字を含むモデル名でバリデーションエラーが出る | 「英数字、ハイフン、アンダースコアのみ」エラー |
 | 6.5 | 重複するモデル名でバリデーションエラーが出る | 「同じ名前のモデルが既に存在します」エラー |
@@ -152,7 +164,7 @@ Amazon Transcribe が生成した文字起こし結果を人間の校閲者が�
 | # | テストケース | 期待結果 |
 |---|-------------|---------|
 | 8.1.1 | Reviewer が /admin にアクセスすると / にリダイレクトされる | ホームページに遷移する |
-| 8.1.2 | Admin がタブ付き管理画面にアクセスできる | 4 つのタブが表示される |
+| 8.1.2 | Admin がタブ付き管理画面にアクセスできる | 4 つのタブ（ユーザー管理、チーム管理、IPアドレス制限、監査ログ）が表示される |
 
 #### 8.2 ユーザー管理タブ
 
@@ -160,7 +172,7 @@ Amazon Transcribe が生成した文字起こし結果を人間の校閲者が�
 |---|-------------|---------|
 | 8.2.1 | ユーザー一覧が表示される | ユーザー情報のリストが表示される |
 | 8.2.2 | 新規ユーザーを作成できる | メール、表示名、ロールを入力して作成 |
-| 8.2.3 | ユーザーを無効化できる | 無効化ボタンクリックで状態が変わる |
+| 8.2.3 | ユーザーを無効化・再有効化できる | ボタンクリックで状態が切り替わる |
 
 #### 8.3 チーム管理タブ
 
@@ -179,17 +191,27 @@ Amazon Transcribe が生成した文字起こし結果を人間の校閲者が�
 | # | テストケース | 期待結果 |
 |---|-------------|---------|
 | 8.4.1 | IP アドレスホワイトリストが表示される | CIDR と説明のリストが表示される |
-| 8.4.2 | IP エントリを追加できる | CIDR と説明を入力して追加 |
-| 8.4.3 | IP エントリを削除できる | 削除ボタンでエントリが除外される |
+| 8.4.2 | IP エントリを追加できる | CIDR と説明を入力して追加（1 テストで 8.4.3 と連続実行） |
+| 8.4.3 | IP エントリを削除できる | 削除確認ダイアログ経由でエントリが除外される（後始末を兼ねる） |
 
 #### 8.5 監査ログタブ
 
 | # | テストケース | 期待結果 |
 |---|-------------|---------|
 | 8.5.1 | 監査ログ一覧が表示される | ログエントリのリストが表示される |
-| 8.5.2 | フィルターで絞り込みできる | フィルター条件でログが絞り込まれる |
-| 8.5.3 | ページネーションで移動できる | ページ切り替えでログが更新される |
+| 8.5.2 | 操作種別フィルターで絞り込みできる | 「操作種別」を選んで「検索」すると再取得され、テーブルまたは空状態が表示される |
+| 8.5.3 | ページネーションで移動できる | ページ切り替えでログが更新される（レスポンス注入で複数ページを再現） |
 | 8.5.4 | 監査ログを削除できる | 削除操作後にログが除外される |
+
+#### 8.6 ロール変更時のセッション無効化（監査ログ）
+
+| # | テストケース | 期待結果 |
+|---|-------------|---------|
+| 8.6.1 | ロール変更時に監査ログ metadata へ `sessionInvalidated: true` が記録される | `PATCH /admin/users/{userId}` でロールを変更すると、`USER_MANAGEMENT` の監査ログ metadata に変更前後のロールと `sessionInvalidated`（文字列 `'true'`）が記録される |
+
+- spec ファイル: `tests/admin/role-change-session-invalidation.spec.ts`（テスト名の先頭番号は `6.1`。bugfix spec のタスク番号で、本書 6 章とは無関係）。
+- UI ではなく API と DynamoDB を直接操作する。固定ユーザーのロールは変更せず、テスト専用ユーザーを作成して使う。
+- 既存 JWT の強制サインアウトは E2E では検証しない（手動確認の担当）。
 
 ---
 
@@ -207,18 +229,87 @@ Amazon Transcribe が生成した文字起こし結果を人間の校閲者が�
 | 9.8 | 色のみに依存しないステータス表示がある | テキストラベルでステータスが判別できる |
 | 9.9 | フォーカスリングが表示される | フォーカス時に `ring-2` スタイルが適用される |
 | 9.10 | ナビゲーションに `aria-label="メインナビゲーション"` がある | ナビゲーションが識別可能 |
+| 9.A | ログイン画面に axe 違反がない | `@axe-core/playwright`（WCAG 2.1 AA）の違反が 0 件 |
+| 9.B | セッション一覧ページに axe 違反がない | 同上 |
+| 9.C | 校閲画面に axe 違反がない | 同上（Admin） |
+| 9.D | メディアアップロードページに axe 違反がない | 同上 |
+| 9.E | ランキングページに axe 違反がない | 同上 |
+| 9.F | 管理画面に axe 違反がない | 同上（Admin） |
+
+spec: `tests/accessibility/a11y.spec.ts`。axe の実行は `helpers/axe-helper.ts` を使う。9.2 は一覧ページ用と管理画面用の 2 テストがある。
 
 ---
 
-### 10. レスポンシブ・エラーハンドリング
+### 10. エラーハンドリング
+
+spec: `tests/error-handling/error-handling.spec.ts`。
 
 | # | テストケース | 期待結果 |
 |---|-------------|---------|
-| 10.1 | API エラー時にエラーメッセージが表示される | ユーザーフレンドリーなエラーメッセージが表示される |
-| 10.2 | ネットワークオフライン時にオフラインバナーが表示される | OfflineBanner コンポーネントが表示される |
-| 10.3 | セッションタイムアウト警告が表示される | SessionTimeoutWarning が表示される |
-| 10.4 | ErrorBoundary で未処理エラーがキャッチされる | フォールバック UI が表示される |
-| 10.5 | 同期ステータスインジケータが表示される | SyncStatusIndicator が適切な状態を表示する |
+| 10.1 | API エラー時にユーザー向けメッセージが表示される | セッション一覧 API を 500 にすると `role="alert"` が表示され、`undefined` などの生の値を含まない |
+| 10.2 | ネットワークオフライン時にオフラインバナーが表示される | オフライン中は「オフライン」の alert が表示され、復帰すると消える |
+| 10.3 | セッションタイムアウト警告が表示される | **fixme**（30 分のアイドル時間を E2E で再現できないため。`useIdleTimeout` と `SessionTimeoutWarning` のフロントエンド単体テストで検証する） |
+| 10.4 | ErrorBoundary で未処理エラーがフォールバック UI を表示する | 校閲画面の取得を失敗させると、「エラーが発生しました」の alert または他の alert が表示される |
+| 10.5 | 同期ステータスインジケータが表示される | **fixme**（`SyncManager` への配線後に有効化する想定） |
+
+---
+
+### 11. セッションの割当・進捗モニタリング
+
+spec: `tests/sessions/session-monitoring.spec.ts`。テスト名に番号がないため、本書の番号を振る。件数や滞留バッジは環境データに依存するため、画面構造と権限差のみを検証する。
+
+| # | テストケース | 期待結果 |
+|---|-------------|---------|
+| 11.1 | ADMIN: 割当・進捗の一覧とフィルターが表示される | 「割当・進捗」を開くと、「ステータス」「滞留のみ」「未割当のみ」のフィルターと、一覧テーブルまたは空メッセージが表示される |
+| 11.2 | ADMIN: 行を開くと Reviewer 別の進捗が表示される | 「Reviewer 別の進捗」リージョンが表示される |
+| 11.3 | ADMIN: ユーザー別に担当数 / 進行中 / 滞留が表示される | 「ユーザー別」タブに「担当数」「進行中」「滞留」の列が表示される |
+| 11.4 | ADMIN: ユーザー管理画面に担当数・進行中・滞留の列が表示される | 管理画面のユーザー一覧テーブルに「担当数」「滞留」の列が表示される |
+| 11.5 | TEAM_LEADER: 自チームの割当・進捗を確認できる | 一覧（または空メッセージ）と「ユーザー別」テーブルが表示される |
+| 11.6 | REVIEWER: 割当・進捗の切り替えが表示されない | 「表示の切り替え」グループと「割当・進捗」ボタンが存在しない |
+
+---
+
+### 12. セグメント削除（フィラー対応）
+
+spec: `tests/sessions/segment-deletion.spec.ts`。Admin 1 名で確認できる範囲を対象にする。シード済みメディア付きセッション `e2e-session-001`（mp3 と 5 セグメント）を使う。各テストは終了時に自分の削除を取り消し、シードデータを元の状態に戻す。
+
+3 名の Reviewer が削除に投票して Consensus が確定する流れは、EventBridge 経由の非同期集約に依存するため、バックエンドの単体テストとプロパティテストで検証する（E2E 対象外）。
+
+| # | テストケース | 期待結果 |
+|---|-------------|---------|
+| 12.1 | 削除すると一覧から消え、再読み込みしても非表示のまま | 「このセグメントを削除」で一覧から消え、再読み込み後も非表示 |
+| 12.2 | 「削除済みを表示」で確定待ちとして確認し、削除を取り消せる | チェックボックスで確定待ちの行が表示され、「削除を取り消す」で元に戻る |
+| 12.3 | 複数選択して一括削除できる | 「このセグメントを選択」で複数選び、「選択したセグメントを削除」で削除される |
+| 12.4 | Shift+クリックで範囲選択し、選択を解除できる | 範囲選択でき、「選択を解除」で一括操作ツールバーが消える（セグメントが 3 件未満なら skip） |
+| 12.5 | フィラー検出ボタンが表示される（Admin） | 「フィラー（えーと等）だけのセグメントを検出する」ボタンが表示される |
+
+---
+
+### 13. セッション可視性の回帰（bugfix）
+
+bugfix spec の実機確認。シナリオ名で識別されるため、本書の番号を振る。どちらもアップロード由来のセッションを DynamoDB に直接投入する。`team-departure-visibility.spec.ts` は `afterEach` でテスト専用チームを削除する。
+
+#### 13.1 Reviewer / TeamLeader アップロード由来セッション
+
+spec: `tests/sessions/reviewer-uploaded-session-visibility.spec.ts`
+
+| # | テストケース | 期待結果 |
+|---|-------------|---------|
+| 13.1.1 | Reviewer のセッション一覧にアップロード由来セッションが表示される | 一覧に該当セッションが出る |
+| 13.1.2 | TeamLeader のセッション一覧にアップロード由来セッションが表示される | 一覧に該当セッションが出る |
+| 13.1.3 | 分離: TeamLeader の一覧に、Reviewer がアップロードした（チーム未アサインの）セッションが出ない | 他人のセッションが見えない |
+| 13.1.4 | Admin の一覧にアップロード由来セッションが表示される | Admin の全件パスが維持される |
+| 13.1.5 | メディア紐付きセッションの校閲画面でメディアパネルが表示され、取得エラーが出ない | 「メディアファイルが見つかりません」などのエラー文言が出ない |
+| 13.1.6 | Reviewer アップロード由来セッションの校閲画面でメディアが解決される | 13.1.5 と同じ。`MEDIA_BUCKET_NAME` 未設定の環境では skip する |
+
+#### 13.2 チーム離脱後の可視性
+
+spec: `tests/sessions/team-departure-visibility.spec.ts`
+
+| # | テストケース | 期待結果 |
+|---|-------------|---------|
+| 13.2.1 | 最後のチームから外しても、本人所有でチーム未アサインのセッションは一覧に表示され続ける | 所有権を保持する |
+| 13.2.2 | チームへアサイン済みのセッションは、最後のチームから外すと一覧から消える | 所有権がチームへ移り、可視性を失う |
 
 ---
 
@@ -226,68 +317,70 @@ Amazon Transcribe が生成した文字起こし結果を人間の校閲者が�
 
 ### 環境変数
 
+値は `e2e/.env` に設定する（`.gitignore` 対象）。キーの一覧と取得方法は `e2e/.env.example` と [`e2e/SETUP.md`](./SETUP.md) を参照する。
+
 ```
-BASE_URL=http://localhost:5173
-TEST_USER_ADMIN_EMAIL=admin@example.com
-TEST_USER_ADMIN_PASSWORD=****
+BASE_URL=<テスト対象アプリの URL>
+API_ENDPOINT=<API Gateway の URL>
+ADMIN_EMAIL=<事前登録済み Admin のメールアドレス>
+ADMIN_PASSWORD=<Admin のパスワード>
+TEST_USER_PASSWORD=<TeamLeader / Reviewer に設定するパスワード>
 ```
 
-> **注意**: TeamLeader / Reviewer ユーザーは事前登録不要。テスト実行時に Admin ユーザーで動的に作成し、全テスト完了後に削除する。
+> **注意**: TeamLeader / Reviewer ユーザーは事前登録不要。globalSetup が固定メールで作成し、以降の実行で再利用する。
 
 ### テストユーザーのライフサイクル
 
-テスト全体を通じて以下の流れでユーザーを管理する：
-
 ```
 globalSetup (テスト開始前)
-  ├─ Admin でログイン
-  ├─ Admin API 経由で TeamLeader ユーザーを作成
-  ├─ Admin API 経由で Reviewer ユーザーを作成
-  ├─ 作成したユーザー情報を共有ストレージ (JSON) に保存
-  └─ 必要に応じてチーム作成・メンバー割り当て
+  ├─ .auth/test-users.json があれば再利用（E2E_FORCE_USER_PROVISION=1 で再作成）
+  ├─ なければ Cognito に TeamLeader / Reviewer を作成（メール送信なし）
+  ├─ DynamoDB にユーザーレコードを登録
+  └─ シードのチーム ID（e2e-team-001）を .auth/test-users.json に記録
 
 テスト実行
-  ├─ 各テストは共有ストレージからユーザー情報を読み取り
-  └─ ロール別テストで適切なユーザーでログイン
+  ├─ 各テストは .auth/test-users.json からユーザー情報を読み取り
+  └─ fixtures/auth.ts のロール別ログイン（loginAsAdmin / loginAsTeamLeader / loginAsReviewer）を使用
 
 globalTeardown (テスト完了後)
-  ├─ Admin でログイン
-  ├─ Admin API 経由で Reviewer ユーザーを無効化・削除
-  ├─ Admin API 経由で TeamLeader ユーザーを無効化・削除
-  └─ テスト中に作成したチーム等のクリーンアップ
+  └─ 固定ユーザーは再利用のため削除しない
 ```
+
+テスト内で作成した一時リソース（ユーザー、チーム、IP エントリなど）は、各テストが自分で後始末する。
 
 #### globalSetup で作成するユーザー
 
-| ロール | メール (生成規則) | 表示名 |
-|--------|------------------|--------|
-| TEAM_LEADER | `e2e-leader-{timestamp}@test.example.com` | E2E テストリーダー |
-| REVIEWER | `e2e-reviewer-{timestamp}@test.example.com` | E2E テストレビュアー |
+| ロール | メール（固定） | 備考 |
+|--------|---------------|------|
+| TEAM_LEADER | `e2e-leader@test.example.com` | 再利用する |
+| REVIEWER | `e2e-reviewer@test.example.com` | 再利用する |
 
-- タイムスタンプ付きメールで並列実行時の競合を回避
-- 作成直後に初回パスワード変更（NEW_PASSWORD_REQUIRED チャレンジ対応）を実施
-- 共有ストレージ: `.auth/test-users.json` に保存（`.gitignore` 対象）
+- 固定メールにして、作成時の Cognito 招待メール送信と日次メール上限の超過を避ける。
+- 共有ストレージ: `.auth/test-users.json`（`.gitignore` 対象）。
 
 ### テストフィクスチャ（前提条件）
 
-- Cognito に Admin ユーザーのみ事前登録済み（TeamLeader / Reviewer は globalSetup で作成）
-- DynamoDB に以下のシードデータが投入済み:
-  - 複数ステータスの ReviewSession（最低 60 件 — ページネーション検証用）
-  - MediaFile（音声・動画）
-  - Transcription（複数セグメント）
-  - Correction データ
-  - Team + メンバー割り当て
-  - ランキングデータ（最低 30 件）
+- Cognito に Admin ユーザーのみ事前登録済み
+- `npm run seed` で DynamoDB に次のシードデータが投入済み:
+  - 複数ステータスの ReviewSession（`e2e-session-001` 以降。ページネーション検証用に複数ページ分）
+  - Transcription（複数セグメント）と Correction データ
+  - Team（`e2e-team-001`）とメンバー割り当て
+  - ランキングデータ（35 件）
   - IP Allowlist エントリ
-  - 監査ログ
+  - 監査ログ（60 件）
+- `npm run seed:media` で、メディア付きセッション（`e2e-session-001` から `e2e-session-003`）用の S3 オブジェクトと MediaFile レコードが投入済み（校閲画面、セグメント削除、メディア取得の各テストが前提とする）
 
 ### 実行コマンド
 
+`e2e/` ディレクトリで実行する。scripts の全一覧は [`e2e/SETUP.md`](./SETUP.md) を参照する。
+
 ```bash
-cd frontend
-npx playwright test
+cd e2e
+npx playwright test                              # 既定の project（chromium）で tests/ 配下を実行
 npx playwright test --project=chromium
-npx playwright test --grep "認証"
+npx playwright test tests/sessions               # ディレクトリ単位で実行
+npx playwright test --grep "ナビゲーション"
+npm run manual                                   # マニュアル用 project（tests/ ではなく manual/ を実行）
 ```
 
 ---
@@ -297,32 +390,62 @@ npx playwright test --grep "認証"
 ```
 e2e/
 ├── test-plan.md              # このファイル
-├── playwright.config.ts      # Playwright 設定
+├── SETUP.md                  # セットアップ手順
+├── playwright.config.ts      # Playwright 設定（project: chromium / manual）
 ├── global-setup.ts           # テストユーザー作成（TeamLeader / Reviewer）
-├── global-teardown.ts        # テストユーザー削除（クリーンアップ）
-├── .auth/                    # 認証状態・ユーザー情報保存（.gitignore 対象）
-│   └── test-users.json       # globalSetup で作成したユーザー情報
+├── global-teardown.ts        # 固定ユーザーは保持（削除しない）
+├── .auth/                    # ユーザー情報保存（.gitignore 対象）
+│   └── test-users.json       # globalSetup で用意したユーザー情報
 ├── fixtures/
-│   └── auth.ts               # 認証ヘルパー（ロール別ログイン共通処理）
+│   └── auth.ts               # ロール別ログインのフィクスチャ
+├── helpers/
+│   ├── api-helper.ts         # API 呼び出し
+│   ├── axe-helper.ts         # axe-core による WCAG 検査
+│   ├── cognito-helper.ts     # Cognito ユーザー操作
+│   ├── dynamodb-helper.ts    # DynamoDB 直接操作
+│   └── ui-helper.ts          # 画面操作の共通処理
+├── seed/                     # シードデータ投入（seed-data.ts, seed-media-files.ts）
+├── manual/                   # マニュアル生成（本プランの対象外）
 └── tests/
+    ├── accessibility/
+    │   └── a11y.spec.ts
+    ├── admin/
+    │   ├── audit-logs.spec.ts
+    │   ├── ip-allowlist.spec.ts
+    │   ├── role-change-session-invalidation.spec.ts
+    │   ├── team-management.spec.ts
+    │   └── user-management.spec.ts
     ├── auth/
     │   └── login.spec.ts
-    ├── navigation/
-    │   └── navigation.spec.ts
-    ├── sessions/
-    │   ├── session-list.spec.ts
-    │   └── review-page.spec.ts
-    ├── upload/
-    │   └── media-upload.spec.ts
+    ├── error-handling/
+    │   └── error-handling.spec.ts
     ├── language-models/
     │   └── language-model.spec.ts
+    ├── navigation/
+    │   └── navigation.spec.ts
     ├── ranking/
     │   └── ranking.spec.ts
-    ├── admin/
-    │   ├── user-management.spec.ts
-    │   ├── team-management.spec.ts
-    │   ├── ip-allowlist.spec.ts
-    │   └── audit-logs.spec.ts
-    └── accessibility/
-        └── a11y.spec.ts
+    ├── sessions/
+    │   ├── review-page.spec.ts
+    │   ├── reviewer-uploaded-session-visibility.spec.ts
+    │   ├── segment-deletion.spec.ts
+    │   ├── session-list.spec.ts
+    │   ├── session-monitoring.spec.ts
+    │   └── team-departure-visibility.spec.ts
+    └── upload/
+        └── media-upload.spec.ts
 ```
+
+## テスト領域とディレクトリの対応
+
+| `e2e/tests/` のディレクトリ | 本書の章 |
+|----------------------------|---------|
+| `auth` | 1 |
+| `navigation` | 2 |
+| `sessions` | 3, 4, 11, 12, 13 |
+| `upload` | 5 |
+| `language-models` | 6 |
+| `ranking` | 7 |
+| `admin` | 8 |
+| `accessibility` | 9 |
+| `error-handling` | 10 |

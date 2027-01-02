@@ -11,7 +11,7 @@
 7. [globalSetup / globalTeardown の実装](#7-globalsetup--globalteardown-の実装)
 8. [Playwright 設定ファイル](#8-playwright-設定ファイル)
 9. [認証フィクスチャ](#9-認証フィクスチャ)
-10. [実行手順](#10-実行手順)
+10. [実行手順](#10-実行手順)（npm scripts 一覧、マニュアルの生成を含む）
 11. [トラブルシューティング](#11-トラブルシューティング)
 
 ### 補足
@@ -26,8 +26,8 @@
 
 | ツール | 最低バージョン | 確認コマンド |
 |--------|--------------|-------------|
-| Node.js | 20.x | `node --version` |
-| npm | 10.x | `npm --version` |
+| Node.js | 26.x（リポジトリ直下の `.nvmrc` と同じ。`nvm use` で切り替え） | `node --version` |
+| npm | Node.js 26 に同梱のバージョン | `npm --version` |
 | AWS CLI | 2.x | `aws --version` |
 
 ### AWS 認証情報
@@ -52,12 +52,11 @@ aws sts get-caller-identity --profile <your-profile>
 
 ## 2. Playwright のインストール
 
-`e2e/` ディレクトリに独立した `package.json` を作成する：
+`e2e/` ディレクトリには独立した `package.json`（コミット済み）がある。依存関係を入れてブラウザを用意する：
 
 ```bash
 cd e2e
-npm init -y
-npm install -D @playwright/test @aws-sdk/client-cognito-identity-provider dotenv
+npm install
 npx playwright install --with-deps chromium
 ```
 
@@ -77,17 +76,29 @@ e2e/
 ├── .gitignore
 ├── global-setup.ts
 ├── global-teardown.ts
-├── .auth/                    # 認証状態保存（.gitignore 対象）
+├── test-plan.md              # テストプラン
+├── .auth/                    # 固定テストユーザー情報（.gitignore 対象）
 │   └── test-users.json
 ├── fixtures/
 │   └── auth.ts
 ├── helpers/
+│   ├── api-helper.ts         # テスト用 API 直接呼び出し
+│   ├── axe-helper.ts         # アクセシビリティ検査
 │   ├── cognito-helper.ts     # Cognito Admin SDK ラッパー
-│   └── api-helper.ts         # テスト用 API 直接呼び出し
+│   ├── dynamodb-helper.ts    # DynamoDB 直接操作
+│   └── ui-helper.ts          # UI 操作の共通処理
 ├── seed/
-│   └── seed-data.ts          # DynamoDB シードデータ投入
-└── tests/
-    └── ...
+│   ├── seed-data.ts          # DynamoDB シードデータ投入
+│   ├── seed-media-files.ts   # メディアファイルの S3 / DynamoDB 投入
+│   └── media-files/          # マニュアル用の実メディア置き場
+├── tests/                    # バグ検出 E2E（project: chromium）
+│   ├── accessibility/ admin/ auth/ error-handling/
+│   └── language-models/ navigation/ ranking/ sessions/ upload/
+└── manual/                   # マニュアル生成（project: manual）
+    ├── {NN}-{section}.spec.ts
+    ├── manual-recorder.ts
+    ├── build-manual.ts
+    └── output/               # 生成物（.gitignore 対象）
 ```
 
 ---
@@ -116,10 +127,10 @@ COGNITO_REGION=ap-northeast-1
 
 # Admin ユーザー認証情報（事前に Cognito に登録済み）
 ADMIN_EMAIL=admin@example.com
-ADMIN_PASSWORD=YourSecurePassword123!
+ADMIN_PASSWORD=<Admin のパスワード>
 
 # テストユーザーに設定するパスワード
-TEST_USER_PASSWORD=E2eTest@Password789
+TEST_USER_PASSWORD=<テストユーザーのパスワード>
 
 # AWS プロファイル（DynamoDB シード投入に使用）
 AWS_PROFILE=dev
@@ -127,17 +138,25 @@ AWS_REGION=ap-northeast-1
 
 # DynamoDB テーブル名
 DYNAMODB_TABLE_NAME=TranscriptionReviewApp
+
+# メディアバケット名（seed:media で使用）
+MEDIA_BUCKET_NAME=transcription-review-media-123456789012
+
+# シードデータの所有者にする Admin の userId（任意。未設定時は e2e-admin-user-001）
+ADMIN_USER_ID=e2e-admin-user-001
 ```
+
+`e2e/.env.example` が正であり、上記はその抜粋。値はダミーで、実際の値は `.env`（Git 管理外）にのみ記載する。
 
 ### 値の取得方法
 
 | 変数 | 取得方法 |
 |------|---------|
-| `BASE_URL` | `aws cloudformation describe-stacks --stack-name CdnStack` の Outputs から CloudFront URL |
-| `API_ENDPOINT` | `aws cloudformation describe-stacks --stack-name ApiStack` の Outputs から API URL |
+| `BASE_URL` | `aws cloudformation describe-stacks --stack-name dev-CdnStack` の Outputs（`DistributionDomainName`）から CloudFront URL |
+| `API_ENDPOINT` | `aws cloudformation describe-stacks --stack-name dev-ApiStack` の Outputs（`HttpApiUrl`）から API URL |
 | `COGNITO_USER_POOL_ID` | `aws cognito-idp list-user-pools --max-results 10` |
 | `COGNITO_CLIENT_ID` | `aws cognito-idp list-user-pool-clients --user-pool-id <pool-id>` |
-| `MEDIA_BUCKET_NAME` | `aws cloudformation describe-stacks --stack-name FoundationStack` の Outputs から MediaBucketName |
+| `MEDIA_BUCKET_NAME` | `aws cloudformation describe-stacks --stack-name dev-FoundationStack` の Outputs から `MediaBucketName` |
 | `ADMIN_USER_ID` | 事前登録済み Admin の DynamoDB userId（任意。未設定時は `e2e-admin-user-001`） |
 
 ### コマンド例（dev・プロファイル指定）
@@ -147,15 +166,15 @@ PROFILE=dev
 REGION=ap-northeast-1
 
 # API_ENDPOINT — 末尾スラッシュなし・ステージ込みのベース URL を取得する。
-# スタック名は環境接尾辞が付く場合あり（例: ApiStack-dev）。まず一覧で確認する:
+# スタック名は `{env}-ApiStack` 形式（例: dev-ApiStack）。まず一覧で確認する:
 aws cloudformation list-stacks \
   --stack-status-filter CREATE_COMPLETE UPDATE_COMPLETE \
   --query "StackSummaries[].StackName" --output text \
   --region "$REGION" --profile "$PROFILE"
 
 # Outputs から API URL を絞り込む
-aws cloudformation describe-stacks --stack-name ApiStack \
-  --query "Stacks[0].Outputs[?contains(OutputKey,'Api')||contains(OutputKey,'Endpoint')].OutputValue" \
+aws cloudformation describe-stacks --stack-name dev-ApiStack \
+  --query "Stacks[0].Outputs[?OutputKey=='HttpApiUrl'].OutputValue" \
   --output text --region "$REGION" --profile "$PROFILE"
 
 # 代替: API Gateway から直接
@@ -164,13 +183,13 @@ aws apigatewayv2 get-apis \
   --output table --region "$REGION" --profile "$PROFILE"
 
 # BASE_URL — CloudFront URL（basePath 配下配信なら完全パスまで含める。例: https://xxxx.cloudfront.net/transcription-improvement-dev/）
-aws cloudformation describe-stacks --stack-name CdnStack \
+aws cloudformation describe-stacks --stack-name dev-CdnStack \
   --query "Stacks[0].Outputs" --output table \
   --region "$REGION" --profile "$PROFILE"
 
 # MEDIA_BUCKET_NAME — Foundation スタックの Output
-aws cloudformation describe-stacks --stack-name FoundationStack \
-  --query "Stacks[0].Outputs[?contains(OutputKey,'Media')].OutputValue" \
+aws cloudformation describe-stacks --stack-name dev-FoundationStack \
+  --query "Stacks[0].Outputs[?OutputKey=='MediaBucketName'].OutputValue" \
   --output text --region "$REGION" --profile "$PROFILE"
 ```
 
@@ -187,7 +206,7 @@ aws cloudformation describe-stacks --stack-name FoundationStack \
 ```bash
 # dev 環境にデプロイ済みであることを確認
 cd infra
-npx cdk diff --all --context env=dev
+npx cdk diff --all
 ```
 
 テストは CloudFront 経由で配信されたフロントエンド + API Gateway に対して実行する。
@@ -229,7 +248,7 @@ aws cognito-idp admin-create-user \
     Name=email_verified,Value=true \
     Name=custom:role,Value=ADMIN \
     Name=custom:displayName,Value="E2E Admin" \
-  --temporary-password 'TempPass123!' \
+  --temporary-password '<一時パスワード>' \
   --message-action SUPPRESS \
   --region ap-northeast-1
 ```
@@ -240,7 +259,7 @@ aws cognito-idp admin-create-user \
 aws cognito-idp admin-set-user-password \
   --user-pool-id ap-northeast-1_XXXXXXXXX \
   --username admin-e2e@example.com \
-  --password 'E2eAdmin@Password123' \
+  --password '<Admin のパスワード>' \
   --permanent \
   --region ap-northeast-1
 ```
@@ -275,7 +294,7 @@ aws cognito-idp admin-initiate-auth \
   --client-id <client-id> \
   --auth-flow ADMIN_USER_PASSWORD_AUTH \
   --auth-parameters \
-    USERNAME=admin-e2e@example.com,PASSWORD='E2eAdmin@Password123' \
+    USERNAME=admin-e2e@example.com,PASSWORD='<Admin のパスワード>' \
   --region ap-northeast-1
 ```
 
@@ -286,7 +305,7 @@ aws cognito-idp admin-initiate-auth \
 ## 6. シードデータの投入
 
 テストが依存するデータを DynamoDB に事前投入する。
-`e2e/seed/seed-data.ts` にスクリプトを用意する。
+投入スクリプトは `e2e/seed/seed-data.ts`（`npm run seed`）と `e2e/seed/seed-media-files.ts`（`npm run seed:media`）。
 
 ### 必要なシードデータ
 
@@ -308,7 +327,8 @@ aws cognito-idp admin-initiate-auth \
 
 ```bash
 cd e2e
-npx tsx seed/seed-data.ts
+npm run seed          # セッション・文字起こし・チーム等（seed/seed-data.ts）
+npm run seed:media    # メディアファイル（seed/seed-media-files.ts。後述の補足を参照）
 ```
 
 > **注意**: シードデータは冪等に設計する（再実行しても重複しない）。
@@ -318,39 +338,18 @@ npx tsx seed/seed-data.ts
 
 ## 7. globalSetup / globalTeardown の実装
 
+テスト用ユーザーは毎回作らず、**固定メールアドレスのユーザーを再利用**する（Cognito のメール送信上限を避けるため）。
+実装は `e2e/global-setup.ts` / `e2e/global-teardown.ts` を正とする。
+
 ### 7.1 globalSetup の処理フロー
 
-```typescript
-// e2e/global-setup.ts
-import { chromium } from '@playwright/test';
+1. `e2e/.auth/test-users.json` が既にあれば、Cognito / DynamoDB の確認をせずに再利用して終了する。
+   `E2E_FORCE_USER_PROVISION=1` を付けると再プロビジョニングする。
+2. TeamLeader（`e2e-leader@test.example.com`）を、Cognito（`MessageAction: SUPPRESS`、メール送信なし）と DynamoDB のユーザーレコードの両方に作成する。既にあれば再利用する。
+3. Reviewer（`e2e-reviewer@test.example.com`）を同様に作成する。
+4. DynamoDB のレコードの `userId` を正として、`.auth/test-users.json` に保存する。所属チームは `seed/seed-data.ts` が作る `e2e-team-001`。
 
-export default async function globalSetup() {
-  // 1. Admin で Cognito にログイン（Admin SDK 経由）
-  // 2. Admin API 経由で TeamLeader ユーザーを作成
-  //    POST /admin/users { email, displayName, role: "TEAM_LEADER" }
-  // 3. Admin API 経由で Reviewer ユーザーを作成
-  //    POST /admin/users { email, displayName, role: "REVIEWER" }
-  // 4. Cognito で作成されたユーザーのパスワードを確定
-  //    aws cognito-idp admin-set-user-password --permanent
-  // 5. ユーザー情報を .auth/test-users.json に保存
-  // 6. 必要に応じてチーム作成 + メンバー割り当て
-}
-```
-
-### 7.2 globalSetup の詳細実装ポイント
-
-#### ユーザー作成の流れ
-
-```
-Admin ログイン (Cognito AdminInitiateAuth)
-     ↓ IdToken 取得
-POST /admin/users (API Gateway 経由)
-     ↓ Cognito にユーザー作成 + DynamoDB に登録
-     ↓ 初期状態: FORCE_CHANGE_PASSWORD
-Cognito AdminSetUserPassword (--permanent)
-     ↓ パスワード確定 → CONFIRMED 状態
-.auth/test-users.json に保存
-```
+Admin ユーザーは globalSetup では作らない。セクション 5 で事前に登録し、`.env` の `ADMIN_EMAIL` / `ADMIN_PASSWORD` で指定する。
 
 #### `.auth/test-users.json` の構造
 
@@ -359,41 +358,30 @@ Cognito AdminSetUserPassword (--permanent)
   "createdAt": "2024-12-01T10:00:00.000Z",
   "teamLeader": {
     "userId": "uuid-xxx",
-    "email": "e2e-leader-1701424800@test.example.com",
+    "email": "e2e-leader@test.example.com",
     "displayName": "E2E テストリーダー",
     "role": "TEAM_LEADER",
-    "password": "E2eTest@Password789"
+    "password": "<TEST_USER_PASSWORD の値>"
   },
   "reviewer": {
     "userId": "uuid-yyy",
-    "email": "e2e-reviewer-1701424800@test.example.com",
+    "email": "e2e-reviewer@test.example.com",
     "displayName": "E2E テストレビュアー",
     "role": "REVIEWER",
-    "password": "E2eTest@Password789"
+    "password": "<TEST_USER_PASSWORD の値>"
   },
-  "teamId": "e2e-team-xxx"
+  "teamId": "e2e-team-001"
 }
 ```
 
-### 7.3 globalTeardown の処理フロー
+このファイルにはパスワードが入るため Git に含めない（`.gitignore` 対象）。
 
-```typescript
-// e2e/global-teardown.ts
-export default async function globalTeardown() {
-  // 1. .auth/test-users.json を読み込み
-  // 2. Admin で Cognito にログイン
-  // 3. Admin API 経由で Reviewer を無効化
-  //    PATCH /admin/users/{userId} { isActive: false }
-  // 4. Admin API 経由で TeamLeader を無効化
-  //    PATCH /admin/users/{userId} { isActive: false }
-  // 5. Cognito からユーザーを完全削除
-  //    aws cognito-idp admin-delete-user
-  // 6. テスト中に作成したチーム・データを削除
-  // 7. .auth/test-users.json を削除
-}
-```
+### 7.2 globalTeardown の処理
 
-> **重要**: teardown は必ず try-catch でラップし、一部が失敗しても残りのクリーンアップが続行されるようにする。
+固定ユーザーと共有チーム `e2e-team-001` は再利用するため、**何も削除しない**（ログ出力のみ）。
+テスト中に作成した一時データ（例: ユーザー管理テストで作るユーザー、一時チーム、IP 許可リストのエントリ）は、各テストの中で後始末する。
+
+---
 
 ---
 
@@ -401,42 +389,19 @@ export default async function globalTeardown() {
 
 ### `e2e/playwright.config.ts`
 
-```typescript
-import { defineConfig, devices } from '@playwright/test';
-import dotenv from 'dotenv';
-import path from 'path';
+設定の正は `e2e/playwright.config.ts`。要点は次のとおり。
 
-dotenv.config({ path: path.resolve(__dirname, '.env') });
+- ESM のため `__dirname` は `fileURLToPath(import.meta.url)` から作り、`.env` を読み込む。
+- `workers: 1`、`fullyParallel: false`（固定ユーザーを共有するため順次実行）。CI では `retries: 2`。
+- `globalSetup` / `globalTeardown` は全 project で共通。
+- `use`: `baseURL` は `BASE_URL`、`locale: 'ja-JP'`、`timezoneId: 'Asia/Tokyo'`。
 
-export default defineConfig({
-  testDir: './tests',
-  timeout: 60_000,
-  expect: { timeout: 10_000 },
-  fullyParallel: false,          // 認証状態の共有があるため順次実行
-  retries: process.env.CI ? 2 : 0,
-  workers: process.env.CI ? 1 : 1,
-  reporter: [
-    ['html', { open: 'never' }],
-    ['list'],
-  ],
-  globalSetup: './global-setup.ts',
-  globalTeardown: './global-teardown.ts',
-  use: {
-    baseURL: process.env.BASE_URL,
-    trace: 'on-first-retry',
-    screenshot: 'only-on-failure',
-    video: 'on-first-retry',
-    locale: 'ja-JP',
-    timezoneId: 'Asia/Tokyo',
-  },
-  projects: [
-    {
-      name: 'chromium',
-      use: { ...devices['Desktop Chrome'] },
-    },
-  ],
-});
-```
+| project | testDir | 対象 | 用途 |
+|---------|---------|------|------|
+| `chromium`（既定） | `./tests` | `tests/` 配下の spec | バグ検出 E2E |
+| `manual` | `./manual` | `manual/**/*.spec.ts` | マニュアル用のスクリーンショットと手順の収集（viewport 1280×720、16:9。縦長の全画面撮影はせず、ビューポート内のみ撮影する） |
+
+`manual` project は `*.spec.ts` のみを対象にするため、Manual_Builder 用の `*.test.ts`（`node:test`）は Playwright に拾われない。
 
 ### `e2e/tsconfig.json`
 
@@ -476,142 +441,27 @@ blob-report/
 
 ### `e2e/helpers/cognito-helper.ts`
 
-Cognito Admin SDK を使った認証ヘルパー：
-
-```typescript
-import {
-  CognitoIdentityProviderClient,
-  AdminInitiateAuthCommand,
-  AdminSetUserPasswordCommand,
-  AdminDeleteUserCommand,
-} from '@aws-sdk/client-cognito-identity-provider';
-
-const client = new CognitoIdentityProviderClient({
-  region: process.env.COGNITO_REGION || 'ap-northeast-1',
-});
-
-/**
- * Admin SDK でログインし、IdToken を取得する
- */
-export async function adminAuth(
-  email: string,
-  password: string
-): Promise<{ idToken: string; accessToken: string }> {
-  const res = await client.send(new AdminInitiateAuthCommand({
-    UserPoolId: process.env.COGNITO_USER_POOL_ID!,
-    ClientId: process.env.COGNITO_CLIENT_ID!,
-    AuthFlow: 'ADMIN_USER_PASSWORD_AUTH',
-    AuthParameters: {
-      USERNAME: email,
-      PASSWORD: password,
-    },
-  }));
-
-  return {
-    idToken: res.AuthenticationResult!.IdToken!,
-    accessToken: res.AuthenticationResult!.AccessToken!,
-  };
-}
-
-/**
- * ユーザーのパスワードを永続的に設定する
- */
-export async function setUserPassword(
-  email: string,
-  password: string
-): Promise<void> {
-  await client.send(new AdminSetUserPasswordCommand({
-    UserPoolId: process.env.COGNITO_USER_POOL_ID!,
-    Username: email,
-    Password: password,
-    Permanent: true,
-  }));
-}
-
-/**
- * Cognito からユーザーを完全削除する
- */
-export async function deleteUser(email: string): Promise<void> {
-  await client.send(new AdminDeleteUserCommand({
-    UserPoolId: process.env.COGNITO_USER_POOL_ID!,
-    Username: email,
-  }));
-}
-```
+Cognito Admin SDK のラッパー。主な関数は `adminAuth`（`ADMIN_USER_PASSWORD_AUTH` でログインして IdToken を取得）、`setUserPassword`、`createForceChangePasswordUser`、`deleteUser`、`getCognitoUserSub`、`ensureCognitoUser`（メール送信なしで作成し、再利用する）。
 
 ### `e2e/fixtures/auth.ts`
 
-Playwright テストで使う認証フィクスチャ：
+Playwright のテストに次のフィクスチャを提供する。
 
-```typescript
-import { test as base, type Page } from '@playwright/test';
-import fs from 'fs';
-import path from 'path';
+| フィクスチャ | 内容 |
+|-------------|------|
+| `loginAsAdmin(page)` | `.env` の `ADMIN_EMAIL` / `ADMIN_PASSWORD` でログインフォームからログインし、「管理」メニューの表示まで待つ |
+| `loginAsTeamLeader(page)` | `.auth/test-users.json` の TeamLeader でログインし、「言語モデル管理」メニューの表示まで待つ |
+| `loginAsReviewer(page)` | 同 Reviewer でログインする |
+| `testUsers` | `.auth/test-users.json` の内容 |
 
-interface TestUsers {
-  teamLeader: { email: string; password: string; userId: string };
-  reviewer: { email: string; password: string; userId: string };
-}
+いずれも `page.goto('./')` でトップへ移動し、`LoginForm`（`frontend/src/components/LoginForm.tsx`）のメールアドレス・パスワード欄と「ログイン」ボタンで認証する。
+ログイン後はセッション一覧（`aria-label="校閲セッション一覧"`）またはメインナビゲーションの表示を待つ。
 
-// globalSetup で作成されたユーザー情報を読み込む
-function loadTestUsers(): TestUsers {
-  const filePath = path.resolve(__dirname, '../.auth/test-users.json');
-  return JSON.parse(fs.readFileSync(filePath, 'utf-8'));
-}
-
-type AuthFixtures = {
-  loginAsAdmin: (page: Page) => Promise<void>;
-  loginAsTeamLeader: (page: Page) => Promise<void>;
-  loginAsReviewer: (page: Page) => Promise<void>;
-};
-
-export const test = base.extend<AuthFixtures>({
-  loginAsAdmin: async ({}, use) => {
-    const login = async (page: Page) => {
-      await page.goto('/');
-      // Cognito Hosted UI をバイパスして直接ログイン
-      // または LoginForm を使用
-      await page.getByLabel('メールアドレス').fill(process.env.ADMIN_EMAIL!);
-      await page.getByLabel('パスワード').fill(process.env.ADMIN_PASSWORD!);
-      await page.getByRole('button', { name: 'ログイン' }).click();
-      await page.waitForURL('/');
-    };
-    await use(login);
-  },
-
-  loginAsTeamLeader: async ({}, use) => {
-    const users = loadTestUsers();
-    const login = async (page: Page) => {
-      await page.goto('/');
-      await page.getByLabel('メールアドレス').fill(users.teamLeader.email);
-      await page.getByLabel('パスワード').fill(users.teamLeader.password);
-      await page.getByRole('button', { name: 'ログイン' }).click();
-      await page.waitForURL('/');
-    };
-    await use(login);
-  },
-
-  loginAsReviewer: async ({}, use) => {
-    const users = loadTestUsers();
-    const login = async (page: Page) => {
-      await page.goto('/');
-      await page.getByLabel('メールアドレス').fill(users.reviewer.email);
-      await page.getByLabel('パスワード').fill(users.reviewer.password);
-      await page.getByRole('button', { name: 'ログイン' }).click();
-      await page.waitForURL('/');
-    };
-    await use(login);
-  },
-});
-
-export { expect } from '@playwright/test';
-```
-
-> **注意**: アプリが Cognito Hosted UI (signInWithRedirect) を使用する場合、
-> テスト用の Cognito App Client で `ALLOW_USER_PASSWORD_AUTH` フローを有効にし、
-> LoginForm コンポーネント経由でログインする必要がある。
-> または、テスト環境専用に `VITE_AUTH_MODE=form` のような環境変数で
-> LoginForm を強制表示する仕組みを用意する。
+> **注意**: E2E は Cognito の SRP 認証を使う `LoginForm` 経由でログインする（Hosted UI 経由のログインは対象外）。
+> ブラウザ経由のログインは SRP を使うため、App Client の既定設定で動く。
+> 一方、Admin SDK の `adminAuth`（`cognito-helper.ts`）は `ADMIN_USER_PASSWORD_AUTH` を使う。使用するのは `tests/admin/role-change-session-invalidation.spec.ts` と `tests/sessions/team-departure-visibility.spec.ts` の 2 本で、マニュアル生成（`manual` project）は使わない。
+> dev 環境の App Client（`describe-user-pool-client` で確認）は `ALLOW_ADMIN_USER_PASSWORD_AUTH` / `ALLOW_USER_SRP_AUTH` / `ALLOW_REFRESH_TOKEN_AUTH` が有効で、追加の設定は不要。
+> CDK が新規作成する App Client（`foundation-stack.ts`）は SRP とリフレッシュトークンのみ有効なため、既存の App Client を使わず CDK 作成のクライアントで E2E を行う環境では、上記 2 本のために `ALLOW_ADMIN_USER_PASSWORD_AUTH` を追加する。
 
 ---
 
@@ -637,24 +487,29 @@ cp .env.example .env
 # （セクション5参照）
 
 # 6. シードデータ投入
-npx tsx seed/seed-data.ts
+npm run seed
+npm run seed:media
 ```
 
 ### テスト実行
 
 ```bash
-# 全テスト実行
-npx playwright test
+# 全テスト実行（project: chromium）
+npm test
 
 # 特定スイートのみ
 npx playwright test tests/auth/
 npx playwright test tests/admin/
+npx playwright test tests/sessions/
 
 # UI モードで実行（デバッグ用）
-npx playwright test --ui
+npm run test:ui
 
 # headed モードで実行（ブラウザ表示）
-npx playwright test --headed
+npm run test:headed
+
+# デバッグ実行（Playwright Inspector）
+npm run test:debug
 
 # 特定テストのみ
 npx playwright test -g "セッション一覧"
@@ -663,8 +518,61 @@ npx playwright test -g "セッション一覧"
 ### テストレポート確認
 
 ```bash
-npx playwright show-report
+npm run report
 ```
+
+### npm scripts 一覧
+
+`e2e/package.json` の `scripts` に定義された全コマンド。`e2e/` ディレクトリで実行する。
+
+| コマンド | 実体 | 用途 |
+|---------|------|------|
+| `npm test` | `playwright test` | E2E テストを実行する（既定は project `chromium`、`tests/` 配下） |
+| `npm run test:headed` | `playwright test --headed` | ブラウザを表示して実行する |
+| `npm run test:ui` | `playwright test --ui` | Playwright の UI モードで実行する |
+| `npm run test:debug` | `playwright test --debug` | Playwright Inspector でデバッグ実行する |
+| `npm run report` | `playwright show-report` | HTML レポート（`playwright-report/`）を開く |
+| `npm run seed` | `tsx seed/seed-data.ts` | DynamoDB にテストデータ（セッション、セグメント、Correction、チーム、ランキング、IP 許可リスト、監査ログ）を投入する |
+| `npm run seed:media` | `tsx seed/seed-media-files.ts` | テスト用メディアファイルを S3 へアップロードし、MediaFile レコードを DynamoDB に投入する |
+| `npm run manual` | `playwright test --project=manual` | マニュアル用 spec（`manual/*.spec.ts`）を実行し、スクリーンショットと手順データを `manual/output/` に出力する |
+| `npm run manual:build` | `tsx manual/build-manual.ts` | `manual/output/steps/*.json` から単一の `manual/output/manual.html` を生成する |
+| `npm run manual:test` | `tsx --test manual/build-manual*.test.ts`（8 ファイルを個別指定） | マニュアルビルダー（`build-manual.ts`）のユニットテストとプロパティテストを実行する。AWS 環境は不要 |
+
+### マニュアルの生成（project: `manual`）
+
+`manual` は `playwright.config.ts` に定義された Playwright project で、`manual/` 配下の `*.spec.ts` を実行して、画面の手順とスクリーンショットを収集する。
+収集したデータから HTML マニュアルを 1 ファイルで組み立てる。
+
+**前提条件**
+
+- セクション 3〜6 が完了していること（`.env` の設定、Admin ユーザー、シードデータ。メディアの表示には `npm run seed:media` も必要）。
+- `BASE_URL` のアプリが、デプロイ済みまたはローカルで到達可能であること。
+- `manual` project も `globalSetup` を通るため、固定テストユーザー（`.auth/test-users.json`）が使われる。
+
+**実行手順（この順に実行する）**
+
+```bash
+cd e2e
+
+# 1. 手順とスクリーンショットを収集（manual/output/steps/*.json と screenshots/ を出力）
+npm run manual
+
+# 2. 収集したデータから HTML マニュアルを生成
+npm run manual:build
+
+# 3. ビルダーのユニット・プロパティテストを実行（生成ロジックを変更したときに実行）
+npm run manual:test
+```
+
+| 項目 | 内容 |
+|------|------|
+| 出力先 | `e2e/manual/output/manual.html` |
+| 中間ファイル | `e2e/manual/output/steps/*.json`（手順）、`e2e/manual/output/screenshots/`（PNG） |
+| Git 管理 | `manual/output/` は `.gitignore` 対象（生成物はコミットしない） |
+| 特定の章のみ収集 | `npx playwright test --project=manual manual/03-review.spec.ts` |
+| 書き込み操作 | manual の各 spec は書き込みを実行せず、画面の説明だけを記録する |
+
+> `manual:build` は `manual:test` に依存しない。`manual:test` は `npm run manual` の出力がなくても実行できる。
 
 ### CI/CD での実行
 
@@ -684,7 +592,7 @@ npx playwright show-report
   run: |
     npm ci
     npx playwright install --with-deps chromium
-    npx playwright test
+    npm test
 ```
 
 ---
@@ -697,39 +605,43 @@ npx playwright show-report
 |------|------|------|
 | `NotAuthorizedException` | パスワード不一致 or ユーザー無効 | `.env` の認証情報を確認。Cognito コンソールでユーザー状態を確認 |
 | `UserNotFoundException` | ユーザーが存在しない | セクション 5 の手順で Admin ユーザーを再作成 |
-| `InvalidParameterException` | Client に AUTH_FLOW 未設定 | Cognito App Client で `ALLOW_USER_PASSWORD_AUTH` を有効化 |
-| Hosted UI にリダイレクトされる | LoginForm が表示されない | テスト環境で LoginForm を強制表示する設定を追加 |
+| `InvalidParameterException` | Admin SDK の認証フローが App Client で無効 | Cognito App Client で `ALLOW_ADMIN_USER_PASSWORD_AUTH` を有効化（`adminAuth` が使用。CDK が新規作成するクライアントは SRP のみ。dev 環境は有効化済み） |
+| ログインフォームが表示されない | `BASE_URL` の誤り（basePath 配下配信なのにパスが欠けている等） | `BASE_URL` を CloudFront のパスまで含めて確認する |
 | `FORCE_CHANGE_PASSWORD` | パスワード未確定 | `admin-set-user-password --permanent` を実行 |
 
 ### globalSetup 失敗
 
 | 問題 | 原因 | 対処 |
 |------|------|------|
-| ユーザー作成 API が 403 | Admin トークン期限切れ | `.env` のパスワードが正しいか確認 |
-| ユーザー作成 API が 400 | メールアドレス重複 | 前回の teardown が失敗している。手動でクリーンアップ |
-| `.auth/test-users.json` がない | globalSetup 未実行 or 失敗 | `npx playwright test` で自動実行される。ログを確認 |
+| Cognito / DynamoDB への操作が失敗する | AWS 認証切れ、権限不足 | `aws sts get-caller-identity --profile <your-profile>` で確認。セクション 1 の IAM 権限を確認 |
+| ユーザー作成が失敗する | `TEST_USER_PASSWORD` が User Pool のパスワードポリシーを満たさない | `.env` の値を見直す |
+| `.auth/test-users.json` がない | globalSetup 未実行 or 失敗 | `npm test` で自動実行される。ログを確認。作り直すときは `E2E_FORCE_USER_PROVISION=1 npm test` |
 
-### 手動クリーンアップ（teardown 失敗時）
+### 手動クリーンアップ
+
+固定テストユーザーは teardown で削除されない。作り直したいときだけ、次のように手動で削除する。
 
 ```bash
-# Cognito からテストユーザーを手動削除
+# Cognito からテストユーザーを削除
 aws cognito-idp admin-delete-user \
   --user-pool-id ap-northeast-1_XXXXXXXXX \
-  --username "e2e-leader-XXXXXXXXXX@test.example.com" \
+  --username "e2e-leader@test.example.com" \
   --region ap-northeast-1
 
 aws cognito-idp admin-delete-user \
   --user-pool-id ap-northeast-1_XXXXXXXXX \
-  --username "e2e-reviewer-XXXXXXXXXX@test.example.com" \
+  --username "e2e-reviewer@test.example.com" \
   --region ap-northeast-1
 
-# DynamoDB からテストデータを削除（e2e- プレフィックスで検索）
+# DynamoDB のユーザーレコードを確認（e2e- プレフィックスや固定メールで検索）
 aws dynamodb scan \
   --table-name TranscriptionReviewApp \
-  --filter-expression "begins_with(PK, :prefix)" \
-  --expression-attribute-values '{":prefix":{"S":"USER#e2e-"}}' \
+  --filter-expression "contains(email, :e)" \
+  --expression-attribute-values '{":e":{"S":"@test.example.com"}}' \
   --region ap-northeast-1
 ```
+
+その後 `.auth/test-users.json` を削除して `E2E_FORCE_USER_PROVISION=1 npm test` を実行すると作り直せる。
 
 ### テスト実行時
 
@@ -744,7 +656,7 @@ aws dynamodb scan \
 
 ## チェックリスト（実行前確認）
 
-- [ ] Node.js 20+ がインストールされている
+- [ ] Node.js 26.x（`.nvmrc` と同じメジャーバージョン）がインストールされている
 - [ ] `e2e/` で `npm install` 済み
 - [ ] Playwright ブラウザがインストール済み
 - [ ] `.env` ファイルが全項目設定済み
@@ -752,7 +664,7 @@ aws dynamodb scan \
 - [ ] API エンドポイントにアクセスできる（CORS / WAF 設定確認）
 - [ ] DynamoDB にシードデータが投入済み
 - [ ] テスト対象の Web アプリがアクセス可能（`BASE_URL` に疎通確認）
-- [ ] Cognito App Client で `ALLOW_USER_PASSWORD_AUTH` が有効
+- [ ] Cognito App Client で、Admin SDK の認証（`ADMIN_USER_PASSWORD_AUTH`）を使うために `ALLOW_ADMIN_USER_PASSWORD_AUTH` が有効（dev 環境は有効化済み。CDK が新規作成するクライアントを使う環境では追加が必要）
 - [ ] テスト実行元の IP が WAF 許可リストに含まれている
 
 
@@ -782,10 +694,14 @@ MediaFile のシードデータは **DynamoDB レコード投入 + S3 オブジ�
 
 ```
 e2e/seed/media-files/
-├── sample-audio.mp3     # 5秒程度の音声ファイル
-├── sample-audio.wav     # WAV 形式のサンプル
-└── sample-video.mp4     # 5秒程度の動画ファイル
+├── README.md                       # 置き方の説明（Git 管理）
+├── sample-audio.mp3                # 音声ファイル
+├── sample-audio.wav                # WAV 形式のサンプル
+├── sample-audio-for-delete.mp3     # メディア削除テスト用
+└── sample-video.mp4                # 動画ファイル
 ```
+
+実ファイルは任意で、`.gitignore` により Git 管理外。なければ `seed:media` がダミーを生成する。
 
 > **Tips**: `ffmpeg` で無音のダミーファイルを生成できる：
 > ```bash
@@ -806,7 +722,7 @@ S3 のキー構造は `media/{mediaFileId}/{filename}` である。
 ```bash
 # バケット名の取得
 MEDIA_BUCKET=$(aws cloudformation describe-stacks \
-  --stack-name FoundationStack \
+  --stack-name dev-FoundationStack \
   --query "Stacks[0].Outputs[?OutputKey=='MediaBucketName'].OutputValue" \
   --output text \
   --region ap-northeast-1)
@@ -998,146 +914,25 @@ aws dynamodb put-item \
 
 ---
 
-### ステップ 4: シードスクリプト化（推奨）
+### ステップ 4: シードスクリプトで一括投入（推奨）
 
-上記を TypeScript スクリプトにまとめて再利用可能にする：
+上記の手順は `e2e/seed/seed-media-files.ts` にまとめてある（`npm run seed:media`）。
+4 件の MediaFile（`e2e-media-001`〜`004`）について、S3 へのアップロードと DynamoDB レコードの作成を行う。
 
-```typescript
-// e2e/seed/seed-media-files.ts
-import {
-  DynamoDBClient,
-  PutItemCommand,
-} from '@aws-sdk/client-dynamodb';
-import { S3Client, PutObjectCommand } from '@aws-sdk/client-s3';
-import { readFileSync } from 'fs';
-import path from 'path';
-import dotenv from 'dotenv';
-
-dotenv.config({ path: path.resolve(__dirname, '../.env') });
-
-const dynamodb = new DynamoDBClient({ region: process.env.AWS_REGION });
-const s3 = new S3Client({ region: process.env.AWS_REGION });
-
-const TABLE_NAME = process.env.DYNAMODB_TABLE_NAME!;
-const MEDIA_BUCKET = process.env.MEDIA_BUCKET_NAME!;
-const ADMIN_USER_ID = process.env.ADMIN_USER_ID!;
-const TEAM_ID = 'e2e-team-001';
-
-interface MediaSeedItem {
-  mediaFileId: string;
-  filename: string;
-  localPath: string;
-  contentType: string;
-  sessionId: string;
-  createdAt: string;
-}
-
-const SEED_ITEMS: MediaSeedItem[] = [
-  {
-    mediaFileId: 'e2e-media-001',
-    filename: 'sample-audio.mp3',
-    localPath: 'seed/media-files/sample-audio.mp3',
-    contentType: 'audio/mpeg',
-    sessionId: 'e2e-session-001',
-    createdAt: '2024-06-01T00:00:00.000Z',
-  },
-  {
-    mediaFileId: 'e2e-media-002',
-    filename: 'sample-audio.wav',
-    localPath: 'seed/media-files/sample-audio.wav',
-    contentType: 'audio/wav',
-    sessionId: 'e2e-session-002',
-    createdAt: '2024-06-02T00:00:00.000Z',
-  },
-  {
-    mediaFileId: 'e2e-media-003',
-    filename: 'sample-video.mp4',
-    localPath: 'seed/media-files/sample-video.mp4',
-    contentType: 'video/mp4',
-    sessionId: 'e2e-session-003',
-    createdAt: '2024-06-03T00:00:00.000Z',
-  },
-  {
-    mediaFileId: 'e2e-media-004',
-    filename: 'sample-audio-for-delete.mp3',
-    localPath: 'seed/media-files/sample-audio.mp3',
-    contentType: 'audio/mpeg',
-    sessionId: 'e2e-session-004',
-    createdAt: '2024-06-04T00:00:00.000Z',
-  },
-];
-
-async function seedMediaFiles() {
-  for (const item of SEED_ITEMS) {
-    const s3Key = `media/${item.mediaFileId}/${item.filename}`;
-    const filePath = path.resolve(__dirname, '..', item.localPath);
-
-    // 1. S3 にファイルをアップロード
-    console.log(`Uploading to S3: ${s3Key}`);
-    const fileBody = readFileSync(filePath);
-    await s3.send(new PutObjectCommand({
-      Bucket: MEDIA_BUCKET,
-      Key: s3Key,
-      Body: fileBody,
-      ContentType: item.contentType,
-    }));
-
-    // 2. process-upload Lambda が自動でレコードを作成するが、
-    //    テスト用のフィールドで上書きする（少し待ってから上書き）
-    await new Promise((r) => setTimeout(r, 3000));
-
-    console.log(`Writing DynamoDB record: ${item.mediaFileId}`);
-    await dynamodb.send(new PutItemCommand({
-      TableName: TABLE_NAME,
-      Item: {
-        PK: { S: `MEDIA#${item.mediaFileId}` },
-        SK: { S: 'METADATA' },
-        entityType: { S: 'MediaFile' },
-        mediaFileId: { S: item.mediaFileId },
-        filename: { S: item.filename },
-        s3Key: { S: s3Key },
-        s3Bucket: { S: MEDIA_BUCKET },
-        contentType: { S: item.contentType },
-        fileSize: { N: String(fileBody.length) },
-        uploadedBy: { S: ADMIN_USER_ID },
-        teamId: { S: TEAM_ID },
-        status: { S: 'COMPLETED' },
-        scanStatus: { S: 'CLEAN' },
-        sessionId: { S: item.sessionId },
-        createdAt: { S: item.createdAt },
-        updatedAt: { S: item.createdAt },
-        uploadedAt: { S: item.createdAt },
-        GSI1PK: { S: `TEAM#${TEAM_ID}` },
-        GSI1SK: { S: `MEDIA#${item.createdAt}#${item.mediaFileId}` },
-        GSI2PK: { S: `USER#${ADMIN_USER_ID}` },
-        GSI2SK: { S: `MEDIA#${item.createdAt}#${item.mediaFileId}` },
-      },
-    }));
-
-    console.log(`✓ ${item.mediaFileId} seeded`);
-  }
-
-  console.log('\nAll media files seeded successfully.');
-}
-
-seedMediaFiles().catch((err) => {
-  console.error('Seed failed:', err);
-  process.exit(1);
-});
-```
-
-#### 実行
+- 前提: `.env` に `AWS_REGION`、`DYNAMODB_TABLE_NAME`、`MEDIA_BUCKET_NAME` が設定済みであること。`ADMIN_USER_ID` は任意（未設定時は `e2e-admin-user-001`）。
+- `seed/media-files/` に実ファイルがあればそれをアップロードする。なければ再生可能な最小のダミー（無音の mp3・wav など）を自動生成する。置くファイル名は `seed/media-files/README.md` を参照。
+- DynamoDB への PutItem は冪等で、何度実行しても上書きされるだけである。
 
 ```bash
 cd e2e
-npx tsx seed/seed-media-files.ts
+npm run seed:media
 ```
 
 ---
 
 ### ステップ 5: クリーンアップ
 
-テスト完了後（`globalTeardown` またはシードリセット時）にメディアデータを削除：
+シードをやり直すときなどに、メディアデータを削除する（`globalTeardown` は削除しない）：
 
 ```bash
 # S3 からテスト用メディアファイルを削除

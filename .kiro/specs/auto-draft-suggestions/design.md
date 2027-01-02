@@ -1,6 +1,6 @@
 # 設計書: 文字起こし完了時の AI 下書き自動生成
 
-ステータス: 設計案（未実装）。実装には、本書「9. 未解決事項」の確認が必要。
+ステータス: 実装済み（バックエンド、フロントエンド、インフラ、保守用スクリプト）。dev 環境での確認（「8. 確認手順」、tasks.md の 6.2）は未実施。
 
 ## 1. 概要
 
@@ -44,9 +44,9 @@ Amazon Transcribe のジョブが完了した時点で、全セグメントに�
 Transcribe 完了 (EventBridge)
   └─ process-job-complete（既存。timeout 120 秒のまま）
         ├─ セグメント保存、セッション状態更新（既存）
-        └─ TranscriptionCompleted イベントを発行（新規。失敗しても完了処理は成功）
-                └─ EventBridge ルール
-                      └─ generate-draft-suggestions（新規 Lambda、timeout 900 秒、DLQ 付き）
+        └─ 生成メッセージを SQS キューへ送信（SendMessage。失敗しても完了処理は成功）
+                └─ SQS キュー（DraftQueue、maxReceiveCount 3 で DLQ へ）
+                      └─ generate-draft-suggestions（新規 Lambda、timeout 900 秒、バッチサイズ 1）
                             ├─ セグメント取得
                             ├─ 30 件ずつバッチ化して Bedrock 呼び出し（同時実行 3）
                             └─ 各セグメントに draftText を条件付き更新
@@ -59,12 +59,12 @@ Transcribe 完了 (EventBridge)
 - 30 件ずつのまとめ呼び出しは約 25 回。1 回 10〜15 秒、同時実行 3 の仮定で、約 2〜2.5 分（概算）。900 秒に収まる。
 - 実測値は、dev 環境で確認する（「8. 確認手順」）。
 
-### 3.2 再試行の仕組み（提案）
+### 3.2 再試行の仕組み
 
-SQS キューを、EventBridge と生成 Lambda の間に置く。
+`process-job-complete` が SQS キューへ直接メッセージを送り、生成 Lambda がそのキューを購読する（EventBridge ルールは使わない）。
 
 ```
-process-job-complete ──(EventBridge / または SendMessage)──> SQS キュー ──> generate-draft-suggestions
+process-job-complete ──(SendMessage)──> SQS キュー ──> generate-draft-suggestions
                                                               └─ maxReceiveCount 3 超過 ──> DLQ ──> アラーム
 ```
 
@@ -74,12 +74,13 @@ process-job-complete ──(EventBridge / または SendMessage)──> SQS キ�
   そのため、再試行しても Bedrock の費用は、失敗した分にしかかからない。
 - 3 回失敗したメッセージは DLQ に入り、監視スタックのアラームで検知する。DLQ のメッセージは、運用者が手動で再投入（redrive）できる。
 - `DRAFTJOB` に、状態（RUNNING / COMPLETED / PARTIAL / FAILED）、試行回数、生成済みと失敗の件数を記録する。
-- イベントの発行失敗: `process-job-complete` のイベント発行は、SDK の再試行（自動）の後に失敗した場合、ログとメトリクスに記録する。
+- メッセージの送信失敗: `process-job-complete` のキュー送信は、SDK の再試行（自動）の後に失敗した場合、ログとメトリクスに記録する。
   この隙間は狭いが、ゼロではない。自動の掃除処理は追加せず、3.4 の保守用スクリプトで管理者が手動で救済する（決定 12）。
 
 ### 3.3 インフラ配置（CDK のレイヤー規則に従う）
 
-- Lambda、SQS キュー、DLQ、EventBridge ルールは API スタック（`api-stack-lambdas-transcription.ts` 周辺）に置く。
+- SQS キュー、DLQ、生成 Lambda は、API スタックの入れ子スタック `DraftSuggestionNestedStack`（`infra/lib/constructs/draft-suggestion-nested-stack.ts`）に置く。API スタックが単一スタックのリソース数上限（500）に近いため。親スタックはキューを参照して送信側（`process-job-complete`）に権限と環境変数を渡すだけで、循環依存はない。
+- キューと DLQ は KMS（CMK）で暗号化し、TLS を強制する。名前は固定で、監視スタックが参照を張らずにアラームを作れる。
 - DLQ が空でないときのアラームは、監視スタックに追加する（`MediaScanCompleted` の DLQ アラームと同じ形式）。
 - Bedrock 権限は、`bedrockComprehend.grantInvoke` を使う。モデルは `BEDROCK_MODEL_ID`（既存の設定）。
 - 生成の無効化スイッチ（環境変数 `DRAFT_SUGGESTIONS_ENABLED`、cdk.json のコンテキストで設定）を用意する。費用が想定を超えたときに止められる。
@@ -132,7 +133,7 @@ AWS CLI と同じ認証情報（SDK の既定のプロバイダーチェーン�
 注意: 下書きはセッションの全 Reviewer に共有される。ジョブ実行ユーザーが A チームだけに所属し、
 B チームの Reviewer も同じセッションに割り当てられている場合、B チームの Reviewer が見る下書きに A チームの用語が反映される。
 既存の候補ポップアップでは、各ユーザー自身の所属チームの用語集だけが使われるため、これは新しい扱いになる。
-A チームの用語が、セッションに割り当てられたチームの Reviewer に見えることを許容するかを、9 で確認する。
+この共有は、決定 11 で許容済み。
 
 ### 4.4 応答の検証
 

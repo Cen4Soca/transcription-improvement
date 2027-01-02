@@ -1,0 +1,336 @@
+{
+  "pbtResults": {},
+  "executionHistory": {
+    "1.1 `infra/cdk.json` の context キー、`frontend/.env.example`、`infra/package.json` と `e2e/package.json` の scripts、`.nvmrc` を読み、各 context キーの用途を `infra/` の参照箇所から確認して一覧にする": [
+      {
+        "executionId": "9da063c6-0c5e-4557-ad9f-4b10fdf13b0d",
+        "chatSessionId": "sess_6980993c-3ff2-4b98-bff1-d9753f05a39a",
+        "timestamp": 1798867338905
+      },
+      {
+        "executionId": "9da063c6-0c5e-4557-ad9f-4b10fdf13b0d",
+        "chatSessionId": "sess_6980993c-3ff2-4b98-bff1-d9753f05a39a",
+        "timestamp": 1798867353918
+      },
+      {
+        "executionId": "9da063c6-0c5e-4557-ad9f-4b10fdf13b0d",
+        "chatSessionId": "sess_6980993c-3ff2-4b98-bff1-d9753f05a39a",
+        "timestamp": 1798867498050
+      }
+    ],
+    "1.2 `App.tsx` と `Navigation.tsx` からルートとロール別メニューを、各 New_Feature の spec（`.kiro/specs/*/design.md`）から機能の概要を確認する": [
+      {
+        "executionId": "9da063c6-0c5e-4557-ad9f-4b10fdf13b0d",
+        "chatSessionId": "sess_6980993c-3ff2-4b98-bff1-d9753f05a39a",
+        "timestamp": 1798867338925
+      },
+      {
+        "executionId": "9da063c6-0c5e-4557-ad9f-4b10fdf13b0d",
+        "chatSessionId": "sess_6980993c-3ff2-4b98-bff1-d9753f05a39a",
+        "timestamp": 1798867357686
+      },
+      {
+        "executionId": "9da063c6-0c5e-4557-ad9f-4b10fdf13b0d",
+        "chatSessionId": "sess_6980993c-3ff2-4b98-bff1-d9753f05a39a",
+        "timestamp": 1798867845685
+      }
+    ],
+    "2.1 「主な機能」「アーキテクチャ」「技術スタック」を更新する": [
+      {
+        "executionId": "9da063c6-0c5e-4557-ad9f-4b10fdf13b0d",
+        "chatSessionId": "sess_6980993c-3ff2-4b98-bff1-d9753f05a39a",
+        "timestamp": 1798867338941
+      },
+      {
+        "executionId": "9da063c6-0c5e-4557-ad9f-4b10fdf13b0d",
+        "chatSessionId": "sess_6980993c-3ff2-4b98-bff1-d9753f05a39a",
+        "timestamp": 1798867854195
+      },
+      {
+        "executionId": "9da063c6-0c5e-4557-ad9f-4b10fdf13b0d",
+        "chatSessionId": "sess_6980993c-3ff2-4b98-bff1-d9753f05a39a",
+        "timestamp": 1798868108727
+      }
+    ],
+    "2.2 CDK コンテキストの表を用途別に再構成し、Bedrock のジオ方針と Frontend 環境変数の表を `.env.example` に合わせる": [
+      {
+        "executionId": "9da063c6-0c5e-4557-ad9f-4b10fdf13b0d",
+        "chatSessionId": "sess_6980993c-3ff2-4b98-bff1-d9753f05a39a",
+        "timestamp": 1798867338959
+      },
+      {
+        "executionId": "9da063c6-0c5e-4557-ad9f-4b10fdf13b0d",
+        "chatSessionId": "sess_6980993c-3ff2-4b98-bff1-d9753f05a39a",
+        "timestamp": 1798868121206
+      },
+      {
+        "executionId": "9da063c6-0c5e-4557-ad9f-4b10fdf13b0d",
+        "chatSessionId": "sess_6980993c-3ff2-4b98-bff1-d9753f05a39a",
+        "timestamp": 1798868291915
+      }
+    ],
+    "2.3 運用スクリプト、マニュアル生成、ドキュメントの各節を追加・更新する": [
+      {
+        "executionId": "9da063c6-0c5e-4557-ad9f-4b10fdf13b0d",
+        "chatSessionId": "sess_6980993c-3ff2-4b98-bff1-d9753f05a39a",
+        "timestamp": 1798867339005
+      },
+      {
+        "executionId": "9da063c6-0c5e-4557-ad9f-4b10fdf13b0d",
+        "chatSessionId": "sess_6980993c-3ff2-4b98-bff1-d9753f05a39a",
+        "timestamp": 1798868303440
+      },
+      {
+        "executionId": "9da063c6-0c5e-4557-ad9f-4b10fdf13b0d",
+        "chatSessionId": "sess_6980993c-3ff2-4b98-bff1-d9753f05a39a",
+        "timestamp": 1798868408020
+      }
+    ],
+    "3.1 `.kiro/specs/` の全ディレクトリの種別と状態を機械的に集計し、spec 一覧の表とディレクトリ構成図を更新する": [
+      {
+        "executionId": "9da063c6-0c5e-4557-ad9f-4b10fdf13b0d",
+        "chatSessionId": "sess_6980993c-3ff2-4b98-bff1-d9753f05a39a",
+        "timestamp": 1798867339022
+      },
+      {
+        "executionId": "9da063c6-0c5e-4557-ad9f-4b10fdf13b0d",
+        "chatSessionId": "sess_6980993c-3ff2-4b98-bff1-d9753f05a39a",
+        "timestamp": 1798867860198
+      },
+      {
+        "executionId": "9da063c6-0c5e-4557-ad9f-4b10fdf13b0d",
+        "chatSessionId": "sess_6980993c-3ff2-4b98-bff1-d9753f05a39a",
+        "timestamp": 1798868109766
+      }
+    ],
+    "3.2 `specs/README.md` に `e2e/test-plan.md` への参照を追記する": [
+      {
+        "executionId": "9da063c6-0c5e-4557-ad9f-4b10fdf13b0d",
+        "chatSessionId": "sess_6980993c-3ff2-4b98-bff1-d9753f05a39a",
+        "timestamp": 1798867339039
+      },
+      {
+        "executionId": "9da063c6-0c5e-4557-ad9f-4b10fdf13b0d",
+        "chatSessionId": "sess_6980993c-3ff2-4b98-bff1-d9753f05a39a",
+        "timestamp": 1798868123527
+      },
+      {
+        "executionId": "9da063c6-0c5e-4557-ad9f-4b10fdf13b0d",
+        "chatSessionId": "sess_6980993c-3ff2-4b98-bff1-d9753f05a39a",
+        "timestamp": 1798868291154
+      }
+    ],
+    "4.1 `e2e/SETUP.md` の scripts 表、`manual` project の実行方法、Node.js バージョンを更新し、実在しない参照を修正する": [
+      {
+        "executionId": "9da063c6-0c5e-4557-ad9f-4b10fdf13b0d",
+        "chatSessionId": "sess_6980993c-3ff2-4b98-bff1-d9753f05a39a",
+        "timestamp": 1798867339054
+      },
+      {
+        "executionId": "9da063c6-0c5e-4557-ad9f-4b10fdf13b0d",
+        "chatSessionId": "sess_6980993c-3ff2-4b98-bff1-d9753f05a39a",
+        "timestamp": 1798867864330
+      },
+      {
+        "executionId": "9da063c6-0c5e-4557-ad9f-4b10fdf13b0d",
+        "chatSessionId": "sess_6980993c-3ff2-4b98-bff1-d9753f05a39a",
+        "timestamp": 1798868110703
+      }
+    ],
+    "4.2 `e2e/test-plan.md` を `e2e/tests/` の 9 ディレクトリと突き合わせて更新する": [
+      {
+        "executionId": "9da063c6-0c5e-4557-ad9f-4b10fdf13b0d",
+        "chatSessionId": "sess_6980993c-3ff2-4b98-bff1-d9753f05a39a",
+        "timestamp": 1798867339070
+      },
+      {
+        "executionId": "9da063c6-0c5e-4557-ad9f-4b10fdf13b0d",
+        "chatSessionId": "sess_6980993c-3ff2-4b98-bff1-d9753f05a39a",
+        "timestamp": 1798868126774
+      },
+      {
+        "executionId": "9da063c6-0c5e-4557-ad9f-4b10fdf13b0d",
+        "chatSessionId": "sess_6980993c-3ff2-4b98-bff1-d9753f05a39a",
+        "timestamp": 1798868289956
+      }
+    ],
+    "5. チェックポイント: 文書の整合性確認": [
+      {
+        "executionId": "9da063c6-0c5e-4557-ad9f-4b10fdf13b0d",
+        "chatSessionId": "sess_6980993c-3ff2-4b98-bff1-d9753f05a39a",
+        "timestamp": 1798867339085
+      },
+      {
+        "executionId": "9da063c6-0c5e-4557-ad9f-4b10fdf13b0d",
+        "chatSessionId": "sess_6980993c-3ff2-4b98-bff1-d9753f05a39a",
+        "timestamp": 1798868427279
+      },
+      {
+        "executionId": "9da063c6-0c5e-4557-ad9f-4b10fdf13b0d",
+        "chatSessionId": "sess_6980993c-3ff2-4b98-bff1-d9753f05a39a",
+        "timestamp": 1798868581577
+      }
+    ],
+    "6.1 `e2e/manual/build-manual.ts` の `SECTION_ORDER` に「割り当て」「用語集」「プロフィール」を追加する": [
+      {
+        "executionId": "9da063c6-0c5e-4557-ad9f-4b10fdf13b0d",
+        "chatSessionId": "sess_6980993c-3ff2-4b98-bff1-d9753f05a39a",
+        "timestamp": 1798867339099
+      },
+      {
+        "executionId": "9da063c6-0c5e-4557-ad9f-4b10fdf13b0d",
+        "chatSessionId": "sess_6980993c-3ff2-4b98-bff1-d9753f05a39a",
+        "timestamp": 1798867868107
+      },
+      {
+        "executionId": "9da063c6-0c5e-4557-ad9f-4b10fdf13b0d",
+        "chatSessionId": "sess_6980993c-3ff2-4b98-bff1-d9753f05a39a",
+        "timestamp": 1798868111470
+      }
+    ],
+    "6.2 `SECTION_ORDER` を固定している既存テストを更新し、新章の配置を確認する例示テストを `build-manual.test.ts` に追加する": [
+      {
+        "executionId": "9da063c6-0c5e-4557-ad9f-4b10fdf13b0d",
+        "chatSessionId": "sess_6980993c-3ff2-4b98-bff1-d9753f05a39a",
+        "timestamp": 1798867339113
+      },
+      {
+        "executionId": "9da063c6-0c5e-4557-ad9f-4b10fdf13b0d",
+        "chatSessionId": "sess_6980993c-3ff2-4b98-bff1-d9753f05a39a",
+        "timestamp": 1798868130810
+      },
+      {
+        "executionId": "9da063c6-0c5e-4557-ad9f-4b10fdf13b0d",
+        "chatSessionId": "sess_6980993c-3ff2-4b98-bff1-d9753f05a39a",
+        "timestamp": 1798868290473
+      }
+    ],
+    "7.1 `e2e/manual/09-assignment.spec.ts` を追加する": [
+      {
+        "executionId": "9da063c6-0c5e-4557-ad9f-4b10fdf13b0d",
+        "chatSessionId": "sess_6980993c-3ff2-4b98-bff1-d9753f05a39a",
+        "timestamp": 1798867339129
+      },
+      {
+        "executionId": "9da063c6-0c5e-4557-ad9f-4b10fdf13b0d",
+        "chatSessionId": "sess_6980993c-3ff2-4b98-bff1-d9753f05a39a",
+        "timestamp": 1798868308052
+      },
+      {
+        "executionId": "9da063c6-0c5e-4557-ad9f-4b10fdf13b0d",
+        "chatSessionId": "sess_6980993c-3ff2-4b98-bff1-d9753f05a39a",
+        "timestamp": 1798868408970
+      }
+    ],
+    "7.2 `e2e/manual/10-glossary.spec.ts` を追加する": [
+      {
+        "executionId": "9da063c6-0c5e-4557-ad9f-4b10fdf13b0d",
+        "chatSessionId": "sess_6980993c-3ff2-4b98-bff1-d9753f05a39a",
+        "timestamp": 1798867339217
+      },
+      {
+        "executionId": "9da063c6-0c5e-4557-ad9f-4b10fdf13b0d",
+        "chatSessionId": "sess_6980993c-3ff2-4b98-bff1-d9753f05a39a",
+        "timestamp": 1798868311108
+      },
+      {
+        "executionId": "9da063c6-0c5e-4557-ad9f-4b10fdf13b0d",
+        "chatSessionId": "sess_6980993c-3ff2-4b98-bff1-d9753f05a39a",
+        "timestamp": 1798868409771
+      }
+    ],
+    "7.3 `e2e/manual/11-profile.spec.ts` を追加する": [
+      {
+        "executionId": "9da063c6-0c5e-4557-ad9f-4b10fdf13b0d",
+        "chatSessionId": "sess_6980993c-3ff2-4b98-bff1-d9753f05a39a",
+        "timestamp": 1798867339260
+      },
+      {
+        "executionId": "9da063c6-0c5e-4557-ad9f-4b10fdf13b0d",
+        "chatSessionId": "sess_6980993c-3ff2-4b98-bff1-d9753f05a39a",
+        "timestamp": 1798868315083
+      },
+      {
+        "executionId": "9da063c6-0c5e-4557-ad9f-4b10fdf13b0d",
+        "chatSessionId": "sess_6980993c-3ff2-4b98-bff1-d9753f05a39a",
+        "timestamp": 1798868410803
+      }
+    ],
+    "7.4 `e2e/manual/03-review.spec.ts` に AI 下書き、分割と取り消し、フィラー削除、指示語補完、画面内テキストと用語パネルの手順を追加し、「修正候補を表示」の説明を更新する": [
+      {
+        "executionId": "9da063c6-0c5e-4557-ad9f-4b10fdf13b0d",
+        "chatSessionId": "sess_6980993c-3ff2-4b98-bff1-d9753f05a39a",
+        "timestamp": 1798867339276
+      },
+      {
+        "executionId": "9da063c6-0c5e-4557-ad9f-4b10fdf13b0d",
+        "chatSessionId": "sess_6980993c-3ff2-4b98-bff1-d9753f05a39a",
+        "timestamp": 1798868322404
+      },
+      {
+        "executionId": "9da063c6-0c5e-4557-ad9f-4b10fdf13b0d",
+        "chatSessionId": "sess_6980993c-3ff2-4b98-bff1-d9753f05a39a",
+        "timestamp": 1798868411795
+      }
+    ],
+    "8. 最終チェックポイント": [
+      {
+        "executionId": "9da063c6-0c5e-4557-ad9f-4b10fdf13b0d",
+        "chatSessionId": "sess_6980993c-3ff2-4b98-bff1-d9753f05a39a",
+        "timestamp": 1798867339290
+      },
+      {
+        "executionId": "9da063c6-0c5e-4557-ad9f-4b10fdf13b0d",
+        "chatSessionId": "sess_6980993c-3ff2-4b98-bff1-d9753f05a39a",
+        "timestamp": 1798868591043
+      },
+      {
+        "executionId": "9da063c6-0c5e-4557-ad9f-4b10fdf13b0d",
+        "chatSessionId": "sess_6980993c-3ff2-4b98-bff1-d9753f05a39a",
+        "timestamp": 1798868616430
+      }
+    ],
+    "1. 事実の収集": [
+      {
+        "executionId": "9da063c6-0c5e-4557-ad9f-4b10fdf13b0d",
+        "chatSessionId": "sess_6980993c-3ff2-4b98-bff1-d9753f05a39a",
+        "timestamp": 1798867845704
+      }
+    ],
+    "4. E2E_Docs の更新": [
+      {
+        "executionId": "9da063c6-0c5e-4557-ad9f-4b10fdf13b0d",
+        "chatSessionId": "sess_6980993c-3ff2-4b98-bff1-d9753f05a39a",
+        "timestamp": 1798868289984
+      }
+    ],
+    "6. Manual_Builder の章構成": [
+      {
+        "executionId": "9da063c6-0c5e-4557-ad9f-4b10fdf13b0d",
+        "chatSessionId": "sess_6980993c-3ff2-4b98-bff1-d9753f05a39a",
+        "timestamp": 1798868290492
+      }
+    ],
+    "3. `.kiro/README.md` と `specs/README.md` の更新": [
+      {
+        "executionId": "9da063c6-0c5e-4557-ad9f-4b10fdf13b0d",
+        "chatSessionId": "sess_6980993c-3ff2-4b98-bff1-d9753f05a39a",
+        "timestamp": 1798868291170
+      }
+    ],
+    "2. Root_README の更新": [
+      {
+        "executionId": "9da063c6-0c5e-4557-ad9f-4b10fdf13b0d",
+        "chatSessionId": "sess_6980993c-3ff2-4b98-bff1-d9753f05a39a",
+        "timestamp": 1798868408040
+      }
+    ],
+    "7. マニュアル用 Manual_Spec の追加・更新": [
+      {
+        "executionId": "9da063c6-0c5e-4557-ad9f-4b10fdf13b0d",
+        "chatSessionId": "sess_6980993c-3ff2-4b98-bff1-d9753f05a39a",
+        "timestamp": 1798868411813
+      }
+    ]
+  }
+}
