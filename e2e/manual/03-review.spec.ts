@@ -1,6 +1,6 @@
 import { test } from '../fixtures/auth.js';
 import { SEEDED_MEDIA_SESSION_IDS } from '../helpers/ui-helper.js';
-import { ManualRecorder } from './manual-recorder.js';
+import { ManualRecorder, gotoInApp } from './manual-recorder.js';
 
 /**
  * マニュアル・セクション「文字起こし校閲」。
@@ -40,6 +40,8 @@ const STUB_DOWNLOAD_SRT =
   '1\n00:00:00,000 --> 00:00:04,200\n本日はお集まりいただきありがとうございます。\n';
 
 test('manual: 文字起こし校閲', async ({ page, loginAsAdmin }) => {
+  // 待機を緩めた手順が多く、前提の要素が無い環境では合計が既定の 60 秒を超えるため延長する。
+  test.setTimeout(180_000);
   const rec = new ManualRecorder(page, '文字起こし校閲', 'review');
 
   // 修正候補取得 API（GET /sessions/{id}/suggestions?...）を固定レスポンスに
@@ -75,7 +77,7 @@ test('manual: 文字起こし校閲', async ({ page, loginAsAdmin }) => {
 
   // ログインして校閲画面へ遷移
   await loginAsAdmin(page);
-  await page.goto(`./sessions/${MEDIA_SESSION}`);
+  await gotoInApp(page, `./sessions/${MEDIA_SESSION}`);
   await page
     .getByRole('main', { name: '校閲画面' })
     .waitFor({ timeout: 30_000 })
@@ -110,7 +112,22 @@ test('manual: 文字起こし校閲', async ({ page, loginAsAdmin }) => {
     settleMs: 300,
   });
 
-  // 3. 編集を確定する
+  // 3. AI 下書きが入力欄の初期値になる（表示の説明のみ。確定は実行しない）
+  await page
+    .getByRole('img', { name: 'AI の下書きあり' })
+    .first()
+    .scrollIntoViewIfNeeded({ timeout: 3_000 })
+    .catch(() => {});
+  await rec.capture({
+    title: 'AI の下書きが入力欄に入る',
+    description:
+      '前提: AI 下書きの自動生成が有効な環境で、文字起こしの完了後に下書きが生成されたセグメントの場合です。下書きがあり、まだ確定されておらず自分の修正もないセグメントには、行に小さな「下書き」マーカーが表示されます（マウスを合わせると「AI の下書きがあります。編集を開始すると入力欄に入ります」と表示されます）。編集を開始すると、入力欄の初期値として下書きが入り、変更前のテキストは元のテキストのままです。内容を確認し、そのまま、または直して「確定」を押すと、はじめて修正として保存されます（下書きは確定するまで修正として扱われません）。下書きがないセグメントや、下書きの生成が無効な環境では「下書き」マーカーは表示されず、従来どおり元のテキストから手入力で編集します。この手順では確定を行わず、画面の説明のみです。',
+    roles: ['REVIEWER', 'TEAM_LEADER', 'ADMIN'],
+    fullPage: false,
+    settleMs: 300,
+  });
+
+  // 4. 編集を確定する
   const textarea = page.getByLabel('編集テキスト').first();
   await textarea.fill('本日はお集まりいただきありがとうございます。').catch(() => {});
   await page
@@ -132,7 +149,7 @@ test('manual: 文字起こし校閲', async ({ page, loginAsAdmin }) => {
     settleMs: 300,
   });
 
-  // 4. 音声と同期して再生する
+  // 5. 音声と同期して再生する
   await page
     .getByRole('region', { name: 'メディアプレイヤー' })
     .scrollIntoViewIfNeeded()
@@ -145,7 +162,7 @@ test('manual: 文字起こし校閲', async ({ page, loginAsAdmin }) => {
     settleMs: 300,
   });
 
-  // 5. AI 修正候補を表示する
+  // 6. AI 修正候補を表示する
   await segments
     .first()
     .getByRole('button', { name: '修正候補を表示' })
@@ -158,14 +175,112 @@ test('manual: 文字起こし校閲', async ({ page, loginAsAdmin }) => {
   await rec.capture({
     title: 'AI 修正候補を表示する',
     description:
-      '「修正候補を表示」ボタンを押すと、過去の修正履歴や AI（Bedrock・Comprehend）から生成された修正候補が最大 5 件表示されます。候補一覧から選ぶだけで修正を適用でき、入力の手間を減らせます。候補が無い場合は「直接編集する」から手入力に切り替えられます。',
+      'AI 下書きとは別に、各セグメントの電球アイコン（「修正候補を表示」ボタン）からも修正候補を確認できます。押すと「修正候補」ポップアップが開き、過去の修正履歴や AI（Bedrock・Comprehend）から生成された候補が最大 5 件表示されます。動画の画面内テキストや用語集を参照した候補では、根拠として「画面内テキストと用語集を参照しています」などが表示されます。候補から選ぶと入力欄に反映され、内容を確認して確定します。下書きが入っているセグメントでも、このボタンで別の候補に切り替えられます。候補が無い場合は「候補がありません」と表示され、「直接編集する」から手入力に切り替えられます。',
     roles: ['REVIEWER', 'TEAM_LEADER', 'ADMIN'],
     settleMs: 300,
   });
   // ポップアップを閉じてレイアウト撮影に備える
   await page.getByRole('dialog', { name: '修正候補' }).getByRole('button', { name: '閉じる' }).click().catch(() => {});
 
-  // 6. レイアウトを切り替える
+  // 7. セグメントを話者ごとに分割する（ダイアログを開くだけ。分割は実行しない）
+  await segments
+    .first()
+    .getByRole('button', { name: 'このセグメントを話者ごとに分割' })
+    .click({ timeout: 5_000 })
+    .catch(() => {});
+  await page
+    .getByText('セグメントを分割')
+    .first()
+    .waitFor({ timeout: 5_000 })
+    .catch(() => {});
+  await rec.capture({
+    title: 'セグメントを話者ごとに分割する',
+    description:
+      '前提: 編集できる状態のセッション（完了済みの読み取り専用セッションでは表示されません）。複数の話者の発話が 1 つのセグメントに混ざっているときは、セグメント行の「分割」ボタンで 2 つに分けられます。「セグメントを分割」ダイアログで、後半が始まる位置を本文のクリックでカーソル指定すると、「前半」「後半」が表示されます。再生位置がセグメントの範囲内なら再生位置で、範囲外なら文字位置から推定した時刻で分割されます。「後半の話者」を既存のラベルから選ぶか「新しい話者ラベル…」で入力し、「分割する」を押すと確定します。この手順ではダイアログを開くだけで、分割は実行しません。',
+    roles: ['REVIEWER', 'TEAM_LEADER', 'ADMIN'],
+    fullPage: false,
+    settleMs: 300,
+  });
+  await page.getByRole('button', { name: 'キャンセル' }).first().click({ timeout: 3_000 }).catch(() => {});
+
+  // 8. 分割を取り消す（分割済みセグメントがある場合のみボタンが表示される。取り消しは実行しない）
+  await page
+    .getByRole('button', { name: '分割を取り消して元のセグメントに戻す' })
+    .first()
+    .scrollIntoViewIfNeeded({ timeout: 3_000 })
+    .catch(() => {});
+  await rec.capture({
+    title: '分割を取り消す',
+    description:
+      '前提: 分割によって作られたセグメントがあるときのみ表示されます。分割で作られたセグメントには「分割を取り消す」ボタンが表示され、押すと分割前の 1 つのセグメントに戻ります。取り消しに失敗した場合は、ボタンの横にエラーメッセージが表示されます。この手順では取り消しを実行せず、画面の説明のみです。',
+    roles: ['REVIEWER', 'TEAM_LEADER', 'ADMIN'],
+    fullPage: false,
+    settleMs: 300,
+  });
+
+  // 9. フィラーセグメントの削除を多数決で確定する（検出・削除は実行しない）
+  await page
+    .getByRole('button', { name: 'フィラー（えーと等）だけのセグメントを検出する' })
+    .scrollIntoViewIfNeeded({ timeout: 3_000 })
+    .catch(() => {});
+  await rec.capture({
+    title: 'フィラーセグメントの削除を多数決で確定する',
+    description:
+      '前提: 編集できる状態のセッション。「えーと」などのフィラーだけのセグメントは、画面上部の「フィラーを検出」ボタンで AI に検出させると「フィラー候補」パネルに一覧表示されます。「はい」などの短い相づちが含まれていないか確認し、不要な候補はチェックを外して「選択を削除」を押します。個別のセグメントは行の「削除」ボタンでも削除できます。削除は 1 人で確定せず、修正の一種としてほかの Reviewer の判断と合わせて多数決（Consensus）で確定します。集まるまでは「削除（確定待ち）」と表示され、「削除を取り消す」で取り消せます。多数決で確定すると「削除（確定）」になり、「復元」は管理者・チームリーダーのみが行えます。この手順では検出も削除も実行せず、画面の説明のみです。',
+    roles: ['REVIEWER', 'TEAM_LEADER', 'ADMIN'],
+    fullPage: false,
+    settleMs: 300,
+  });
+
+  // 10. 指示語を画面内テキストで補完する候補（画面の説明のみ）
+  await page
+    .getByRole('button', { name: '指示語を含むセグメント。画面上の語で補う候補を表示' })
+    .first()
+    .scrollIntoViewIfNeeded({ timeout: 3_000 })
+    .catch(() => {});
+  await rec.capture({
+    title: '指示語を画面内テキストで補完する候補',
+    description:
+      '前提: 動画メディアで画面内テキストの抽出が完了していて、「これ」「それ」「あれ」などの指示語を含むセグメントがある場合です。該当セグメントには「指示語」バッジが表示され、押すと修正候補が開きます。候補には「画面の語で補完」と表示され、「画面上の語: 〇〇（「これ」の補完）」のように、どの画面上の語で補ったかが示されます。採用すると「これ（〇〇）」のように括弧付きで補完されます。画面内テキストが未抽出のメディアや音声のみのメディアでは、指示語の補完候補は表示されません。この手順では候補の採用は行わず、画面の説明のみです。',
+    roles: ['REVIEWER', 'TEAM_LEADER', 'ADMIN'],
+    fullPage: false,
+    settleMs: 300,
+  });
+
+  // 11. 画面内テキストパネル（全ロールが閲覧できる。動画メディアのみ）
+  await page
+    .getByRole('region', { name: '画面内テキストパネル' })
+    .scrollIntoViewIfNeeded({ timeout: 3_000 })
+    .catch(() => {});
+  await rec.capture({
+    title: '画面内テキストパネルを確認する',
+    description:
+      '前提: 動画メディアのセッションのみです（音声のみのセッションや、メディアが削除済みのセッションには表示されません）。「画面内テキストパネル」には、再生位置に表示されている文字が一覧表示され、各行の「コピー」で校閲の入力に使えます。抽出が未処理・実行中・失敗のときは、その状態を示すメッセージが表示されます。この手順ではコピーや抽出の開始を行わず、画面の説明のみです。',
+    roles: ['REVIEWER', 'TEAM_LEADER', 'ADMIN'],
+    fullPage: false,
+    settleMs: 300,
+  });
+
+  // 11b. 用語候補パネル（TEAM_LEADER 以上の動画のみ。開いて表示するだけ）
+  await page
+    .getByText('用語候補', { exact: true })
+    .first()
+    .click({ timeout: 3_000 })
+    .catch(() => {});
+  await page
+    .getByRole('region', { name: '用語候補パネル' })
+    .scrollIntoViewIfNeeded({ timeout: 3_000 })
+    .catch(() => {});
+  await rec.capture({
+    title: '用語候補パネルを確認する',
+    description:
+      '前提: 動画メディアのセッションを、チームリーダーまたは管理者が開いた場合のみ表示されます（一般の Reviewer には表示されません）。「用語候補」を開くと、動画の画面に出ていた用語の候補が一覧されます。「登録先のチーム」を選んで「承認」すると、そのチームの用語集に登録され、AI の修正候補で正しい表記として使われます。「却下」や「編集」もできます。この手順では承認・却下・編集を行わず、画面の説明のみです。',
+    roles: ['TEAM_LEADER', 'ADMIN'],
+    fullPage: false,
+    settleMs: 300,
+  });
+
+  // 12. レイアウトを切り替える
   await page
     .getByRole('button', { name: 'レイアウトを上下分割に切り替え' })
     .click()
@@ -182,7 +297,7 @@ test('manual: 文字起こし校閲', async ({ page, loginAsAdmin }) => {
     settleMs: 300,
   });
 
-  // 7. 修正後 Transcription をダウンロードする
+  // 13. 修正後 Transcription をダウンロードする
   // 手順 6 で上下分割に切り替わっているため、左右分割に戻してから撮影する
   await page
     .getByRole('button', { name: 'レイアウトを左右分割に切り替え' })

@@ -1,6 +1,6 @@
 import { test } from '../fixtures/auth.js';
 import { SEEDED_MEDIA_SESSION_IDS } from '../helpers/ui-helper.js';
-import { ManualRecorder } from './manual-recorder.js';
+import { ManualRecorder, gotoInApp } from './manual-recorder.js';
 
 /**
  * マニュアル・セクション「Consensus」（多数決による確定）。
@@ -153,7 +153,7 @@ test('manual: Consensus', async ({ page, loginAsAdmin }) => {
     });
   });
 
-  await page.goto(`./consensus/${CONSENSUS_SESSION}`);
+  await gotoInApp(page, `./consensus/${CONSENSUS_SESSION}`);
   // main[Consensus 状態] / list[セグメント一覧] は名称が異なる / 存在しない
   // 可能性があるため短いタイムアウトで待ち、出なければ networkidle を軽く待って
   // そのまま撮影する（フォールバック）。

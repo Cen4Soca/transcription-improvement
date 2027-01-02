@@ -45,7 +45,8 @@ export default defineConfig({
       use: {
         ...devices['Desktop Chrome'],
         // マニュアルのスクショは一貫した大きさで撮る。
-        viewport: { width: 1280, height: 900 },
+        // 一般的な PC 画面の比率 16:9。縦長のスクリーンショットにならないよう高さを 720 に制限する。
+        viewport: { width: 1280, height: 720 },
         screenshot: 'off',
       },
     },

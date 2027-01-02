@@ -55,13 +55,17 @@ export class ManualRecorder {
    * 現在の画面を撮影し、1 手順として記録する。
    *
    * 撮影前にネットワークアイドルとフォントの安定を軽く待ち、整形済みの
-   * フルページスクショを撮る。
+   * ビューポート内のスクショを撮る。
    */
   async capture(opts: {
     title: string;
     description: string;
     roles: ManualRole[];
-    /** フルページ撮影するか（既定 true）。長い画面は false でビューポートのみ。 */
+    /**
+     * 互換のために残している。指定しても撮影範囲は変わらない。
+     * スクリーンショットは常にビューポート（1280×720、16:9）内だけを撮る。
+     * 長い画面は、撮影前に対象要素をスクロールして表示する。
+     */
     fullPage?: boolean;
     /** 撮影前の追加待機（ms）。アニメーション安定用。 */
     settleMs?: number;
@@ -72,14 +76,16 @@ export class ManualRecorder {
     const filePath = path.resolve(SCREENSHOTS_DIR, filename);
 
     // 安定化: ネットワークアイドル + 任意の追加待機
-    await this.page.waitForLoadState('networkidle').catch(() => {});
+    // ポーリングで通信が止まらない画面でテスト全体のタイムアウトまで待たないよう、上限を付ける。
+    await this.page.waitForLoadState('networkidle', { timeout: 10_000 }).catch(() => {});
     if (opts.settleMs) {
       await this.page.waitForTimeout(opts.settleMs);
     }
 
     await this.page.screenshot({
       path: filePath,
-      fullPage: opts.fullPage ?? true,
+      // 縦長になるフルページ撮影はせず、ビューポートの高さ（720px）に制限する。
+      fullPage: false,
     });
 
     this.steps.push({
@@ -103,4 +109,21 @@ export class ManualRecorder {
       JSON.stringify({ section: this.section, slug: this.slug, steps: this.steps }, null, 2)
     );
   }
+}
+
+/**
+ * ログイン後にページを再読込せずアプリ内で遷移する。
+ *
+ * フロントエンドは JWT をメモリにだけ保持する（`fccad42`）ため、`page.goto` で
+ * フルリロードするとセッションが失われてログイン画面に戻る。History API で URL を
+ * 書き換え、react-router に popstate を通知して SPA 内遷移にする。
+ * `relativePath` は `page.goto` と同じく `BASE_URL` からの相対パス（例: `./assigned`）。
+ */
+export async function gotoInApp(page: Page, relativePath: string): Promise<void> {
+  const root = (process.env.BASE_URL ?? '').replace(/\/?$/, '/');
+  const target = new URL(relativePath, root);
+  await page.evaluate((url) => {
+    window.history.pushState({}, '', url);
+    window.dispatchEvent(new PopStateEvent('popstate'));
+  }, `${target.pathname}${target.search}`);
 }

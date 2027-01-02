@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { renderHtml, loadStepsJson, main } from './build-manual.js';
+import { renderHtml, loadStepsJson, main, SECTION_ORDER } from './build-manual.js';
 import type { ManualStep, SectionGroup } from './build-manual.js';
 
 // ---------------------------------------------------------------------------
@@ -127,4 +127,22 @@ describe('loadStepsJson: 空入力エッジケース（R4.6）', () => {
   // ここでは loadStepsJson の throw 検証を主とし、main のスキップに留める。
   // （main は import 時に副作用が走らないようガードされており、参照のみで未使用警告を避ける）
   void main;
+});
+// ---------------------------------------------------------------------------
+// 新章の配置（docs-and-manual-refresh R8.1, R8.3, R8.4）
+// ---------------------------------------------------------------------------
+describe('SECTION_ORDER: 新章の配置（R8.1, R8.3, R8.4）', () => {
+  it('「割り当て」「用語集」「プロフィール」が規定位置に含まれる', () => {
+    const order: readonly string[] = SECTION_ORDER;
+    const idx = (name: string): number => order.indexOf(name);
+    for (const name of ['割り当て', '用語集', 'プロフィール']) {
+      assert.notEqual(idx(name), -1, `${name} が SECTION_ORDER に含まれていない`);
+    }
+    // 「割り当て」は「ホーム」の後ろ
+    assert.ok(idx('割り当て') > idx('ホーム'), '「割り当て」は「ホーム」の後ろであること');
+    // 「用語集」は「言語モデル管理」の後ろ
+    assert.ok(idx('用語集') > idx('言語モデル管理'), '「用語集」は「言語モデル管理」の後ろであること');
+    // 「プロフィール」は「管理」の前
+    assert.ok(idx('プロフィール') < idx('管理'), '「プロフィール」は「管理」の前であること');
+  });
 });

@@ -42,11 +42,14 @@ export interface SectionGroup {
 export const SECTION_ORDER = [
   'ログイン',
   'ホーム',
+  '割り当て',
   '文字起こし校閲',
   'Consensus',
   'アップロード',
   '言語モデル管理',
+  '用語集',
   'ランキング',
+  'プロフィール',
   '管理',
 ] as const;
 
